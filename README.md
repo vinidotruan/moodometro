@@ -19,16 +19,25 @@ Rotas (hash routing, `#/hoje` etc.):
 |---|---|
 | `/entrar` | Entrar ou criar conta (usuário e senha) |
 | `/hoje` | Escolher humor, assunto, quem vê, compartilhar |
-| `/pessoas` | Lista com o humor de cada um |
+| `/pessoas` | Pedidos que chegaram (aceitar/recusar) + lista com o humor de cada um |
 | `/pessoas/:id` | O que a pessoa quer + o que eu quero (seção íntima só em namoro confirmado) |
-| `/convidar` | Cria convite (link de 7 dias, uso único) |
+| `/convidar` | Adicionar pessoa: pelo nome de usuário (pedido) ou por link (convite de 7 dias, uso único) |
 | `/convite/:código` | Aceitar convite (se não estiver logado, entra e volta pra cá) |
 | `/perfil` | Tema, humores (nome, foto, criar e apagar), sair |
 
 As telas só falam com `src/app/core/data.service.ts`, que escolhe o backend:
 
-- `backend/local-backend.ts`: modo demo, dados no localStorage. Simula a outra pessoa confirmando a relação depois de 2 s.
+- `backend/local-backend.ts`: modo demo, dados no localStorage. Simula a outra pessoa confirmando a relação depois de 2 s e aceitando pedidos depois de 2,5 s. Dá pra achar `@carol`, `@duda`, `@joao`, `@mari` e as contas criadas no mesmo navegador; um pedido da `@duda` já chega de exemplo.
 - `backend/firestore-backend.ts`: modo firebase, tempo real com `onSnapshot`.
+
+## Amigos por nome de usuário
+
+Duas formas de conectar, e as duas dão no mesmo `connections/{a_b}`:
+
+1. **Pelo usuário:** busco `@fulano` (só pelo nome exato, ninguém consegue listar usuários), escolho a relação e mando um pedido. Fulano vê em Pessoas (com contador na aba) e aceita ou recusa. Quem pediu pode cancelar enquanto não for aceito.
+2. **Por link:** o convite de antes, pra quem ainda não tem conta.
+
+Na busca, o app avisa se a pessoa é você, se já estão conectados, se você já pediu ou se ela já te pediu (aí dá pra aceitar ali mesmo).
 
 ## Login (usuário e senha)
 
@@ -55,7 +64,9 @@ Na barra do Storybook, o botão **Tema** troca entre Latte, Mocha e "Lado a lado
 
 | Caminho | O que guarda | Quem lê | Quem escreve |
 |---|---|---|---|
-| `users/{uid}` | nome, nomes personalizados dos humores | a própria pessoa e quem está conectado | a própria pessoa |
+| `users/{uid}` | nome, usuário, nomes personalizados dos humores | a própria pessoa e quem está conectado | a própria pessoa |
+| `usernames/{usuário}` | `uid` e nome do dono do usuário | qualquer pessoa logada, **só pelo nome exato** (`get`, sem `list`) | só o dono do login daquele usuário |
+| `requests/{de}_{para}` | pedido de conexão: quem, pra quem, relação | quem pediu e quem recebeu | quem pediu cria; os dois apagam (cancelar/recusar/aceitar) |
 | `statuses/{uid}` | humor compartilhado, recado, assuntos, `viewers`, `sharedAt` | dono; quem está em `viewers` **e** ainda conectado (só doc a doc, sem `list`) | dono (`sharedAt` = hora do servidor) |
 | `invites/{código}` | quem convidou, apelido, relação, validade, `usedBy` | quem tem o código (`get`); dono lista os seus | dono cria/apaga; quem aceita marca `usedBy` |
 | `connections/{uidA_uidB}` | `members`, `relation`, `confirmedBy` | os dois membros | os dois (com regras de confirmação) |
@@ -66,6 +77,9 @@ O id da conexão é determinístico (uids em ordem, `a_b`), e por isso as regras
 
 ### Regras (`firestore.rules`)
 
+- **Dono do usuário:** o login vira o e-mail `usuario@usuarios.moodometro.app`, então as regras comparam com `request.auth.token.email`. Ninguém registra, nem manda pedido em nome de, um usuário que não é o seu.
+- **Pedido por usuário:** o destino tem que ser o dono de verdade do usuário buscado (confere em `usernames`), não pode ser pra si mesmo nem pra quem já está conectado. Não dá pra editar (pra trocar a relação, cancela e pede de novo).
+- **Aceitar pedido** é um batch: cria a conexão (com `requestFrom`) e apaga o pedido. As regras exigem os dois juntos (`existsAfter`), a relação igual à do pedido e que só quem recebeu aceite. Uma conexão nasce de convite **ou** de pedido, nunca dos dois.
 - **Aceitar convite** é um batch com 2 writes: cria a conexão e marca `usedBy`. As regras checam um contra o outro com `getAfter` / `existsAfter`. Não dá pra trocar a relação do convite, reusar, aceitar expirado ou aceitar o próprio convite.
 - **Relação:** propor outra relação zera `confirmedBy` e deixa só a de quem propôs. Cada um só mexe na própria confirmação.
 - **Parte íntima:** abre só com `relation == 'namoro'` e os dois em `confirmedBy`. Rebaixar pra amizade ou qualquer um retirar a confirmação fecha **na hora**, tanto leitura quanto escrita. Apagar o próprio dado íntimo é sempre permitido.
@@ -75,7 +89,7 @@ O id da conexão é determinístico (uids em ordem, `a_b`), e por isso as regras
 ### Rodar e testar
 
 ```bash
-npm run test:rules     # sobe o emulador e roda tests/firestore.rules.test.ts (precisa de Java 11+)
+npm run test:rules     # sobe o emulador e roda tests/firestore.rules.test.ts (precisa de Java 11+; não precisa de projeto)
 npm run emulators      # Auth + Firestore locais; use com useEmulators: true no config.ts
 npm run deploy:rules   # publica regras e índices (depois de `npx firebase use <projeto>`)
 ```
@@ -85,7 +99,8 @@ npm run deploy:rules   # publica regras e índices (depois de `npx firebase use 
 - **Subcoleções órfãs:** desfazer conexão apaga os meus `wants`/`intimate`, mas os da outra pessoa ficam (ilegíveis, porque a conexão sumiu). Limpar de vez pede uma Cloud Function `onDelete`.
 - **`viewers` não é validado contra as conexões na escrita.** O app filtra, e a leitura exige conexão, então um uid aleatório em `viewers` não consegue ler nada. Mas o dado fica lá.
 - **Sem Cloud Functions:** não tem notificação push nem expiração automática de convites (o convite expirado só deixa de funcionar, não é apagado).
-- **Excluir conta:** ainda não tem fluxo. Pela LGPD vai precisar (apagar `users`, `statuses`, conexões e subcoleções).
+- **Excluir conta:** ainda não tem fluxo. Pela LGPD vai precisar (apagar `users`, `usernames`, `statuses`, `requests`, conexões e subcoleções).
+- **Pedidos:** sem bloqueio nem limite. Quem foi recusado pode pedir de novo (só existe um pedido pendente por par e direção). O nome em `usernames` é público pra quem souber o usuário exato.
 
 ## Estrutura
 

@@ -3,7 +3,9 @@ rules_version = '2';
 // Moodômetro — regras do Firestore
 //
 // Modelo:
-//   users/{uid}                         perfil mínimo (nome, nomes dos humores)
+//   users/{uid}                         perfil mínimo (nome, usuário, nomes dos humores)
+//   usernames/{usuário}                 dono do nome de usuário; lido só pelo nome exato
+//   requests/{de}_{para}                pedido de conexão pelo nome de usuário
 //   statuses/{uid}                      humor compartilhado; só quem está em `viewers` lê
 //   invites/{code}                      convite; quem tem o código lê e aceita uma vez
 //   connections/{a_b}                   relação entre 2 pessoas (id = uids ordenados)
@@ -27,6 +29,14 @@ service cloud.firestore {
     function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
     function connPath(id) { return /databases/$(database)/documents/connections/$(id); }
     function invitePath(code) { return /databases/$(database)/documents/invites/$(code); }
+    function usernamePath(u) { return /databases/$(database)/documents/usernames/$(u); }
+    function requestPath(id) { return /databases/$(database)/documents/requests/$(id); }
+
+    // O login transforma o usuário num e-mail sintético (firebase-auth.ts): é assim que a
+    // regra sabe que um nome de usuário é mesmo de quem está logado.
+    function ownsUsername(u) {
+      return u is string && request.auth.token.email == u + '@usuarios.moodometro.app';
+    }
     function isConnectedTo(uid) { return exists(connPath(pairId(me(), uid))); }
 
     function isMember(c) { return me() in c.members; }
@@ -54,13 +64,52 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn() && (me() == uid || isConnectedTo(uid));
       allow create, update: if signedIn() && me() == uid
-        && onlyKeys(['name', 'moodLabels', 'updatedAt'])
+        && onlyKeys(['name', 'username', 'moodLabels', 'updatedAt'])
         && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60
+        && (!('username' in incoming()) || ownsUsername(incoming().username))
         && (!('moodLabels' in incoming()) || (
               incoming().moodLabels is map
               && incoming().moodLabels.keys().hasOnly(['alegre', 'choroso', 'cansado', 'carente', 'irritado', 'animado'])
            ));
       allow delete: if signedIn() && me() == uid;
+    }
+
+    // ---------- nomes de usuário ----------
+    match /usernames/{username} {
+      // Só pelo nome exato (`get`); sem `list`, ninguém varre a lista de usuários.
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && ownsUsername(username)
+        && onlyKeys(['uid', 'name'])
+        && incoming().uid == me()
+        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60;
+      allow update: if signedIn()
+        && resource.data.uid == me()
+        && changedKeys().hasOnly(['name'])
+        && incoming().name is string && incoming().name.size() > 0 && incoming().name.size() <= 60;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // ---------- pedidos de conexão por nome de usuário ----------
+    match /requests/{id} {
+      // Só quem mandou e quem recebeu enxergam (as queries filtram por `from` ou `to`).
+      allow read: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn()
+        && onlyKeys(['from', 'to', 'fromName', 'fromUsername', 'toName', 'toUsername', 'relation', 'createdAt'])
+        && incoming().from == me()
+        && incoming().to is string && incoming().to != me()
+        && id == me() + '_' + incoming().to
+        && ownsUsername(incoming().fromUsername)
+        // O destino tem que ser o dono de verdade do usuário que eu procurei.
+        && get(usernamePath(incoming().toUsername)).data.uid == incoming().to
+        && shortText(incoming().fromName, 60)
+        && shortText(incoming().toName, 60)
+        && isRelation(incoming().relation)
+        && incoming().createdAt == request.time
+        && !exists(connPath(pairId(me(), incoming().to)));
+      // Sem update: pra mudar a relação, cancela e pede de novo.
+      // Apagar = cancelar (quem pediu) ou recusar/aceitar (quem recebeu).
+      allow delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
     }
 
     // ---------- humor compartilhado ----------
@@ -131,14 +180,38 @@ service cloud.firestore {
         && getAfter(invitePath(d.inviteCode)).data.usedBy == me();
     }
 
+    // Aceitar pedido por usuário: o pedido (de quem pediu → pra mim) existe e some no mesmo batch.
+    function validRequestAccept(id, d) {
+      let other = d.requestFrom;
+      let req = get(requestPath(other + '_' + me())).data;
+      return other is string
+        && req.to == me()
+        && req.from == other
+        && id == pairId(me(), other)
+        && d.members.size() == 2 && d.members.hasAll([me(), other])
+        && d.relation == req.relation
+        && d.confirmedBy.keys().hasOnly([me(), other])
+        && d.confirmedBy.keys().hasAll([me(), other])
+        && d.confirmedBy[me()] == true && d.confirmedBy[other] == true
+        && !existsAfter(requestPath(other + '_' + me()));
+    }
+
     match /connections/{id} {
       allow read: if signedIn() && isMember(resource.data);
 
+      // Nasce de um convite por link (inviteCode) ou de um pedido por usuário (requestFrom), nunca dos dois.
       allow create: if signedIn()
-        && onlyKeys(['members', 'relation', 'confirmedBy', 'inviteCode', 'createdAt', 'updatedAt'])
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && validAccept(id, incoming());
+        && (
+          (onlyKeys(['members', 'relation', 'confirmedBy', 'inviteCode', 'createdAt', 'updatedAt'])
+            && 'inviteCode' in incoming()
+            && validAccept(id, incoming()))
+          ||
+          (onlyKeys(['members', 'relation', 'confirmedBy', 'requestFrom', 'createdAt', 'updatedAt'])
+            && 'requestFrom' in incoming()
+            && validRequestAccept(id, incoming()))
+        );
 
       allow update: if signedIn() && isMember(resource.data)
         && changedKeys().hasOnly(['relation', 'confirmedBy', 'updatedAt'])

@@ -32,10 +32,12 @@ export interface Person {
   /** uid da outra pessoa (ou código do convite, se ainda pendente). */
   id: string;
   name: string;
+  /** Nome de usuário (sem @), quando conhecido. Convite por link não tem. */
+  username?: string;
   relation: Relation;
   confirmedByMe: boolean;
   confirmedByThem: boolean;
-  /** Convite enviado e ainda não aceito. */
+  /** Convite ou pedido enviado e ainda não aceito. Com `inviteCode` é convite por link; sem, é pedido por usuário. */
   pending?: boolean;
   inviteCode?: string;
   mood: Mood | null;
@@ -82,10 +84,34 @@ export interface InvitePreview {
   mine: boolean;
 }
 
+/** Pedido de conexão que alguém me mandou pelo meu nome de usuário. */
+export interface FriendRequest {
+  /** uid de quem pediu. */
+  id: string;
+  name: string;
+  username: string;
+  relation: Relation;
+  when: string | null;
+}
+
+/** Resultado de procurar alguém pelo nome de usuário. */
+export interface UserLookup {
+  id: string;
+  name: string;
+  username: string;
+  /**
+   * self: sou eu · connected: já conectados · sent: já mandei pedido ·
+   * received: a pessoa já me mandou pedido · available: dá pra pedir.
+   */
+  status: 'self' | 'connected' | 'sent' | 'received' | 'available';
+}
+
 export interface Backend {
   readonly kind: 'demo' | 'firestore';
   readonly me: Signal<MyDay>;
   readonly people: Signal<Person[]>;
+  /** Pedidos que chegaram pra mim. */
+  readonly requests: Signal<FriendRequest[]>;
   readonly moodPrefs: Signal<MoodPrefs>;
   /** Fotos e humores novos (por enquanto só no modo demo). */
   readonly canCustomizeMoods: boolean;
@@ -107,6 +133,14 @@ export interface Backend {
   readInvite(code: string): Promise<InvitePreview | null>;
   acceptInvite(code: string): Promise<string>;
   cancelInvite(code: string): Promise<void>;
+
+  /** Procura pelo nome de usuário exato (sem listar ninguém). `null` se não existir. */
+  findUser(username: string): Promise<UserLookup | null>;
+  sendRequest(user: UserLookup, relation: Relation): Promise<void>;
+  /** Aceita o pedido de `fromId`; devolve o id da pessoa conectada. */
+  acceptRequest(fromId: string): Promise<string>;
+  declineRequest(fromId: string): Promise<void>;
+  cancelRequest(toId: string): Promise<void>;
 
   proposeRelation(personId: string, relation: Relation): Promise<void>;
   setMyConfirmation(personId: string, confirmed: boolean): Promise<void>;

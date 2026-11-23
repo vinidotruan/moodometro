@@ -16,14 +16,21 @@ export class FirebaseAuthBackend implements AuthBackend {
   readonly kind = 'firebase' as const;
   private auth?: Auth;
   private sdk?: typeof import('firebase/auth');
+  private notify: (user: AuthUser | null) => void = () => {};
+  /**
+   * Durante o cadastro o Firebase avisa que a pessoa entrou ANTES de o nome ser salvo.
+   * Seguramos esse aviso até o nome estar lá; senão o perfil nasce com o usuário no lugar do nome.
+   */
+  private signingUp = false;
 
   async init(onChange: (user: AuthUser | null) => void): Promise<void> {
     const [auth, sdk] = await Promise.all([firebaseAuth(), import('firebase/auth')]);
     this.sdk = sdk;
     this.auth = auth;
+    this.notify = onChange;
     await new Promise<void>((resolve) => {
       sdk.onAuthStateChanged(this.auth!, (u) => {
-        onChange(u ? this.toUser(u) : null);
+        if (!this.signingUp) onChange(u ? this.toUser(u) : null);
         resolve();
       });
     });
@@ -33,12 +40,19 @@ export class FirebaseAuthBackend implements AuthBackend {
     const username = normalizeUsername(rawUsername);
     checkNewAccount(name, password);
     const { auth, sdk } = this.ready();
+    this.signingUp = true;
     try {
       const cred = await sdk.createUserWithEmailAndPassword(auth, toEmail(username), password);
       await sdk.updateProfile(cred.user, { displayName: name.trim().slice(0, 40) });
-      return this.toUser(cred.user);
+      const user = this.toUser(cred.user);
+      this.notify(user);
+      return user;
     } catch (e) {
+      // Conta criada mas o nome falhou: entra assim mesmo (com o usuário como nome).
+      if (auth.currentUser) this.notify(this.toUser(auth.currentUser));
       throw this.mapError(e);
+    } finally {
+      this.signingUp = false;
     }
   }
 

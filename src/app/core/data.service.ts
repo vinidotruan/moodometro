@@ -3,7 +3,7 @@ import { Mood, MOODS, MoodDef, Relation } from '../../lib/ui';
 import { AuthService } from './auth/auth.service';
 import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
-import { Backend, MyDay, Person } from './backend/types';
+import { Backend, MyDay, Person, UserLookup } from './backend/types';
 import { isFirebaseMode } from './config';
 
 export * from './backend/types';
@@ -17,6 +17,8 @@ export class DataService {
   readonly kind = this.backend.kind;
   readonly me = this.backend.me;
   readonly people = this.backend.people;
+  /** Pedidos de conexão que chegaram pra mim. */
+  readonly requests = this.backend.requests;
   readonly loading = this.backend.loading;
   readonly error = this.backend.error;
   readonly connectedPeople = computed(() => this.people().filter((p) => !p.pending));
@@ -56,6 +58,11 @@ export class DataService {
   readInvite = (code: string) => this.backend.readInvite(code);
   acceptInvite = (code: string) => this.backend.acceptInvite(code);
   cancelInvite = (code: string) => this.backend.cancelInvite(code);
+  findUser = (username: string) => this.backend.findUser(username);
+  sendRequest = (user: UserLookup, relation: Relation) => this.backend.sendRequest(user, relation);
+  acceptRequest = (fromId: string) => this.backend.acceptRequest(fromId);
+  declineRequest = (fromId: string) => this.backend.declineRequest(fromId);
+  cancelRequest = (toId: string) => this.backend.cancelRequest(toId);
   proposeRelation = (personId: string, relation: Relation) => this.backend.proposeRelation(personId, relation);
   setMyConfirmation = (personId: string, confirmed: boolean) => this.backend.setMyConfirmation(personId, confirmed);
   disconnect = (personId: string) => this.backend.disconnect(personId);

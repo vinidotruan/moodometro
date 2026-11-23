@@ -15,10 +15,20 @@ import { ToastService } from '../core/toast.service';
           <a class="mm-back" routerLink="/pessoas" aria-label="Voltar pra Pessoas">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </a>
-          <h1 class="mm-h1" style="font-size:var(--mm-text-lg)">{{ p.name }}</h1>
+          <div style="min-width:0">
+            <h1 class="mm-h1" style="font-size:var(--mm-text-lg)">{{ p.name }}</h1>
+            @if (p.username) { <div class="mm-muted" style="font-size:var(--mm-text-sm)">{{ '@' + p.username }}</div> }
+          </div>
         </div>
 
-        @if (p.pending) {
+        @if (p.pending && !p.inviteCode) {
+          <!-- Pedido por usuário ainda não aceito -->
+          <p class="mm-muted">
+            Pedido de <strong>{{ relationLabel(p.relation).toLowerCase() }}</strong> enviado. Quando {{ p.name }}
+            aceitar, vocês ficam conectados.
+          </p>
+          <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="cancelRequest()">Cancelar pedido</mm-button>
+        } @else if (p.pending) {
           <!-- Convite ainda não aceito -->
           <p class="mm-muted">
             Convite de <strong>{{ relationLabel(p.relation) }}</strong> enviado. Quando {{ p.name }} abrir o link
@@ -181,6 +191,11 @@ export class PessoaPage {
 
   protected async disconnect(): Promise<void> {
     await this.run(() => this.data.disconnect(this.id()), 'Conexão desfeita');
+    this.router.navigate(['/pessoas']);
+  }
+
+  protected async cancelRequest(): Promise<void> {
+    await this.run(() => this.data.cancelRequest(this.id()), 'Pedido cancelado');
     this.router.navigate(['/pessoas']);
   }
 

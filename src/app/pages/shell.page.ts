@@ -1,16 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { Tab, TabBarComponent } from '../../lib/ui';
+import { DataService } from '../core/data.service';
 import { ToastService } from '../core/toast.service';
-
-const TABS: Tab[] = [
-  { id: 'hoje', label: 'Hoje' },
-  { id: 'pessoas', label: 'Pessoas' },
-  { id: 'convidar', label: 'Convidar' },
-  { id: 'perfil', label: 'Perfil' },
-];
 
 @Component({
   selector: 'mm-shell',
@@ -22,7 +16,7 @@ const TABS: Tab[] = [
       <div class="toast" role="status" aria-live="polite">
         @if (toast.message(); as m) { <span class="pill">{{ m }}</span> }
       </div>
-      <mm-tab-bar class="tabs" [tabs]="tabs" [active]="active()" (activeChange)="go($event)" />
+      <mm-tab-bar class="tabs" [tabs]="tabs()" [active]="active()" (activeChange)="go($event)" />
     </div>
   `,
   styles: `
@@ -46,7 +40,14 @@ const TABS: Tab[] = [
 export class ShellPage {
   protected readonly toast = inject(ToastService);
   private readonly router = inject(Router);
-  protected readonly tabs = TABS;
+  private readonly data = inject(DataService);
+  /** Pessoas ganha um contador quando chega pedido de conexão. */
+  protected readonly tabs = computed<Tab[]>(() => [
+    { id: 'hoje', label: 'Hoje' },
+    { id: 'pessoas', label: 'Pessoas', badge: this.data.requests().length },
+    { id: 'convidar', label: 'Adicionar' },
+    { id: 'perfil', label: 'Perfil' },
+  ]);
 
   protected readonly active = toSignal(
     this.router.events.pipe(

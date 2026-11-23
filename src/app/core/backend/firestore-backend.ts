@@ -1,10 +1,13 @@
 import { computed, signal } from '@angular/core';
 import type * as FS from 'firebase/firestore';
 import { Mood, Relation } from '../../../lib/ui';
-import { AuthUser } from '../auth/auth.types';
+import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { firestore } from '../firebase';
 import { storage } from '../storage';
-import { Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, MoodPrefs, MyDay, newInviteCode, Person, WANTS } from './types';
+import {
+  Backend, EMPTY_MOOD_PREFS, FriendRequest, InvitePreview, isIntimateWant, MoodPrefs, MyDay, newInviteCode, Person,
+  UserLookup, WANTS,
+} from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
 interface ConnDoc {
@@ -31,6 +34,22 @@ interface InviteDoc {
 interface WantsDoc {
   values: Record<string, number>;
 }
+/** usernames/{usuário}: quem é o dono do nome de usuário. */
+interface UsernameDoc {
+  uid: string;
+  name: string;
+}
+/** requests/{de}_{para}: pedido de conexão pelo nome de usuário. */
+interface RequestDoc {
+  from: string;
+  to: string;
+  fromName: string;
+  fromUsername: string;
+  toName: string;
+  toUsername: string;
+  relation: Relation;
+  createdAt: FS.Timestamp | null;
+}
 
 type Unsub = () => void;
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -39,6 +58,8 @@ const DRAFT_KEY = 'mm.draft';
 const EMPTY_DRAFT: MyDay = { mood: null, note: '', topics: [], viewers: [], sharedAt: null };
 
 export const pairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+/** Id do pedido: tem direção (quem pediu → pra quem). */
+export const requestId = (from: string, to: string) => `${from}_${to}`;
 const iso = (t: FS.Timestamp | null | undefined) => (t ? t.toDate().toISOString() : null);
 
 /**
@@ -64,6 +85,9 @@ export class FirestoreBackend implements Backend {
   private readonly myStatus = signal<StatusDoc | null>(null);
   private readonly connections = signal<Record<string, ConnDoc>>({});
   private readonly names = signal<Record<string, string>>({});
+  private readonly handles = signal<Record<string, string>>({});
+  private readonly incoming = signal<RequestDoc[]>([]);
+  private readonly outgoing = signal<RequestDoc[]>([]);
   private readonly statuses = signal<Record<string, StatusDoc | null>>({});
   /** chave: `${connId}/${uid}/wants|intimate` */
   private readonly wantDocs = signal<Record<string, Record<string, number>>>({});
@@ -79,10 +103,17 @@ export class FirestoreBackend implements Backend {
   // ---------- estado derivado ----------
   readonly me = computed<MyDay>(() => ({ ...this.draft(), sharedAt: iso(this.myStatus()?.sharedAt) }));
 
+  readonly requests = computed<FriendRequest[]>(() =>
+    this.incoming()
+      .map((r) => ({ id: r.from, name: r.fromName, username: r.fromUsername, relation: r.relation, when: iso(r.createdAt) }))
+      .sort((a, b) => (b.when ?? '').localeCompare(a.when ?? '')),
+  );
+
   readonly people = computed<Person[]>(() => {
     const uid = this.uid;
     const conns = this.connections();
     const names = this.names();
+    const handles = this.handles();
     const statuses = this.statuses();
     const wants = this.wantDocs();
 
@@ -92,6 +123,7 @@ export class FirestoreBackend implements Backend {
       return {
         id: other,
         name: names[other] ?? '…',
+        username: handles[other],
         relation: c.relation,
         confirmedByMe: !!c.confirmedBy[uid],
         confirmedByThem: !!c.confirmedBy[other],
@@ -118,7 +150,25 @@ export class FirestoreBackend implements Backend {
       myWants: {},
     }));
 
-    return [...connected.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), ...pending];
+    const connectedIds = new Set(connected.map((p) => p.id));
+    const requested = this.outgoing()
+      .filter((r) => !connectedIds.has(r.to))
+      .map((r): Person => ({
+        id: r.to,
+        name: r.toName,
+        username: r.toUsername,
+        relation: r.relation,
+        pending: true,
+        confirmedByMe: true,
+        confirmedByThem: false,
+        mood: null,
+        topic: null,
+        when: null,
+        theirWants: {},
+        myWants: {},
+      }));
+
+    return [...connected.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), ...requested, ...pending];
   });
 
   // ---------- ciclo de vida ----------
@@ -135,10 +185,18 @@ export class FirestoreBackend implements Backend {
     const { doc, collection, query, where, orderBy, onSnapshot, getDoc, setDoc, serverTimestamp } = sdk;
 
     try {
-      // Cria o perfil só no primeiro login (a Apple só manda o nome nessa vez).
+      // Cria o perfil no primeiro login; contas antigas ganham o username na primeira vez que entram.
       const profileRef = doc(db, 'users', this.uid);
       const profile = await getDoc(profileRef);
-      if (!profile.exists()) await setDoc(profileRef, { name: user.name.slice(0, 60), updatedAt: serverTimestamp() });
+      if (!profile.exists()) {
+        await setDoc(profileRef, { name: user.name.slice(0, 60), username: user.username, updatedAt: serverTimestamp() });
+      } else if (profile.data()['username'] !== user.username) {
+        await setDoc(profileRef, { username: user.username, updatedAt: serverTimestamp() }, { merge: true });
+      }
+      // Registra o nome de usuário, pra outras pessoas me acharem por ele.
+      const handleRef = doc(db, 'usernames', user.username);
+      const handle = await getDoc(handleRef);
+      if (!handle.exists()) await setDoc(handleRef, { uid: this.uid, name: user.name.slice(0, 60) });
     } catch (e) {
       this.fail('Não deu pra carregar seu perfil', e);
     }
@@ -155,10 +213,18 @@ export class FirestoreBackend implements Backend {
         }
       }, (e) => this.fail('status', e)),
 
-      onSnapshot(query(collection(db, 'connections'), where('members', 'array-contains', this.uid)), (snap) => {
+      // includeMetadataChanges: avisa também quando uma escrita minha (ex.: aceitar) é confirmada no servidor.
+      onSnapshot(query(collection(db, 'connections'), where('members', 'array-contains', this.uid)), { includeMetadataChanges: true }, (snap) => {
         const next: Record<string, ConnDoc> = {};
-        snap.forEach((d) => (next[d.id] = d.data() as ConnDoc));
-        this.syncConnectionListeners(next);
+        const confirmed: Record<string, ConnDoc> = {};
+        snap.forEach((d) => {
+          next[d.id] = d.data() as ConnDoc;
+          if (!d.metadata.hasPendingWrites) confirmed[d.id] = next[d.id];
+        });
+        // Conexão que acabei de criar aparece na hora, mas os listeners (perfil, humor, wants)
+        // só abrem depois que o servidor confirmar: antes disso as regras negam a leitura
+        // e o listener morreria sem tentar de novo.
+        this.syncConnectionListeners(confirmed, next);
         this.connections.set(next);
         this.loading.set(false);
       }, (e) => this.fail('conexões', e)),
@@ -168,6 +234,14 @@ export class FirestoreBackend implements Backend {
         (snap) => this.invites.set(snap.docs.map((d) => ({ code: d.id, data: d.data() as InviteDoc }))),
         (e) => this.fail('convites', e),
       ),
+
+      onSnapshot(query(collection(db, 'requests'), where('to', '==', this.uid)),
+        (snap) => this.incoming.set(snap.docs.map((d) => d.data() as RequestDoc)),
+        (e) => this.fail('pedidos', e)),
+
+      onSnapshot(query(collection(db, 'requests'), where('from', '==', this.uid)),
+        (snap) => this.outgoing.set(snap.docs.map((d) => d.data() as RequestDoc)),
+        (e) => this.fail('pedidos enviados', e)),
     );
   }
 
@@ -187,6 +261,9 @@ export class FirestoreBackend implements Backend {
     this.myStatus.set(null);
     this.connections.set({});
     this.names.set({});
+    this.handles.set({});
+    this.incoming.set([]);
+    this.outgoing.set([]);
     this.statuses.set({});
     this.wantDocs.set({});
     this.invites.set([]);
@@ -195,29 +272,38 @@ export class FirestoreBackend implements Backend {
   }
 
   // ---------- listeners por conexão ----------
-  private syncConnectionListeners(next: Record<string, ConnDoc>): void {
+  /**
+   * `confirmed`: conexões já gravadas no servidor (só elas abrem listeners).
+   * `all`: inclui as que acabei de mexer; fechar (conexão desfeita, parte íntima) vale na hora.
+   */
+  private syncConnectionListeners(confirmed: Record<string, ConnDoc>, all: Record<string, ConnDoc>): void {
+    const intimateOpen = (c: ConnDoc) => c.relation === 'namoro' && c.members.every((m) => c.confirmedBy[m]);
     for (const [id, subs] of this.connSubs) {
-      if (!next[id]) {
+      if (!all[id]) {
         subs.forEach((u) => u());
         this.connSubs.delete(id);
         this.closeIntimate(id);
       }
     }
-    for (const [id, c] of Object.entries(next)) {
+    for (const [id, c] of Object.entries(all)) {
+      if (!intimateOpen(c)) this.closeIntimate(id);
+    }
+    for (const [id, c] of Object.entries(confirmed)) {
       const other = c.members.find((m) => m !== this.uid)!;
       if (!this.connSubs.has(id)) this.connSubs.set(id, this.openConnection(id, other));
-      const open = c.relation === 'namoro' && c.members.every((m) => c.confirmedBy[m]);
-      if (open && !this.intimateSubs.has(id)) this.intimateSubs.set(id, this.openIntimate(id, other));
-      if (!open) this.closeIntimate(id);
+      if (intimateOpen(c) && intimateOpen(all[id]) && !this.intimateSubs.has(id)) this.intimateSubs.set(id, this.openIntimate(id, other));
     }
   }
+
 
   private openConnection(id: string, other: string): Unsub[] {
     const { doc, onSnapshot } = this.sdk;
     return [
       onSnapshot(doc(this.db, 'users', other), (s) => {
         const name = (s.data()?.['name'] as string | undefined) ?? 'Alguém';
+        const username = s.data()?.['username'] as string | undefined;
         this.names.update((n) => ({ ...n, [other]: name }));
+        if (username) this.handles.update((h) => ({ ...h, [other]: username }));
       }, () => {}),
       this.watchStatus(other),
       this.watchWants(id, other, 'wants'),
@@ -409,6 +495,81 @@ export class FirestoreBackend implements Backend {
   async cancelInvite(code: string): Promise<void> {
     const { doc, deleteDoc } = this.sdk;
     await deleteDoc(doc(this.db, 'invites', code));
+  }
+
+  // ---------- pedidos por nome de usuário ----------
+  async findUser(raw: string): Promise<UserLookup | null> {
+    let username: string;
+    try {
+      username = normalizeUsername(raw);
+    } catch {
+      return null;
+    }
+    if (username === this.user?.username) return { id: this.uid, name: this.user.name, username, status: 'self' };
+
+    const { doc, getDoc } = this.sdk;
+    const s = await getDoc(doc(this.db, 'usernames', username));
+    if (!s.exists()) return null;
+    const { uid, name } = s.data() as UsernameDoc;
+    const base = { id: uid, name, username };
+    if (uid === this.uid) return { ...base, status: 'self' };
+    if (this.connections()[pairId(this.uid, uid)]) return { ...base, status: 'connected' };
+    if (this.outgoing().some((r) => r.to === uid)) return { ...base, status: 'sent' };
+    if (this.incoming().some((r) => r.from === uid)) return { ...base, status: 'received' };
+    return { ...base, status: 'available' };
+  }
+
+  async sendRequest(user: UserLookup, relation: Relation): Promise<void> {
+    if (user.status !== 'available' || !this.user) return;
+    const { doc, setDoc, serverTimestamp } = this.sdk;
+    await setDoc(doc(this.db, 'requests', requestId(this.uid, user.id)), {
+      from: this.uid,
+      to: user.id,
+      fromName: this.user.name.slice(0, 60),
+      fromUsername: this.user.username,
+      toName: user.name.slice(0, 60),
+      toUsername: user.username,
+      relation,
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  async acceptRequest(fromId: string): Promise<string> {
+    const req = this.incoming().find((r) => r.from === fromId);
+    if (!req) throw new Error('Esse pedido não existe mais');
+    const { doc, writeBatch, deleteDoc, serverTimestamp } = this.sdk;
+
+    // Cria a conexão e apaga o pedido juntos: as regras conferem um contra o outro.
+    const batch = writeBatch(this.db);
+    batch.set(doc(this.db, 'connections', pairId(this.uid, fromId)), {
+      members: [this.uid, fromId],
+      relation: req.relation,
+      confirmedBy: { [this.uid]: true, [fromId]: true },
+      requestFrom: fromId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.delete(doc(this.db, 'requests', requestId(fromId, this.uid)));
+    try {
+      await batch.commit();
+    } catch {
+      throw new Error('Não deu pra aceitar. Vocês já estão conectados?');
+    }
+    // Se eu também tinha pedido pra essa pessoa, esse pedido perdeu o sentido.
+    if (this.outgoing().some((r) => r.to === fromId)) {
+      await deleteDoc(doc(this.db, 'requests', requestId(this.uid, fromId))).catch(() => {});
+    }
+    return fromId;
+  }
+
+  async declineRequest(fromId: string): Promise<void> {
+    const { doc, deleteDoc } = this.sdk;
+    await deleteDoc(doc(this.db, 'requests', requestId(fromId, this.uid)));
+  }
+
+  async cancelRequest(toId: string): Promise<void> {
+    const { doc, deleteDoc } = this.sdk;
+    await deleteDoc(doc(this.db, 'requests', requestId(this.uid, toId)));
   }
 
   // ---------- relação ----------

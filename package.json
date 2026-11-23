@@ -10,7 +10,7 @@
     "storybook": "ng run moodometro-ui:storybook",
     "build-storybook": "ng run moodometro-ui:build-storybook",
     "emulators": "firebase emulators:start --only auth,firestore",
-    "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.ts\"",
+    "test:rules": "firebase emulators:exec --project demo-moodometro --only firestore \"vitest run --config vitest.rules.config.ts\"",
     "deploy:rules": "firebase deploy --only firestore"
   },
   "private": true,

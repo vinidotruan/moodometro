@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
 export interface Tab {
   id: string;
   label: string;
+  /** Número pra chamar atenção (ex.: pedidos novos). 0 ou vazio não mostra nada. */
+  badge?: number;
 }
 
 export const DEFAULT_TABS: Tab[] = [
@@ -26,6 +28,9 @@ export const DEFAULT_TABS: Tab[] = [
         >
           <span class="dot" aria-hidden="true"></span>
           {{ t.label }}
+          @if (t.badge) {
+            <span class="badge" [attr.aria-label]="t.badge + (t.badge === 1 ? ' novo' : ' novos')">{{ t.badge > 9 ? '9+' : t.badge }}</span>
+          }
         </button>
       }
     </nav>
@@ -42,6 +47,12 @@ export const DEFAULT_TABS: Tab[] = [
     .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
     button.on { color: var(--mm-text); font-weight: 700; }
     button.on .dot { background: var(--mm-primary); }
+    button { position: relative; }
+    .badge {
+      position: absolute; top: 8px; left: calc(50% + 10px); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+      border-radius: 9px; background: var(--mm-primary); color: var(--mm-on-primary);
+      font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+    }
   `,
 })
 export class TabBarComponent {

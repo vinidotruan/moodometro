@@ -3,6 +3,8 @@
  * Rodam contra o emulador:  npm run test:rules
  *
  * Personagens: alice e bob namoram; carol é amiga da alice; eve é estranha.
+ * O token de cada um tem o e-mail sintético do login (`<uid>@usuarios.moodometro.app`),
+ * então o nome de usuário de cada personagem é igual ao uid.
  */
 import {
   assertFails,
@@ -36,7 +38,8 @@ const CODE = 'abcdefghijkmnpqrstuvw'; // 21 chars
 const inAWeek = () => Timestamp.fromMillis(Date.now() + 6 * 24 * 3600 * 1000);
 
 let env: RulesTestEnvironment;
-const as = (uid: string): Firestore => env.authenticatedContext(uid).firestore() as unknown as Firestore;
+const as = (uid: string): Firestore =>
+  env.authenticatedContext(uid, { email: `${uid}@usuarios.moodometro.app` }).firestore() as unknown as Firestore;
 const anon = (): Firestore => env.unauthenticatedContext().firestore() as unknown as Firestore;
 
 /** Estado base, gravado sem regras. */
@@ -45,6 +48,9 @@ async function seed(extra?: (db: Firestore) => Promise<void>) {
     const db = ctx.firestore() as unknown as Firestore;
     for (const [uid, name] of [['alice', 'Alice'], ['bob', 'Bob'], ['carol', 'Carol'], ['eve', 'Eve']]) {
       await setDoc(doc(db, 'users', uid), { name });
+    }
+    for (const [uid, name] of [['alice', 'Alice'], ['bob', 'Bob'], ['carol', 'Carol']]) {
+      await setDoc(doc(db, 'usernames', uid), { uid, name });
     }
     await setDoc(doc(db, 'connections', AB), {
       members: ['alice', 'bob'], relation: 'namoro', confirmedBy: { alice: true, bob: true },
@@ -91,6 +97,124 @@ describe('users', () => {
     await assertFails(setDoc(doc(as('alice'), 'users', 'alice'), { name: 'Alice', admin: true }));
     await assertFails(setDoc(doc(as('alice'), 'users', 'alice'), { name: '' }));
     await assertFails(setDoc(doc(as('alice'), 'users', 'alice'), { name: 'A', moodLabels: { feliz: 'x' } }));
+  });
+  it('username no perfil tem que ser o do próprio login', async () => {
+    await assertSucceeds(setDoc(doc(as('alice'), 'users', 'alice'), { name: 'Alice', username: 'alice' }));
+    await assertFails(setDoc(doc(as('alice'), 'users', 'alice'), { name: 'Alice', username: 'bob' }));
+  });
+});
+
+// ------------------------------------------------------------------
+describe('usernames', () => {
+  it('registra só o próprio usuário, apontando pra si', async () => {
+    await assertSucceeds(setDoc(doc(as('eve'), 'usernames', 'eve'), { uid: 'eve', name: 'Eve' }));
+    await assertFails(setDoc(doc(as('eve'), 'usernames', 'alice'), { uid: 'eve', name: 'Eve' })); // usuário de outra pessoa
+    await assertFails(setDoc(doc(as('eve'), 'usernames', 'eve2'), { uid: 'eve', name: 'Eve' }));
+  });
+  it('não dá pra registrar apontando pra outro uid, nem com chave extra', async () => {
+    await assertFails(setDoc(doc(as('eve'), 'usernames', 'eve'), { uid: 'alice', name: 'Eve' }));
+    await assertFails(setDoc(doc(as('eve'), 'usernames', 'eve'), { uid: 'eve', name: 'Eve', admin: true }));
+  });
+  it('não dá pra tomar um usuário já registrado', async () => {
+    await assertSucceeds(setDoc(doc(as('eve'), 'usernames', 'eve'), { uid: 'eve', name: 'Eve' }));
+    await assertFails(setDoc(doc(as('alice'), 'usernames', 'eve'), { uid: 'alice', name: 'Alice' }));
+    await assertSucceeds(updateDoc(doc(as('eve'), 'usernames', 'eve'), { name: 'Evinha' }));
+    await assertFails(updateDoc(doc(as('eve'), 'usernames', 'eve'), { uid: 'alice' }));
+  });
+  it('acha pelo nome exato, mas não lista', async () => {
+    await assertSucceeds(getDoc(doc(as('eve'), 'usernames', 'alice')));
+    await assertFails(getDoc(doc(anon(), 'usernames', 'alice')));
+    await assertFails(getDocs(collection(as('eve'), 'usernames')));
+  });
+});
+
+// ------------------------------------------------------------------
+describe('pedidos por usuário', () => {
+  const EA = 'eve_alice';
+  const req = (over: Record<string, unknown> = {}) => ({
+    from: 'eve', to: 'alice', fromName: 'Eve', fromUsername: 'eve', toName: 'Alice', toUsername: 'alice',
+    relation: 'amizade', createdAt: serverTimestamp(), ...over,
+  });
+
+  async function acceptReq(db: Firestore, uid: string, from: string, relation: string, deleteRequest = true) {
+    const b = writeBatch(db);
+    b.set(doc(db, 'connections', pairId(uid, from)), {
+      members: [uid, from], relation, confirmedBy: { [uid]: true, [from]: true },
+      requestFrom: from, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    if (deleteRequest) b.delete(doc(db, 'requests', `${from}_${uid}`));
+    return b.commit();
+  }
+
+  it('pede pra quem é dono do usuário procurado', async () => {
+    await assertSucceeds(setDoc(doc(as('eve'), 'requests', EA), req()));
+  });
+  it('não pede em nome de outra pessoa, nem com id ou usuário trocado', async () => {
+    await assertFails(setDoc(doc(as('carol'), 'requests', EA), req()));
+    await assertFails(setDoc(doc(as('eve'), 'requests', 'eve_bob'), req()));
+    await assertFails(setDoc(doc(as('eve'), 'requests', EA), req({ fromUsername: 'alice' })));
+    await assertFails(setDoc(doc(as('eve'), 'requests', 'eve_bob'), req({ to: 'bob' }))); // alice não é bob
+    await assertFails(setDoc(doc(as('eve'), 'requests', EA), req({ toUsername: 'ninguem' })));
+    await assertFails(setDoc(doc(as('eve'), 'requests', 'eve_eve'), req({ to: 'eve', toUsername: 'eve' })));
+  });
+  it('valida relação, hora e chaves', async () => {
+    await assertFails(setDoc(doc(as('eve'), 'requests', EA), req({ relation: 'chefe' })));
+    await assertFails(setDoc(doc(as('eve'), 'requests', EA), req({ createdAt: Timestamp.fromMillis(0) })));
+    await assertFails(setDoc(doc(as('eve'), 'requests', EA), req({ extra: 1 })));
+  });
+  it('não pede pra quem já está conectado', async () => {
+    await assertFails(setDoc(doc(as('bob'), 'requests', 'bob_alice'), req({ from: 'bob', fromName: 'Bob', fromUsername: 'bob' })));
+  });
+  it('só os dois leem; cada um lista os seus', async () => {
+    await setDoc(doc(as('eve'), 'requests', EA), req());
+    await assertSucceeds(getDoc(doc(as('eve'), 'requests', EA)));
+    await assertSucceeds(getDoc(doc(as('alice'), 'requests', EA)));
+    await assertFails(getDoc(doc(as('bob'), 'requests', EA)));
+    await assertSucceeds(getDocs(query(collection(as('alice'), 'requests'), where('to', '==', 'alice'))));
+    await assertSucceeds(getDocs(query(collection(as('eve'), 'requests'), where('from', '==', 'eve'))));
+    await assertFails(getDocs(query(collection(as('bob'), 'requests'), where('to', '==', 'alice'))));
+    await assertFails(getDocs(collection(as('alice'), 'requests')));
+  });
+  it('não dá pra editar; quem pediu cancela, quem recebeu recusa, estranho não', async () => {
+    await setDoc(doc(as('eve'), 'requests', EA), req());
+    await assertFails(updateDoc(doc(as('eve'), 'requests', EA), { relation: 'namoro' }));
+    await assertFails(deleteDoc(doc(as('bob'), 'requests', EA)));
+    await assertSucceeds(deleteDoc(doc(as('alice'), 'requests', EA)));
+    await setDoc(doc(as('eve'), 'requests', EA), req());
+    await assertSucceeds(deleteDoc(doc(as('eve'), 'requests', EA)));
+  });
+  it('aceitar cria a conexão e apaga o pedido no mesmo batch', async () => {
+    await setDoc(doc(as('eve'), 'requests', EA), req({ relation: 'namoro' }));
+    await assertSucceeds(acceptReq(as('alice'), 'alice', 'eve', 'namoro'));
+    await assertSucceeds(getDoc(doc(as('eve'), 'connections', pairId('alice', 'eve'))));
+  });
+  it('não aceita sem apagar o pedido, trocando a relação, ou pedido que não existe', async () => {
+    await setDoc(doc(as('eve'), 'requests', EA), req());
+    await assertFails(acceptReq(as('alice'), 'alice', 'eve', 'amizade', false));
+    await assertFails(acceptReq(as('alice'), 'alice', 'eve', 'namoro'));
+    await assertFails(acceptReq(as('carol'), 'carol', 'eve', 'amizade')); // pedido não é pra carol
+  });
+  it('quem pediu não aceita o próprio pedido', async () => {
+    await setDoc(doc(as('eve'), 'requests', EA), req());
+    const db = as('eve');
+    const b = writeBatch(db);
+    b.set(doc(db, 'connections', pairId('eve', 'alice')), {
+      members: ['eve', 'alice'], relation: 'amizade', confirmedBy: { eve: true, alice: true },
+      requestFrom: 'alice', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    b.delete(doc(db, 'requests', EA));
+    await assertFails(b.commit());
+  });
+  it('conexão não pode ter convite e pedido ao mesmo tempo', async () => {
+    await setDoc(doc(as('eve'), 'requests', EA), req());
+    const db = as('alice');
+    const b = writeBatch(db);
+    b.set(doc(db, 'connections', pairId('alice', 'eve')), {
+      members: ['alice', 'eve'], relation: 'amizade', confirmedBy: { alice: true, eve: true },
+      requestFrom: 'eve', inviteCode: 'x', createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    b.delete(doc(db, 'requests', EA));
+    await assertFails(b.commit());
   });
 });
 
