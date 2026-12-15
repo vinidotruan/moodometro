@@ -1,0 +1,151 @@
+# Design do Moodômetro: estado registrado
+
+> Leia este arquivo antes de abrir o Figma. Só consulte o Figma para nós que mudaram.
+> Última leitura do Figma: **2026-12-14** (metadata das 3 páginas, variáveis da tela Hoje, screenshot só do Perfil).
+
+## Limite do Figma MCP
+
+A conta está no plano **Starter com assento View**. O limite de chamadas do MCP é muito baixo:
+na leitura de 2026-12-14 ele estourou depois de ~6 chamadas. Por isso:
+
+- Não pedir screenshot de todas as telas de uma vez. Pedir só o nó que mudou.
+- `get_metadata` de uma página inteira custa 1 chamada e traz todos os nodeIds (já estão abaixo).
+- Escrever no Figma (`use_figma`) não foi testado e provavelmente exige assento de edição.
+
+## Arquivo
+
+- Nome: Moodômetro — Telas mobile
+- fileKey: `3qEnJxMkFS0WXE9DIeGNwD`
+- URL: https://www.figma.com/design/3qEnJxMkFS0WXE9DIeGNwD/
+
+| Página | nodeId | Conteúdo |
+|---|---|---|
+| Componentes | `0:1` | Biblioteca (carinhas, botão, chip, campo, barras, cards) |
+| iPhone 16 | `2:2` | 7 telas, 393 de largura |
+| Moto Edge 60 Pro | `2:3` | As mesmas 7 telas, 412 de largura |
+
+## Telas
+
+| Tela | iPhone (nodeId) | Android (nodeId) | Código |
+|---|---|---|---|
+| Entrar | `9:482` | `9:1218` | `src/app/pages/login.page.ts` (rota `/entrar`) |
+| Hoje | `9:540` | `9:1271` | `src/app/pages/hoje.page.ts` (`/hoje`) |
+| Pessoas | `9:686` | `9:1416` | `src/app/pages/pessoas.page.ts` (`/pessoas`) |
+| Pessoa (com rolagem) | `9:815` | `9:1543` | `src/app/pages/pessoa.page.ts` (`/pessoas/:id`) |
+| Convidar | `9:954` | `9:1680` | `src/app/pages/convidar.page.ts` (`/convidar`) |
+| Aceitar convite | `9:1024` | `9:1749` | `src/app/pages/convite.page.ts` (`/convite/:code`) |
+| Perfil (com rolagem) | `9:1079` | `9:1799` | `src/app/pages/perfil.page.ts` (`/perfil`) |
+
+A casca com a barra de abas é `src/app/pages/shell.page.ts`.
+
+Diferenças entre as plataformas no Figma: no Android o título fica numa "barra superior" de 56,
+a tela Pessoas usa um FAB estendido "Adicionar pessoa" (`9:1539`) no lugar do botão no fim da lista,
+e a barra inferior é a "Android / Barra de navegação" (104 de altura).
+
+## Componentes
+
+| Figma | nodeId | Variantes | Código |
+|---|---|---|---|
+| Carinha | `3:59` | Humor = alegre `3:24`, choroso `3:29`, cansado `3:35`, carente `3:40`, irritado `3:47`, animado `3:54` | `src/lib/ui/mood-icon/` |
+| Botão | `3:72` | Tipo primary / secondary / ghost × Estado normal / desabilitado | `src/lib/ui/button/` |
+| Chip | `3:77` | padrão `3:73`, selecionado `3:75` | `src/lib/ui/chip/` |
+| Campo | `3:91` | padrão `3:78`, foco `3:82`, erro `3:86` | classe `.mm-input` em `src/styles.scss` |
+| Card de humor | `5:16` | padrão `5:2`, selecionado `5:9` | `src/lib/ui/mood-card/` e `mood-picker/` |
+| Card de pessoa | `5:47` | com humor `5:17`, sem humor `5:33`, convite pendente `5:40` | `src/lib/ui/person-card/` |
+| Barrinha | `5:48` | | `src/lib/ui/want-slider/` |
+| Pílula de vontade | `5:55` | | `.want-pill` em `pessoa.page.ts` |
+| Seção íntima | (frame `9:899` na tela Pessoa) | | `src/lib/ui/private-section/` |
+| iOS / Barra de abas | `4:141` | Ativa = Hoje / Pessoas / Convidar / Perfil | `src/lib/ui/tab-bar/` |
+| Android / Barra de navegação | `4:266` | idem | `src/lib/ui/tab-bar/` |
+| iOS / Barra de status, Indicador de início | `4:2`, `4:29` | | só moldura, sem código |
+| Android / Barra de status, Barra de gestos | `4:18`, `4:31` | | só moldura, sem código |
+
+## Tokens no Figma (variáveis lidas na tela Hoje; ainda no tema antigo, Latte)
+
+| Variável | Valor | Token no código |
+|---|---|---|
+| `mm/bg` | `#eff1f5` | `--mm-bg` |
+| `mm/surface` | `#e6e9ef` | `--mm-surface` |
+| `mm/card` | `#fbfbfd` | `--mm-surface` |
+| `mm/card-border`, `mm/border` | `#ccd0da` | `--mm-border` |
+| `mm/border-strong` | `#acb0be` | `--mm-border-strong` |
+| `mm/text` | `#4c4f69` | `--mm-text` |
+| `mm/text-muted` | `#6c6f85` | `--mm-text-muted` |
+| `mm/primary` | `#8839ef` | `--mm-primary` |
+| `mm/primary-soft` | `#8839ef1f` | não existe no código |
+| `mm/on-primary`, `mm/on-mood` | `#eff1f5` | `--mm-on-primary`, `--mm-on-mood` |
+| `mm/mood/alegre` | `#df8e1d` | `--mm-mood-alegre` |
+| `mm/mood/choroso` | `#1e66f5` | `--mm-mood-choroso` |
+| `mm/mood/cansado` | `#8c8fa1` | `--mm-mood-cansado` |
+| `mm/mood/carente` | `#ea76cb` | `--mm-mood-carente` |
+| `mm/mood/irritado` | `#d20f39` | `--mm-mood-irritado` |
+| `mm/mood/animado` | `#40a02b` | `--mm-mood-animado` |
+| `radius/sm`, `radius/md`, `radius/pill` | 10, 16, 999 | `--mm-radius-*` |
+| `space/20` | 20 | `--mm-space-5` |
+
+Estilos de texto no Figma:
+
+| Estilo | Fonte |
+|---|---|
+| Título grande | Fredoka SemiBold 32 / 38 |
+| Corpo | Nunito Regular 16 / 22 |
+| Rótulo | Nunito Bold 15 / 20 |
+| Legenda | Nunito SemiBold 13 / 18 |
+| Sobrelinha | Nunito ExtraBold 12 / 16 |
+
+## Tokens no código
+
+- Fonte da verdade: `src/lib/styles/_tokens.scss`, aplicado em `src/styles.scss`.
+- Componentes só usam `--mm-*`. As cores cruas `--ctp-*` (Catppuccin) só existem no Mocha.
+- Tema: `src/app/core/theme.service.ts` (lista `THEMES`) grava `data-theme` no `<html>` e atualiza
+  a `meta[name=theme-color]`. Valores: `lavanda` (claro padrão), `algodao`, `brisa`, `mocha` (escuro).
+  Quem tinha `latte` salvo cai em `lavanda`. O seletor fica no Perfil.
+- Fontes: Fredoka (títulos, peso 500) e Nunito (corpo), via Google Fonts em `src/index.html`.
+- Escalas: texto 13 / 14 / 16 / 22 / 30, espaço 4 a 32, página com margem e respiro de 24px,
+  raio 14 / 22 / pill, toque 44px.
+
+### Temas claros (implementados em 2026-12-14)
+
+| Token | Algodão | Brisa | Lavanda |
+|---|---|---|---|
+| `--mm-bg` | `#FFF8F2` | `#F3FAF8` | `#F8F5FF` |
+| `--mm-surface` (cards) | `#FFFFFF` | `#FFFFFF` | `#FFFFFF` |
+| `--mm-surface-raised` (chips, botão secundário) | `#FCEDE3` | `#E2F3EF` | `#EEE8FB` |
+| `--mm-border` | `#F0DDD0` | `#CFE6E0` | `#DFD6F3` |
+| `--mm-border-strong` | `#E2C9BA` | `#B5D6CE` | `#C9BCE8` |
+| `--mm-text` | `#4A4356` | `#34474D` | `#443F5C` |
+| `--mm-text-muted` | `#6C6378` | `#5B7078` | `#686280` |
+| `--mm-primary` (pastel) | `#FFD3C2` | `#BFE6DC` | `#DCCDFB` |
+| `--mm-on-primary` | `#6B2F1B` | `#14493F` | `#40297A` |
+| `--mm-accent` e `--mm-primary-strong` | `#A54A28` | `#1F7566` | `#6B46C1` |
+
+Humores (iguais nos três claros): alegre `#FFE8A3`, choroso `#CFE3FF`, cansado `#E3E1EA`,
+carente `#FFD5E8`, irritado `#FFCDC7`, animado `#CDF0D0`. Humor criado pelo usuário usa `--mm-primary`.
+
+Regras do visual:
+
+- A primária é pastel com texto escuro (`--mm-on-primary`). Traços e indicadores (barrinha, rádio,
+  foco, links pequenos) usam `--mm-primary-strong`.
+- Cards se separam do fundo por sombra (`--mm-shadow-sm`, `-md`, `-up`) e `--mm-card-border` é
+  transparente. No Mocha as sombras são `none` e `--mm-card-border` volta a ser uma borda.
+- Texto secundário (`--mm-text-muted`) nunca vai sobre pastel de humor: cai para até 3,6:1.
+  Todo o resto do texto passa no AA (4,5:1) nos três temas.
+- Botões são pílula. Chips têm fundo suave sem borda; selecionado usa a primária.
+
+## Onde o Figma e o código divergem (2026-12-14)
+
+1. **Carinhas.** O Figma usa carinhas desenhadas (círculo na cor do humor com rosto branco).
+   O código já usa **emoji nativo do sistema** em `mm-mood-icon` (😊 😢 😴 🥺 😠 🤩), com foto do usuário
+   no lugar quando existe. O Figma é que está desatualizado.
+2. **Barra de abas.** Figma tem ícones de linha por aba. O código mostra só um ponto e o rótulo.
+3. **Tema no Perfil.** Figma tem três chips (Sistema, Latte, Mocha). O código tem dois botões (Latte, Mocha).
+4. **Meus humores.** Figma mostra uma lista num card com "Renomear" e seta. O código mostra uma linha
+   com campo de texto por humor.
+5. **Cards.** Figma usa `mm/card` `#fbfbfd` (quase branco). O código usa `--mm-surface` `#e6e9ef`.
+6. **Cores.** O Figma ainda está no Latte (Catppuccin). O código usa os temas Algodão, Brisa e Lavanda.
+
+## Histórico
+
+- 2026-12-14: redesign "leveza". O Latte saiu; entraram Algodão, Brisa e Lavanda, com mais respiro,
+  cards com sombra e botões em pílula. A comparação com o visual antigo está no artefato
+  "Moodômetro redesign leveza".
