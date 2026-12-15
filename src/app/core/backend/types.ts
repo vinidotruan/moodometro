@@ -52,6 +52,8 @@ export const intimateOpen = (p: Person) => p.relation === 'namoro' && bothConfir
 export interface MuralPost {
   id: string;
   text: string;
+  /** Foto pequena (data URL JPEG), opcional. */
+  photo?: string;
   /** Fui eu que escrevi. */
   mine: boolean;
   /** ISO; null enquanto o servidor ainda não carimbou a hora. */
@@ -59,6 +61,11 @@ export interface MuralPost {
 }
 
 export const MURAL_MAX_TEXT = 280;
+/** Foto do recado: JPEG quadrado deste lado, com a data URL limitada (fica dentro do documento, sem Storage). */
+export const MURAL_PHOTO_SIZE = 360;
+export const MURAL_PHOTO_MAX_CHARS = 32_000;
+export const isMuralPhoto = (p: unknown): p is string =>
+  typeof p === 'string' && p.startsWith('data:image/jpeg;base64,') && p.length <= MURAL_PHOTO_MAX_CHARS;
 /** Quantos recados o app carrega (os mais novos). Mantém a leitura barata no plano Spark. */
 export const MURAL_PAGE = 30;
 
@@ -119,7 +126,8 @@ export interface Backend {
   addMood(label: string, emoji: string): Promise<Mood>;
   removeMood(id: Mood): Promise<void>;
 
-  postToMural(personId: string, text: string): Promise<void>;
+  /** Recado com texto, foto ou os dois. */
+  postToMural(personId: string, text: string, photo?: string | null): Promise<void>;
   deleteMuralPost(personId: string, postId: string): Promise<void>;
 
   createInvite(label: string, relation: Relation): Promise<string>;

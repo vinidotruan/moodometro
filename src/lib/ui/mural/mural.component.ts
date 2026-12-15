@@ -5,6 +5,8 @@ import { ButtonComponent } from '../button/button.component';
 export interface MuralNote {
   id: string;
   text: string;
+  /** Foto do recado (data URL), opcional. */
+  photo?: string;
   /** Fui eu que escrevi. */
   mine: boolean;
   /** "há 20 min", "ontem"… */
@@ -43,7 +45,20 @@ let nextId = 0;
           [disabled]="busy()"
           (input)="draft.set($any($event.target).value)"
         ></textarea>
+        @if (photo(); as src) {
+          <div class="attached">
+            <img [src]="src" alt="Foto que vai junto com o recado" />
+            <button type="button" class="link" (click)="clearPhoto.emit()">Tirar foto</button>
+          </div>
+        }
         <div class="bar">
+          <label class="pick" [class.off]="busy()">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="6" width="18" height="14" rx="3" /><circle cx="12" cy="13" r="3.5" /><path d="M8 6l1.5-2h5L16 6" />
+            </svg>
+            {{ photo() ? 'Trocar foto' : 'Foto' }}
+            <input type="file" accept="image/*" class="sr" [disabled]="busy()" (change)="onFile($event)" />
+          </label>
           <span class="count" [class.near]="left() <= 20" aria-live="polite">{{ left() }}</span>
           <mm-button type="submit" [disabled]="!canSend()" [loading]="busy()">Postar</mm-button>
         </div>
@@ -55,11 +70,16 @@ let nextId = 0;
         <ul class="notes">
           @for (n of shown(); track n.id) {
             <li class="note" [class.mine]="n.mine">
-              <p class="text">{{ n.text }}</p>
+              @if (n.photo; as src) {
+                <img class="pic" [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : partnerName())" loading="lazy" />
+              }
+              @if (n.text) {
+                <p class="text">{{ n.text }}</p>
+              }
               <p class="meta">
                 <span>{{ n.mine ? 'Você' : partnerName() }}@if (n.when) { · {{ n.when }} }</span>
                 @if (n.mine) {
-                  <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar recado: ' + n.text">Apagar</button>
+                  <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar recado' + (n.text ? ': ' + n.text : ' com foto')">Apagar</button>
                 }
               </p>
             </li>
@@ -86,7 +106,19 @@ let nextId = 0;
     .hint { margin-left: auto; font-size: var(--mm-text-xs); color: var(--mm-text-muted); text-align: right; }
     .composer { display: flex; flex-direction: column; gap: var(--mm-space-2); }
     .composer textarea { resize: none; min-height: 64px; background: var(--mm-bg); box-shadow: none; }
-    .bar { display: flex; align-items: center; justify-content: flex-end; gap: var(--mm-space-3); }
+    .bar { display: flex; align-items: center; gap: var(--mm-space-3); }
+    .pick {
+      display: inline-flex; align-items: center; gap: var(--mm-space-2); min-height: var(--mm-touch); padding: 0 var(--mm-space-4);
+      border-radius: var(--mm-radius-pill); background: var(--mm-surface-raised); color: var(--mm-text);
+      font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); cursor: pointer; position: relative;
+    }
+    .pick:focus-within { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
+    .pick.off { opacity: 0.55; cursor: not-allowed; }
+    .count { margin-left: auto; }
+    .attached { display: flex; align-items: center; gap: var(--mm-space-3); }
+    .attached img { width: 72px; height: 72px; border-radius: var(--mm-radius-sm); object-fit: cover; display: block; }
+    .link { border: 0; background: none; padding: 0; min-height: var(--mm-touch); cursor: pointer; font: inherit; font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); }
+    .pic { display: block; width: 100%; max-width: 220px; aspect-ratio: 1; object-fit: cover; border-radius: var(--mm-radius-sm); }
     .count { font-size: var(--mm-text-xs); color: var(--mm-text-muted); font-variant-numeric: tabular-nums; }
     .count.near { color: var(--mm-danger); font-weight: 700; }
     .empty { margin: 0; font-size: var(--mm-text-sm); color: var(--mm-text-muted); }
@@ -123,15 +155,27 @@ export class MuralComponent {
   /** Quantos aparecem antes do "Ver todos". */
   readonly preview = input(4);
   readonly busy = input(false);
+  /** Foto já escolhida pro próximo recado (data URL), pra mostrar a prévia. */
+  readonly photo = input<string | null>(null);
   readonly post = output<string>();
+  /** Arquivo de imagem escolhido; a tela converte e devolve em `photo`. */
+  readonly pickPhoto = output<File>();
+  readonly clearPhoto = output<void>();
   readonly remove = output<string>();
 
   protected readonly id = `mm-mural-${nextId++}`;
   protected readonly draft = signal('');
   protected readonly all = signal(false);
   protected readonly left = computed(() => this.maxLength() - this.draft().length);
-  protected readonly canSend = computed(() => this.draft().trim().length > 0 && this.left() >= 0);
+  protected readonly canSend = computed(() => (this.draft().trim().length > 0 || !!this.photo()) && this.left() >= 0);
   protected readonly shown = computed(() => (this.all() ? this.notes() : this.notes().slice(0, this.preview())));
+
+  protected onFile(event: Event): void {
+    const el = event.target as HTMLInputElement;
+    const file = el.files?.[0];
+    el.value = '';
+    if (file) this.pickPhoto.emit(file);
+  }
 
   protected send(): void {
     if (!this.canSend() || this.busy()) return;

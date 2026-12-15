@@ -197,10 +197,18 @@ service cloud.firestore {
         allow create: if signedIn()
           && isMember(get(connPath(id)).data)
           && intimateOpen(get(connPath(id)).data)
-          && onlyKeys(['author', 'text', 'createdAt'])
+          && onlyKeys(['author', 'text', 'photo', 'createdAt'])
           && incoming().keys().hasAll(['author', 'text', 'createdAt'])
           && incoming().author == me()
-          && shortText(incoming().text, 280) && incoming().text.size() > 0
+          && shortText(incoming().text, 280)
+          // Foto opcional: JPEG pequeno em data URL, dentro do próprio documento (sem Storage).
+          && (!('photo' in incoming()) || (
+                incoming().photo is string
+                && incoming().photo.size() <= 32000
+                && incoming().photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+             ))
+          // Tem que ter texto ou foto.
+          && (incoming().text.size() > 0 || 'photo' in incoming())
           && incoming().createdAt == request.time;
         // Apagar o próprio recado é sempre permitido, mesmo com o mural fechado.
         allow delete: if signedIn() && resource.data.author == me();

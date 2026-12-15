@@ -5,7 +5,7 @@ import { AuthUser } from '../auth/auth.types';
 import { firestore } from '../firebase';
 import { storage } from '../storage';
 import {
-  Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, WANTS,
+  Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -36,6 +36,7 @@ interface WantsDoc {
 interface MuralDoc {
   author: string;
   text: string;
+  photo?: string;
   createdAt: FS.Timestamp | null;
 }
 
@@ -284,7 +285,7 @@ export class FirestoreBackend implements Backend {
         const posts = snap.docs.map((d): MuralPost => {
           // Recado recém-postado ainda sem a hora do servidor: usa a estimativa local.
           const data = d.data({ serverTimestamps: 'estimate' }) as MuralDoc;
-          return { id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt) };
+          return { id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt), ...(data.photo ? { photo: data.photo } : {}) };
         });
         this.murals.update((m) => ({ ...m, [other]: posts }));
       },
@@ -376,13 +377,15 @@ export class FirestoreBackend implements Backend {
   }
 
   // ---------- mural ----------
-  async postToMural(personId: string, text: string): Promise<void> {
+  async postToMural(personId: string, text: string, photo?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);
-    if (!clean) return;
+    const pic = isMuralPhoto(photo) ? photo : undefined;
+    if (!clean && !pic) return;
     const { collection, addDoc, serverTimestamp } = this.sdk;
     await addDoc(collection(this.db, 'connections', pairId(this.uid, personId), 'mural'), {
       author: this.uid,
       text: clean,
+      ...(pic ? { photo: pic } : {}),
       createdAt: serverTimestamp(),
     });
   }

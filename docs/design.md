@@ -149,15 +149,17 @@ Regras do visual:
 - Só existe em relação "namoro" confirmada pelos dois; usa a mesma trava da parte íntima.
 - Tela: `mm-mural` (`src/lib/ui/mural/`) dentro de `pessoa.page.ts`, logo abaixo do card da pessoa.
   Sem namoro confirmado aparece só um aviso.
-- Conteúdo: recado de texto de até 280 caracteres (emoji vai no próprio texto). Recado não se edita:
-  posta ou apaga. Só o autor apaga.
-- Dados: `connections/{a_b}/mural/{postId}` com `author`, `text`, `createdAt`. O app escuta os 30
+- Conteúdo: texto de até 280 caracteres (emoji vai no próprio texto), uma foto, ou os dois.
+  Recado não se edita: posta ou apaga. Só o autor apaga.
+- Foto: JPEG quadrado de 360px em data URL de até 32.000 caracteres (`MURAL_PHOTO_*` em `types.ts`),
+  guardada dentro do próprio documento, sem Storage. `fileToPhoto` baixa a qualidade até caber.
+- Dados: `connections/{a_b}/mural/{postId}` com `author`, `text`, `photo` (opcional), `createdAt`. O app escuta os 30
   mais novos (`MURAL_PAGE`). No modo demo fica em `murals` no localStorage.
-- Regras em `firestore.rules` (bloco `mural`), com 9 testes em `tests/firestore.rules.test.ts`.
+- Regras em `firestore.rules` (bloco `mural`), com 10 testes em `tests/firestore.rules.test.ts`.
   Para rodar: `JAVA_HOME=/opt/homebrew/opt/openjdk@21 PATH=$JAVA_HOME/bin:$PATH npm run test:rules`.
 - Ao desfazer a conexão o app apaga os recados de quem desfez. Os da outra pessoa ficam no banco,
   ilegíveis, e voltariam a aparecer se os dois se reconectassem como namoro.
-- Ainda não tem: foto, reação e emoji em destaque (estão no protótipo "Moodômetro mural e widget").
+- Ainda não tem: reação e emoji em destaque (estão no protótipo "Moodômetro mural e widget").
 
 ## Widget (não implementado)
 
@@ -178,3 +180,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
   cards com sombra e botões em pílula. A comparação com o visual antigo está no artefato
   "Moodômetro redesign leveza".
 - 2026-12-14: mural de recados entre parceiros de namoro confirmado.
+- 2026-12-14: recado do mural aceita foto.

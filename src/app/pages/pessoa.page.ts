@@ -3,7 +3,10 @@ import { Router, RouterLink } from '@angular/router';
 import {
   ButtonComponent, MuralComponent, MuralNote, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
 } from '../../lib/ui';
-import { bothConfirmed, DataService, intimateOpen, inviteUrl, relativeTime, WANTS } from '../core/data.service';
+import {
+  bothConfirmed, DataService, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, relativeTime, WANTS,
+} from '../core/data.service';
+import { fileToPhoto } from '../core/photo';
 import { ToastService } from '../core/toast.service';
 
 @Component({
@@ -56,7 +59,8 @@ import { ToastService } from '../core/toast.service';
 
           @if (p.relation === 'namoro') {
             @if (open()) {
-              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" (post)="postNote($event)" (remove)="removeNote($event)" />
+              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()"
+                (post)="postNote($event)" (remove)="removeNote($event)" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
             } @else {
               <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem o namoro.</p>
             }
@@ -157,8 +161,9 @@ export class PessoaPage {
   });
   protected readonly when = computed(() => relativeTime(this.person()?.when ?? null));
   protected readonly posting = signal(false);
+  protected readonly notePhoto = signal<string | null>(null);
   protected readonly mural = computed<MuralNote[]>(() =>
-    (this.data.murals()[this.id()] ?? []).map((m) => ({ id: m.id, text: m.text, mine: m.mine, when: relativeTime(m.createdAt) })),
+    (this.data.murals()[this.id()] ?? []).map((m) => ({ id: m.id, text: m.text, photo: m.photo, mine: m.mine, when: relativeTime(m.createdAt) })),
   );
   protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? ''));
   protected readonly basic = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => !w.intimate));
@@ -201,11 +206,20 @@ export class PessoaPage {
   protected async postNote(text: string): Promise<void> {
     this.posting.set(true);
     try {
-      await this.data.postToMural(this.id(), text);
+      await this.data.postToMural(this.id(), text, this.notePhoto());
+      this.notePhoto.set(null);
     } catch {
       this.toast.show('Não deu pra postar agora. Tenta de novo?');
     } finally {
       this.posting.set(false);
+    }
+  }
+
+  protected async pickNotePhoto(file: File): Promise<void> {
+    try {
+      this.notePhoto.set(await fileToPhoto(file, MURAL_PHOTO_SIZE, MURAL_PHOTO_MAX_CHARS));
+    } catch (e) {
+      this.toast.show(e instanceof Error ? e.message : 'Não deu pra usar essa foto');
     }
   }
 

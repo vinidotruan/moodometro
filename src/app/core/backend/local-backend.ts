@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser } from '../auth/auth.types';
 import { storage } from '../storage';
-import { Backend, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, WANTS } from './types';
+import { Backend, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, WANTS } from './types';
 
 interface State {
   me: MyDay;
@@ -145,11 +145,13 @@ export class LocalBackend implements Backend {
     });
   }
 
-  async postToMural(personId: string, text: string): Promise<void> {
+  async postToMural(personId: string, text: string, photo?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);
+    const pic = isMuralPhoto(photo) ? photo : undefined;
     const p = this.state().people.find((x) => x.id === personId);
-    if (!clean || !p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
-    const post: MuralPost = { id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString() };
+    if (!p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
+    if (!clean && !pic) throw new Error('Recado vazio');
+    const post: MuralPost = { id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString(), ...(pic ? { photo: pic } : {}) };
     this.set((s) => ({ ...s, murals: { ...s.murals, [personId]: [post, ...(s.murals[personId] ?? [])] } }));
   }
 

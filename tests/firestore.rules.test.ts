@@ -385,6 +385,19 @@ describe('mural (recados do casal)', () => {
     await assertFails(addDoc(col(as('alice')), { author: 'alice', text: 'oi', createdAt: Timestamp.fromMillis(0) }));
   });
 
+  it('aceita foto pequena em JPEG, com ou sem texto, e recusa o resto', async () => {
+    const jpeg = (chars: number) => 'data:image/jpeg;base64,' + 'A'.repeat(chars - 23);
+    await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(32000) }));
+    await assertSucceeds(addDoc(col(as('bob')), { ...note('bob', ''), photo: jpeg(2000) }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(32001) }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: 'data:image/png;base64,AAAA' }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: 'https://exemplo.com/foto.jpg' }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: 'data:image/jpeg;base64,AA"><script>' }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: 123 }));
+    // foto não abre o mural pra quem está de fora
+    await assertFails(addDoc(col(as('eve')), { ...note('eve'), photo: jpeg(2000) }));
+  });
+
   it('recado não se edita', async () => {
     await assertFails(updateDoc(ref(as('alice'), 'de-alice'), { text: 'mudei' }));
     await assertFails(updateDoc(ref(as('bob'), 'de-alice'), { text: 'mudei' }));
