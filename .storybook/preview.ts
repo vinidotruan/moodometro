@@ -5,12 +5,14 @@ import '../src/styles.scss';
 const preview: Preview = {
   globalTypes: {
     theme: {
-      description: 'Tema Catppuccin',
+      description: 'Tema do app',
       toolbar: {
         title: 'Tema',
         icon: 'mirror',
         items: [
-          { value: 'latte', title: 'Latte (claro)' },
+          { value: 'lavanda', title: 'Lavanda (claro)' },
+          { value: 'algodao', title: 'Algodão (claro)' },
+          { value: 'brisa', title: 'Brisa (claro)' },
           { value: 'mocha', title: 'Mocha (escuro)' },
           { value: 'side', title: 'Lado a lado' },
         ],
@@ -18,19 +20,19 @@ const preview: Preview = {
       },
     },
   },
-  initialGlobals: { theme: 'latte' },
+  initialGlobals: { theme: 'lavanda' },
   decorators: [
     componentWrapperDecorator(
       (story) => `
         @if (theme === 'side') {
           <div style="display:grid;grid-template-columns:1fr 1fr;min-height:100vh">
-            <div class="mm-root" data-theme="latte" style="padding:24px">${story}</div>
+            <div class="mm-root" data-theme="lavanda" style="padding:24px">${story}</div>
             <div class="mm-root" data-theme="mocha" style="padding:24px">${story}</div>
           </div>
         } @else {
           <div class="mm-root" [attr.data-theme]="theme" style="padding:24px;min-height:100vh;box-sizing:border-box">${story}</div>
         }`,
-      ({ globals }) => ({ theme: globals['theme'] ?? 'latte' }),
+      ({ globals }) => ({ theme: globals['theme'] ?? 'lavanda' }),
     ),
   ],
   parameters: {

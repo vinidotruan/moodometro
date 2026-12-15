@@ -38,23 +38,26 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
     :host { display: block; }
     .card {
       width: 100%; display: flex; align-items: center; gap: var(--mm-space-3); text-align: left;
-      padding: var(--mm-space-3); border-radius: var(--mm-radius-md);
-      border: var(--mm-border-width) solid var(--mm-border); background: var(--mm-surface); color: var(--mm-text);
+      padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
+      border: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface); color: var(--mm-text);
+      box-shadow: var(--mm-shadow-md);
       font: inherit; cursor: pointer; transition: border-color var(--mm-duration) var(--mm-ease);
     }
-    .card:hover { border-color: var(--mm-border-strong); }
+    @media (hover: hover) {
+      .card:hover { border-color: var(--mm-border-strong); }
+    }
     .avatar {
-      width: 60px; height: 60px; flex-shrink: 0; border-radius: var(--mm-radius-md);
+      width: 60px; height: 60px; flex-shrink: 0; border-radius: 50%;
       display: grid; place-items: center;
       background: color-mix(in srgb, var(--mood) var(--mm-mood-mix), var(--mm-bg)); color: var(--mm-on-mood);
     }
-    .avatar.empty { background: transparent; border: var(--mm-border-width) dashed var(--mm-border-strong); }
+    .avatar.empty { background: var(--mm-surface-raised); }
     .body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
     .top { display: flex; align-items: center; gap: var(--mm-space-2); }
-    .name { font-family: var(--mm-font-heading); font-weight: 600; font-size: 1.0625rem; }
+    .name { font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 1.0625rem; }
     .rel {
-      font-size: 0.75rem; font-weight: 700; padding: 1px 8px; border-radius: var(--mm-radius-pill);
-      border: var(--mm-border-width) solid var(--mm-border-strong);
+      font-size: 0.75rem; font-weight: var(--mm-weight-label); padding: 2px 10px; border-radius: var(--mm-radius-pill);
+      background: var(--mm-surface-raised);
     }
     .mood { font-size: var(--mm-text-sm); }
     .muted { font-size: var(--mm-text-xs); color: var(--mm-text-muted); }

@@ -21,15 +21,15 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
     .chip {
       min-height: var(--mm-touch); padding: 0 var(--mm-space-4);
       border-radius: var(--mm-radius-pill);
-      border: var(--mm-border-width) solid var(--mm-border-strong);
-      background: var(--mm-bg); color: var(--mm-text);
+      border: 0;
+      background: var(--mm-surface-raised); color: var(--mm-text);
       font: inherit; font-size: var(--mm-text-sm); font-weight: 600; cursor: pointer;
       transition: background var(--mm-duration) var(--mm-ease), color var(--mm-duration) var(--mm-ease);
     }
     @media (hover: hover) {
-      .chip:hover:not(:disabled):not(.on) { background: var(--mm-surface); }
+      .chip:hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--mm-surface-raised) 88%, var(--mm-text)); }
     }
-    .chip.on { background: var(--mm-text); color: var(--mm-bg); border-color: var(--mm-text); }
+    .chip.on { background: var(--mm-primary); color: var(--mm-on-primary); }
     .chip:disabled { opacity: 0.55; cursor: not-allowed; }
   `,
 })

@@ -54,10 +54,10 @@ import { ToastService } from '../core/toast.service';
     .opt {
       display: flex; gap: var(--mm-space-3); align-items: flex-start; cursor: pointer;
       padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
-      border: var(--mm-border-width) solid var(--mm-border); background: var(--mm-surface);
+      border: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface); box-shadow: var(--mm-shadow-sm);
     }
-    .opt.on { border-color: var(--mm-primary); box-shadow: inset 0 0 0 1px var(--mm-primary); }
-    .opt input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--mm-primary); }
+    .opt.on { border-color: var(--mm-primary-strong); box-shadow: inset 0 0 0 1px var(--mm-primary-strong); }
+    .opt input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--mm-primary-strong); }
     .opt > span { display: flex; flex-direction: column; gap: 2px; }
     .link {
       padding: var(--mm-space-4); border-radius: var(--mm-radius-md); border: var(--mm-border-width) dashed var(--mm-border-strong);

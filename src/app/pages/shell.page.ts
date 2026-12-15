@@ -38,7 +38,7 @@ const TABS: Tab[] = [
     .pill {
       display: block; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-pill);
       background: var(--mm-text); color: var(--mm-bg); font-size: var(--mm-text-sm); font-weight: 700; white-space: nowrap;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); animation: pop 200ms var(--mm-ease);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); animation: pop 200ms var(--mm-ease);
     }
     @keyframes pop { from { opacity: 0; transform: translateY(8px); } }
   `,

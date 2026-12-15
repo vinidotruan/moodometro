@@ -24,7 +24,6 @@ export const DEFAULT_TABS: Tab[] = [
           [attr.aria-current]="active() === t.id ? 'page' : null"
           (click)="active.set(t.id)"
         >
-          <span class="dot" aria-hidden="true"></span>
           {{ t.label }}
         </button>
       }
@@ -33,15 +32,17 @@ export const DEFAULT_TABS: Tab[] = [
   styles: `
     nav {
       display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
-      border-top: var(--mm-border-width) solid var(--mm-border); background: var(--mm-surface);
+      gap: var(--mm-space-1); padding: var(--mm-space-2);
+      border-top: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface);
+      box-shadow: var(--mm-shadow-up);
     }
     button {
-      min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-      background: none; border: 0; font: inherit; font-size: var(--mm-text-xs); color: var(--mm-text-muted); cursor: pointer;
+      min-height: 48px; display: flex; align-items: center; justify-content: center;
+      background: none; border: 0; border-radius: var(--mm-radius-pill);
+      font: inherit; font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label); color: var(--mm-text-muted); cursor: pointer;
+      transition: background var(--mm-duration) var(--mm-ease), color var(--mm-duration) var(--mm-ease);
     }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
-    button.on { color: var(--mm-text); font-weight: 700; }
-    button.on .dot { background: var(--mm-primary); }
+    button.on { background: var(--mm-primary); color: var(--mm-on-primary); font-weight: 700; }
   `,
 })
 export class TabBarComponent {

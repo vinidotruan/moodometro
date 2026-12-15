@@ -1,6 +1,6 @@
 # Moodômetro UI
 
-Biblioteca de componentes do Moodômetro em **Angular 22** + **Storybook 10**, com tema **Catppuccin** (Latte claro / Mocha escuro).
+Biblioteca de componentes do Moodômetro em **Angular 22** + **Storybook 10**, com três temas claros em pastel (**Algodão**, **Brisa**, **Lavanda**) e um escuro (**Mocha**, Catppuccin).
 
 ## Rodar
 
@@ -47,7 +47,7 @@ Pontos de atenção:
 - Sem e-mail de verdade não dá pra recuperar senha por e-mail; se precisar, peça um e-mail opcional no cadastro.
 - O front nunca é a barreira de segurança: o backend deve validar o ID token do Firebase e decidir quem vê o quê (principalmente a seção íntima).
 
-Na barra do Storybook, o botão **Tema** troca entre Latte, Mocha e "Lado a lado".
+Na barra do Storybook, o botão **Tema** troca entre Lavanda, Algodão, Brisa, Mocha e "Lado a lado".
 
 ## Firestore
 
@@ -104,15 +104,13 @@ src/
 
 ## Tokens
 
-Duas camadas:
+Tokens semânticos `--mm-*` (`--mm-bg`, `--mm-primary`, `--mm-mood-alegre`…). **Componentes só usam esta camada**, então dá pra trocar o tema sem mexer neles. As cores cruas `--ctp-*` (Catppuccin) só existem no Mocha.
 
-1. `--ctp-*`: as 26 cores cruas da paleta Catppuccin de cada flavor.
-2. `--mm-*`: tokens semânticos (`--mm-bg`, `--mm-primary`, `--mm-mood-alegre`…). **Componentes só usam esta camada**, então dá pra trocar o mapeamento sem mexer neles.
+Tema: `<html data-theme="lavanda">`, `"algodao"`, `"brisa"` ou `"mocha"`. Sem atributo, segue `prefers-color-scheme` (Lavanda no claro, Mocha no escuro).
 
-Tema: `<html data-theme="latte">` ou `"mocha"`. Sem atributo, segue `prefers-color-scheme`.
+Nos temas claros a primária é pastel com texto escuro (`--mm-on-primary`); traços e indicadores usam `--mm-primary-strong`. Cards se separam do fundo por sombra (`--mm-shadow-*`); no Mocha voltam a ter borda (`--mm-card-border`).
 
-Cor dos humores: no Latte as cores são saturadas, então o card selecionado usa
-`color-mix(... var(--mm-mood-mix) ...)` (25%) com a base; no Mocha os pastéis entram puros (100%) com texto escuro.
+Cor dos humores: o pastel do humor é o fundo do card selecionado e do avatar, com `--mm-on-mood` por cima. Texto secundário não vai sobre pastel de humor (não passa no AA).
 
 ## Componentes
 

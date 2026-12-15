@@ -111,12 +111,13 @@ import { ToastService } from '../core/toast.service';
   `,
   styles: `
     .want-pill {
-      font-size: var(--mm-text-xs); font-weight: 700; padding: 6px 12px; border-radius: var(--mm-radius-pill);
-      background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-border);
+      font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label); padding: 6px 12px; border-radius: var(--mm-radius-pill);
+      background: var(--mm-surface-raised);
     }
     .box {
       display: flex; flex-direction: column; gap: var(--mm-space-2); padding: var(--mm-space-4);
-      border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-border);
+      border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border);
+      box-shadow: var(--mm-shadow-sm);
     }
     .link { font-weight: 700; word-break: break-all; font-size: var(--mm-text-sm); }
     .more { border-top: var(--mm-border-width) solid var(--mm-border); padding-top: var(--mm-space-3); }

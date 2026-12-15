@@ -19,7 +19,7 @@ import { ToastService } from '../core/toast.service';
         <section class="card">
           <div class="avatar" aria-hidden="true">{{ initial() }}</div>
           <div style="min-width:0">
-            <div style="font-weight:700">{{ u.name }}</div>
+            <div class="uname">{{ u.name }}</div>
             <div class="mm-muted" style="overflow:hidden;text-overflow:ellipsis">{{ '@' + u.username }}</div>
             @if (auth.isDemo) {
               <div class="mm-muted" style="font-size:var(--mm-text-xs)">Conta da demo (só neste navegador)</div>
@@ -29,9 +29,13 @@ import { ToastService } from '../core/toast.service';
       }
 
       <h2 class="mm-h2">Tema</h2>
-      <div class="seg" role="group" aria-label="Tema">
-        <button type="button" [attr.aria-pressed]="theme.theme() === 'latte'" (click)="theme.theme.set('latte')">Latte (claro)</button>
-        <button type="button" [attr.aria-pressed]="theme.theme() === 'mocha'" (click)="theme.theme.set('mocha')">Mocha (escuro)</button>
+      <div class="themes" role="group" aria-label="Tema">
+        @for (t of theme.themes; track t.id) {
+          <button type="button" [attr.aria-pressed]="theme.theme() === t.id" (click)="theme.theme.set(t.id)">
+            <span class="swatch" aria-hidden="true" [style.background]="t.bg"><span [style.background]="t.primary"></span></span>
+            <span class="tname">{{ t.label }}<small>{{ t.dark ? 'escuro' : 'claro' }}</small></span>
+          </button>
+        }
       </div>
 
       <h2 class="mm-h2">Meus humores</h2>
@@ -80,25 +84,36 @@ import { ToastService } from '../core/toast.service';
   styles: `
     .card {
       display: flex; align-items: center; gap: var(--mm-space-3); padding: var(--mm-space-4);
-      border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-border);
+      border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border);
+      box-shadow: var(--mm-shadow-md);
     }
+    .uname { font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 1.0625rem; }
     .avatar {
       width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center;
-      background: var(--mm-primary); color: var(--mm-on-primary); font-family: var(--mm-font-heading); font-weight: 600; font-size: 1.4rem;
+      background: var(--mm-primary); color: var(--mm-on-primary); font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 1.4rem;
     }
-    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-border); }
-    .seg button {
-      min-height: var(--mm-touch); border: 0; border-radius: calc(var(--mm-radius-md) - 4px); background: transparent;
-      color: var(--mm-text-muted); font: inherit; font-weight: 700; font-size: var(--mm-text-sm); cursor: pointer;
+    .themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mm-space-3); }
+    .themes button {
+      display: flex; align-items: center; gap: var(--mm-space-3); min-height: 56px; padding: var(--mm-space-2) var(--mm-space-3);
+      border-radius: var(--mm-radius-md); border: var(--mm-border-width) solid var(--mm-card-border);
+      background: var(--mm-surface); color: var(--mm-text); box-shadow: var(--mm-shadow-sm);
+      font: inherit; font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); text-align: left; cursor: pointer;
     }
-    .seg button[aria-pressed='true'] { background: var(--mm-bg); color: var(--mm-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+    .themes button[aria-pressed='true'] { border-color: var(--mm-primary-strong); box-shadow: inset 0 0 0 1px var(--mm-primary-strong); font-weight: 700; }
+    .swatch {
+      width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center;
+      border: 1px solid var(--mm-border-strong);
+    }
+    .swatch span { width: 16px; height: 16px; border-radius: 50%; }
+    .tname { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+    .tname small { font-size: 0.75rem; font-weight: 400; color: var(--mm-text-muted); }
     .mood-row { display: flex; align-items: center; gap: var(--mm-space-3); }
     .mood-row .mm-input, .add .mm-input { flex: 1; min-width: 0; }
     .photo-btn { display: inline-flex; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
-    .photo-btn:focus-within { outline: 2px solid var(--mm-primary); outline-offset: 2px; }
+    .photo-btn:focus-within { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
     .mini {
       border: 0; background: none; padding: 4px; flex-shrink: 0; cursor: pointer;
-      color: var(--mm-text-muted); font: inherit; font-size: var(--mm-text-xs); text-decoration: underline;
+      color: var(--mm-primary-strong); font: inherit; font-size: var(--mm-text-xs); font-weight: 700;
     }
     .add { display: flex; align-items: center; gap: var(--mm-space-2); }
     .add .mm-input.emoji { flex: 0 0 3.5rem; text-align: center; }

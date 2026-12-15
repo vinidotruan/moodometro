@@ -16,9 +16,11 @@ const SEMANTIC = [
   ['--mm-border-strong', 'Borda forte'],
   ['--mm-text', 'Texto'],
   ['--mm-text-muted', 'Texto suave'],
-  ['--mm-primary', 'Primária (mauve)'],
-  ['--mm-accent', 'Destaque (peach)'],
-  ['--mm-focus', 'Foco (lavender)'],
+  ['--mm-primary', 'Primária'],
+  ['--mm-on-primary', 'Texto na primária'],
+  ['--mm-primary-strong', 'Primária forte (traços)'],
+  ['--mm-accent', 'Destaque'],
+  ['--mm-focus', 'Foco'],
 ].map(([token, label]) => ({ token, label }));
 
 const CTP = ['rosewater', 'flamingo', 'pink', 'mauve', 'red', 'maroon', 'peach', 'yellow', 'green', 'teal', 'sky', 'sapphire', 'blue', 'lavender',
@@ -54,7 +56,8 @@ export const Cores: Story = {
           </div>
         </section>
         <section>
-          <h2 style="font-family:var(--mm-font-heading);margin:0 0 12px">Paleta Catppuccin (crua)</h2>
+          <h2 style="font-family:var(--mm-font-heading);margin:0 0 4px">Paleta Catppuccin (crua)</h2>
+          <p style="margin:0 0 12px;color:var(--mm-text-muted);font-size:14px">Só existe no tema Mocha. Nos temas claros estes quadros ficam vazios.</p>
           <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:14px">
             @for (s of ctp; track s.token) {${swatch}}
           </div>

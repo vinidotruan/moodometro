@@ -1,9 +1,17 @@
 @use './lib/styles/tokens' as t;
 
 :root,
-[data-theme='latte'] {
-  @include t.mm-latte;
+[data-theme='lavanda'] {
+  @include t.mm-lavanda;
   @include t.mm-scales;
+}
+
+[data-theme='algodao'] {
+  @include t.mm-algodao;
+}
+
+[data-theme='brisa'] {
+  @include t.mm-brisa;
 }
 
 [data-theme='mocha'] {
@@ -41,47 +49,48 @@ body {
 
 // ---------- Utilitários de página (app) ----------
 .mm-page {
-  padding: var(--mm-space-6) var(--mm-space-5) var(--mm-space-6);
+  padding: var(--mm-space-8) var(--mm-page-pad) var(--mm-space-6);
   display: flex;
   flex-direction: column;
-  gap: var(--mm-space-4);
+  gap: var(--mm-page-gap);
 }
 .mm-h1 {
   margin: 0;
   font-family: var(--mm-font-heading);
-  font-weight: 600;
+  font-weight: var(--mm-weight-heading);
   font-size: var(--mm-text-xl);
   line-height: 1.1;
 }
 .mm-h2 {
-  margin: var(--mm-space-2) 0 0;
+  margin: 0;
   font-family: var(--mm-font-heading);
-  font-weight: 600;
+  font-weight: var(--mm-weight-heading);
   font-size: var(--mm-text-lg);
 }
 .mm-muted { color: var(--mm-text-muted); font-size: var(--mm-text-sm); margin: 0; }
-.mm-label { font-weight: 700; }
+.mm-label { font-weight: var(--mm-weight-label); }
 .mm-input {
   box-sizing: border-box;
   width: 100%;
   min-height: var(--mm-touch);
-  padding: var(--mm-space-3);
+  padding: var(--mm-space-3) var(--mm-space-4);
   font: inherit;
   font-size: var(--mm-text-sm);
   color: var(--mm-text);
   background: var(--mm-surface);
   border: var(--mm-border-width) solid var(--mm-border);
   border-radius: var(--mm-radius-md);
+  box-shadow: var(--mm-shadow-sm);
 }
 .mm-input::placeholder { color: var(--mm-text-muted); }
-textarea.mm-input { resize: none; min-height: 72px; }
-.mm-field { display: flex; flex-direction: column; gap: var(--mm-space-2); }
+textarea.mm-input { resize: none; min-height: 76px; }
+.mm-field { display: flex; flex-direction: column; gap: var(--mm-space-3); }
 .mm-row { display: flex; flex-wrap: wrap; gap: var(--mm-space-2); }
 .mm-back {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--mm-touch); height: var(--mm-touch); flex-shrink: 0;
-  border-radius: var(--mm-radius-md); border: var(--mm-border-width) solid var(--mm-border-strong);
-  background: transparent; color: var(--mm-text); cursor: pointer;
+  border-radius: 50%; border: var(--mm-border-width) solid var(--mm-card-border);
+  background: var(--mm-surface); color: var(--mm-text); cursor: pointer; box-shadow: var(--mm-shadow-sm);
 }
 .mm-sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

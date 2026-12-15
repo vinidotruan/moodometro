@@ -9,30 +9,36 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
   host: { '[style.--mood]': 'moodVar()' },
   template: `
     <button type="button" class="card" [class.on]="selected()" [attr.aria-pressed]="selected()" (click)="pick.emit(mood())">
-      <mm-mood-icon [mood]="mood()" [def]="def()" [size]="44" />
+      <mm-mood-icon [mood]="mood()" [def]="def()" [size]="48" />
       <span class="label">{{ label() }}</span>
     </button>
   `,
   styles: `
     :host { display: block; }
     .card {
-      width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--mm-space-1);
-      padding: var(--mm-space-3) var(--mm-space-1);
-      border-radius: var(--mm-radius-md); border: var(--mm-border-width) solid var(--mm-border);
-      background: var(--mm-surface); color: var(--mm-text);
+      width: 100%; display: flex; flex-direction: column; align-items: center; gap: var(--mm-space-2);
+      padding: var(--mm-space-4) var(--mm-space-1) var(--mm-space-3);
+      border-radius: var(--mm-radius-md); border: var(--mm-border-width) solid var(--mm-card-border);
+      background: var(--mm-surface); color: var(--mm-text); box-shadow: var(--mm-shadow-sm);
       font: inherit; cursor: pointer;
-      transition: transform var(--mm-duration) var(--mm-ease), background var(--mm-duration) var(--mm-ease), border-color var(--mm-duration);
+      transition: transform var(--mm-duration) var(--mm-ease), background var(--mm-duration) var(--mm-ease),
+        border-color var(--mm-duration), box-shadow var(--mm-duration) var(--mm-ease);
     }
     .card mm-mood-icon { color: var(--mood); }
-    .card:hover { border-color: var(--mood); }
+    @media (hover: hover) {
+      .card:hover { border-color: var(--mood); }
+    }
     .card:active { transform: scale(0.96); }
     .card.on {
       background: color-mix(in srgb, var(--mood) var(--mm-mood-mix), var(--mm-bg));
       border-color: var(--mood);
       color: var(--mm-on-mood);
+      box-shadow: var(--mm-shadow-md);
+      transform: translateY(-2px);
     }
+    .card.on:active { transform: scale(0.96); }
     .card.on mm-mood-icon { color: var(--mm-on-mood); }
-    .label { font-size: var(--mm-text-xs); font-weight: 700; }
+    .label { font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label); }
   `,
 })
 export class MoodCardComponent {

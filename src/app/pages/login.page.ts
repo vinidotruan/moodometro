@@ -60,7 +60,7 @@ import { MoodIconComponent } from '../../lib/ui';
 
       <footer class="foot">
         <button type="button" class="theme" (click)="theme.toggle()">
-          Tema: {{ theme.theme() === 'latte' ? 'Latte (claro)' : 'Mocha (escuro)' }}
+          Tema: {{ theme.label() }}
         </button>
       </footer>
     </main>
@@ -74,29 +74,29 @@ import { MoodIconComponent } from '../../lib/ui';
     }
     .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--mm-space-3); }
     .cats { display: flex; align-items: flex-end; gap: var(--mm-space-2); margin-bottom: var(--mm-space-2); }
-    .title { margin: 0; font-family: var(--mm-font-heading); font-weight: 600; font-size: 2.5rem; line-height: 1; }
+    .title { margin: 0; font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 2.5rem; line-height: 1; }
     .tag { margin: 0; color: var(--mm-text-muted); max-width: 30ch; }
     .actions { display: flex; flex-direction: column; gap: var(--mm-space-3); }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: var(--mm-space-2);
-      min-height: 52px; border-radius: var(--mm-radius-md); font: inherit; font-weight: 700; font-size: var(--mm-text-md);
+      min-height: 52px; border-radius: var(--mm-radius-pill); font: inherit; font-weight: 700; font-size: var(--mm-text-md);
       cursor: pointer; border: var(--mm-border-width) solid transparent;
       transition: transform var(--mm-duration) var(--mm-ease), opacity var(--mm-duration);
     }
     .btn:active:not(:disabled) { transform: scale(0.98); }
     .btn:disabled { opacity: 0.6; cursor: progress; }
-    .primary { background: var(--mm-primary); color: var(--mm-on-primary); }
-    .field { display: flex; flex-direction: column; gap: var(--mm-space-1); font-weight: 700; font-size: var(--mm-text-sm); }
-    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-border); }
+    .primary { background: var(--mm-primary); color: var(--mm-on-primary); box-shadow: var(--mm-shadow-md); }
+    .field { display: flex; flex-direction: column; gap: var(--mm-space-2); font-weight: var(--mm-weight-label); font-size: var(--mm-text-sm); }
+    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--mm-radius-pill); background: var(--mm-surface-raised); }
     .seg button {
-      min-height: var(--mm-touch); border: 0; border-radius: calc(var(--mm-radius-md) - 4px); background: transparent;
-      color: var(--mm-text-muted); font: inherit; font-weight: 700; font-size: var(--mm-text-sm); cursor: pointer;
+      min-height: var(--mm-touch); border: 0; border-radius: var(--mm-radius-pill); background: transparent;
+      color: var(--mm-text-muted); font: inherit; font-weight: var(--mm-weight-label); font-size: var(--mm-text-sm); cursor: pointer;
     }
-    .seg button[aria-pressed='true'] { background: var(--mm-bg); color: var(--mm-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+    .seg button[aria-pressed='true'] { background: var(--mm-surface); color: var(--mm-text); font-weight: 700; box-shadow: var(--mm-shadow-sm); }
     .error { min-height: 1.2em; margin: 0; color: var(--mm-danger); font-size: var(--mm-text-sm); text-align: center; }
     .demo {
       margin: 0; padding: var(--mm-space-3); border-radius: var(--mm-radius-md);
-      background: var(--mm-surface); border: var(--mm-border-width) dashed var(--mm-border-strong);
+      background: var(--mm-surface-raised);
       font-size: var(--mm-text-xs); color: var(--mm-text-muted);
     }
     .demo strong { color: var(--mm-text); }

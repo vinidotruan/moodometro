@@ -32,12 +32,12 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   styles: `
     :host { display: block; }
     .box {
-      border: var(--mm-border-width) solid var(--mm-border); border-radius: var(--mm-radius-md);
-      background: var(--mm-surface); padding: var(--mm-space-4);
+      border: var(--mm-border-width) solid var(--mm-card-border); border-radius: var(--mm-radius-md);
+      background: var(--mm-surface); padding: var(--mm-space-5); box-shadow: var(--mm-shadow-md);
       display: flex; flex-direction: column; gap: var(--mm-space-4);
     }
     header { display: flex; align-items: center; gap: var(--mm-space-2); color: var(--mm-text); }
-    .title { font-family: var(--mm-font-heading); font-weight: 600; font-size: var(--mm-text-md); }
+    .title { font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: var(--mm-text-md); }
     .hint { margin-left: auto; font-size: var(--mm-text-xs); color: var(--mm-text-muted); }
     .content { display: flex; flex-direction: column; gap: var(--mm-space-4); }
     .hidden {
