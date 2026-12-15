@@ -59,6 +59,9 @@ const NOTES = 3;
                   @if (n.photo; as src) {
                     <img [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : p.name)" />
                   }
+                  @if (n.emoji; as e) {
+                    <span class="emo" role="img" [attr.aria-label]="'Emoji em destaque: ' + e">{{ e }}</span>
+                  }
                   <span class="body">
                     @if (n.text) {
                       <span class="text">{{ n.text }}</span>
@@ -130,6 +133,10 @@ const NOTES = 3;
       background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border); box-shadow: var(--mm-shadow-sm);
     }
     .note img { width: 56px; height: 56px; flex-shrink: 0; border-radius: var(--mm-radius-sm); object-fit: cover; display: block; }
+    .emo {
+      flex-shrink: 0; font-size: 2rem; line-height: 1;
+      font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    }
     .body { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
     .text {
       font-size: var(--mm-text-sm); overflow-wrap: anywhere;
@@ -165,7 +172,7 @@ export class JanelaPage {
     if (!p) return [];
     return (this.data.murals()[p.id] ?? [])
       .slice(0, NOTES)
-      .map((m) => ({ id: m.id, text: m.text, photo: m.photo, mine: m.mine, when: relativeTime(m.createdAt) }));
+      .map((m) => ({ id: m.id, text: m.text, photo: m.photo, emoji: m.emoji, mine: m.mine, when: relativeTime(m.createdAt) }));
   });
 
   protected show(id: string): void {

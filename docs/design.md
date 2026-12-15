@@ -159,7 +159,12 @@ Regras do visual:
   Para rodar: `JAVA_HOME=/opt/homebrew/opt/openjdk@21 PATH=$JAVA_HOME/bin:$PATH npm run test:rules`.
 - Ao desfazer a conexão o app apaga os recados de quem desfez. Os da outra pessoa ficam no banco,
   ilegíveis, e voltariam a aparecer se os dois se reconectassem como namoro.
-- Ainda não tem: reação e emoji em destaque (estão no protótipo "Moodômetro mural e widget").
+- Emoji em destaque: opcional, escolhido numa fileira de 6 no compositor, aparece grande no recado.
+  Campo `emoji` (até 16 caracteres). Um recado pode ser só o emoji.
+- Reação: quem recebeu o recado toca em "Amei" (💜) pra pôr ou tirar; quem escreveu vê "Fulano reagiu".
+  Campo `reaction` no próprio recado. É a única edição que as regras deixam, só pra outra pessoa e só
+  com o mural aberto. O protótipo guardava as reações num mapa à parte; aqui o recado é um documento
+  por recado, então a reação mora nele.
 
 ## Modo janela (no lugar do widget)
 
@@ -193,3 +198,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-14: mural de recados entre parceiros de namoro confirmado.
 - 2026-12-14: recado do mural aceita foto.
 - 2026-12-15: modo janela (tela `/janela`, manifest e ícones).
+- 2026-12-15: reação e emoji em destaque no mural.

@@ -53,7 +53,9 @@ export class DataService {
   setMoodPhoto = (id: Mood, photo: string | null) => this.backend.setMoodPhoto(id, photo);
   addMood = (label: string, emoji: string) => this.backend.addMood(label, emoji);
   removeMood = (id: Mood) => this.backend.removeMood(id);
-  postToMural = (personId: string, text: string, photo?: string | null) => this.backend.postToMural(personId, text, photo);
+  postToMural = (personId: string, text: string, photo?: string | null, emoji?: string | null) =>
+    this.backend.postToMural(personId, text, photo, emoji);
+  reactToMuralPost = (personId: string, postId: string, emoji: string | null) => this.backend.reactToMuralPost(personId, postId, emoji);
   deleteMuralPost = (personId: string, postId: string) => this.backend.deleteMuralPost(personId, postId);
   createInvite = (label: string, relation: Relation) => this.backend.createInvite(label, relation);
   readInvite = (code: string) => this.backend.readInvite(code);

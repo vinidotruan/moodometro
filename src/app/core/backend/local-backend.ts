@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser } from '../auth/auth.types';
 import { storage } from '../storage';
-import { Backend, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, WANTS } from './types';
+import { Backend, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, WANTS } from './types';
 
 interface State {
   me: MyDay;
@@ -21,6 +21,7 @@ function seed(): State {
     moods: EMPTY_MOOD_PREFS,
     murals: {
       lucas: [
+        { id: 'seed-3', text: 'Comprei aquele chá que você gosta', emoji: '🍵', reaction: '🥰', mine: true, createdAt: minutesAgo(40) },
         { id: 'seed-2', text: 'Boa sorte na reunião hoje. Vai dar tudo certo!', mine: false, createdAt: minutesAgo(95) },
         { id: 'seed-1', text: 'Saudade 🥺', mine: false, createdAt: minutesAgo(60 * 26) },
       ],
@@ -145,14 +146,36 @@ export class LocalBackend implements Backend {
     });
   }
 
-  async postToMural(personId: string, text: string, photo?: string | null): Promise<void> {
+  async postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);
     const pic = isMuralPhoto(photo) ? photo : undefined;
+    const emo = isMuralEmoji(emoji) ? emoji : undefined;
     const p = this.state().people.find((x) => x.id === personId);
     if (!p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
-    if (!clean && !pic) throw new Error('Recado vazio');
-    const post: MuralPost = { id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString(), ...(pic ? { photo: pic } : {}) };
+    if (!clean && !pic && !emo) throw new Error('Recado vazio');
+    const post: MuralPost = {
+      id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString(),
+      ...(pic ? { photo: pic } : {}), ...(emo ? { emoji: emo } : {}),
+    };
     this.set((s) => ({ ...s, murals: { ...s.murals, [personId]: [post, ...(s.murals[personId] ?? [])] } }));
+  }
+
+  /** Como nas regras do Firestore: só dá pra reagir ao recado da outra pessoa. */
+  async reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void> {
+    const p = this.state().people.find((x) => x.id === personId);
+    if (!p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
+    const emo = isMuralEmoji(emoji) ? emoji : undefined;
+    this.set((s) => ({
+      ...s,
+      murals: {
+        ...s.murals,
+        [personId]: (s.murals[personId] ?? []).map((m) => {
+          if (m.id !== postId || m.mine) return m;
+          const { reaction: _old, ...rest } = m;
+          return emo ? { ...rest, reaction: emo } : rest;
+        }),
+      },
+    }));
   }
 
   async deleteMuralPost(personId: string, postId: string): Promise<void> {

@@ -398,6 +398,43 @@ describe('mural (recados do casal)', () => {
     await assertFails(addDoc(col(as('eve')), { ...note('eve'), photo: jpeg(2000) }));
   });
 
+  it('aceita emoji em destaque, sozinho ou com texto, e recusa o que não é um emoji curto', async () => {
+    await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), emoji: '💜' }));
+    await assertSucceeds(addDoc(col(as('bob')), { ...note('bob', ''), emoji: '👨‍👩‍👧' }));
+    await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), emoji: 'x'.repeat(16) }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), emoji: 'x'.repeat(17) }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), emoji: '' }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), emoji: 7 }));
+    // recado não nasce com reação
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), reaction: '💜' }));
+    await assertFails(addDoc(col(as('eve')), { ...note('eve'), emoji: '💜' }));
+  });
+
+  it('só quem recebeu o recado reage, troca e tira a reação', async () => {
+    await assertSucceeds(updateDoc(ref(as('alice'), 'de-bob'), { reaction: '💜' }));
+    await assertSucceeds(updateDoc(ref(as('alice'), 'de-bob'), { reaction: '🥰' }));
+    await assertSucceeds(updateDoc(ref(as('alice'), 'de-bob'), { reaction: deleteField() }));
+    // não reage ao próprio recado, nem quem está de fora
+    await assertFails(updateDoc(ref(as('alice'), 'de-alice'), { reaction: '💜' }));
+    await assertFails(updateDoc(ref(as('eve'), 'de-bob'), { reaction: '💜' }));
+    await assertFails(updateDoc(ref(as('carol'), 'de-bob'), { reaction: '💜' }));
+    await assertFails(updateDoc(ref(anon(), 'de-bob'), { reaction: '💜' }));
+  });
+
+  it('a reação não serve pra mexer em outro campo nem aceita valor longo', async () => {
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { reaction: '💜', text: 'mudei' }));
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { reaction: '💜', author: 'alice' }));
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { emoji: '💜' }));
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { reaction: 'x'.repeat(17) }));
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { reaction: '' }));
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { reaction: 1 }));
+  });
+
+  it('com o mural fechado ninguém reage', async () => {
+    await closeAB();
+    await assertFails(updateDoc(ref(as('alice'), 'de-bob'), { reaction: '💜' }));
+  });
+
   it('recado não se edita', async () => {
     await assertFails(updateDoc(ref(as('alice'), 'de-alice'), { text: 'mudei' }));
     await assertFails(updateDoc(ref(as('bob'), 'de-alice'), { text: 'mudei' }));

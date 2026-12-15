@@ -7,10 +7,26 @@ export interface MuralNote {
   text: string;
   /** Foto do recado (data URL), opcional. */
   photo?: string;
+  /** Emoji em destaque, opcional: aparece grande. */
+  emoji?: string;
+  /** Reação de quem recebeu o recado. */
+  reaction?: string;
   /** Fui eu que escrevi. */
   mine: boolean;
   /** "há 20 min", "ontem"… */
   when: string | null;
+}
+
+/** O que o mural emite ao postar. */
+export interface MuralDraft {
+  text: string;
+  emoji: string | null;
+}
+
+/** Reação pedida: o emoji, ou null pra tirar. */
+export interface MuralReaction {
+  id: string;
+  emoji: string | null;
 }
 
 let nextId = 0;
@@ -45,6 +61,12 @@ let nextId = 0;
           [disabled]="busy()"
           (input)="draft.set($any($event.target).value)"
         ></textarea>
+        <div class="emojis" role="group" aria-label="Emoji em destaque (opcional)">
+          @for (e of emojis(); track e) {
+            <button type="button" class="emoji" [class.on]="pick() === e" [attr.aria-pressed]="pick() === e"
+              [attr.aria-label]="'Destacar ' + e" [disabled]="busy()" (click)="pick.set(pick() === e ? null : e)">{{ e }}</button>
+          }
+        </div>
         @if (photo(); as src) {
           <div class="attached">
             <img [src]="src" alt="Foto que vai junto com o recado" />
@@ -73,15 +95,28 @@ let nextId = 0;
               @if (n.photo; as src) {
                 <img class="pic" [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : partnerName())" loading="lazy" />
               }
+              @if (n.emoji; as e) {
+                <p class="big" role="img" [attr.aria-label]="'Emoji em destaque: ' + e">{{ e }}</p>
+              }
               @if (n.text) {
                 <p class="text">{{ n.text }}</p>
               }
               <p class="meta">
                 <span>{{ n.mine ? 'Você' : partnerName() }}@if (n.when) { · {{ n.when }} }</span>
                 @if (n.mine) {
-                  <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar recado' + (n.text ? ': ' + n.text : ' com foto')">Apagar</button>
+                  <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar recado' + (n.text ? ': ' + n.text : '')">Apagar</button>
                 }
               </p>
+              @if (n.mine) {
+                @if (n.reaction; as r) {
+                  <p class="react static"><span class="emo" aria-hidden="true">{{ r }}</span> {{ partnerName() }} reagiu</p>
+                }
+              } @else {
+                <button type="button" class="react" [class.on]="!!n.reaction" [attr.aria-pressed]="!!n.reaction"
+                  (click)="react.emit({ id: n.id, emoji: n.reaction ? null : reaction() })">
+                  <span class="emo" aria-hidden="true">{{ n.reaction || reaction() }}</span> {{ n.reaction ? 'Você amou' : 'Amei' }}
+                </button>
+              }
             </li>
           }
         </ul>
@@ -115,6 +150,29 @@ let nextId = 0;
     .pick:focus-within { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
     .pick.off { opacity: 0.55; cursor: not-allowed; }
     .count { margin-left: auto; }
+    /* Uma linha só: os botões encolhem juntos em telas estreitas. */
+    .emojis { display: grid; grid-template-columns: repeat(6, minmax(0, var(--mm-touch))); justify-content: space-between; gap: var(--mm-space-1); }
+    .emoji {
+      width: 100%; aspect-ratio: 1; border-radius: 50%; border: var(--mm-border-width) solid transparent;
+      background: var(--mm-surface-raised); cursor: pointer; padding: 0; font-size: 1.25rem; line-height: 1;
+      font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+      transition: transform var(--mm-duration) var(--mm-ease);
+    }
+    .emoji.on { background: var(--mm-primary); border-color: var(--mm-primary-strong); transform: scale(1.1); }
+    .emoji:disabled { opacity: 0.55; cursor: not-allowed; }
+    .big {
+      margin: 0; font-size: 2.75rem; line-height: 1.1;
+      font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    }
+    .react {
+      align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin: var(--mm-space-1) 0 0;
+      min-height: 36px; padding: 0 var(--mm-space-3); border: 0; border-radius: var(--mm-radius-pill);
+      background: var(--mm-surface); color: var(--mm-text); cursor: pointer;
+      font: inherit; font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label);
+    }
+    .react.on { background: var(--mm-primary); color: var(--mm-on-primary); }
+    .react.static { cursor: default; min-height: 28px; }
+    .react .emo { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
     .attached { display: flex; align-items: center; gap: var(--mm-space-3); }
     .attached img { width: 72px; height: 72px; border-radius: var(--mm-radius-sm); object-fit: cover; display: block; }
     .link { border: 0; background: none; padding: 0; min-height: var(--mm-touch); cursor: pointer; font: inherit; font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); }
@@ -157,7 +215,13 @@ export class MuralComponent {
   readonly busy = input(false);
   /** Foto já escolhida pro próximo recado (data URL), pra mostrar a prévia. */
   readonly photo = input<string | null>(null);
-  readonly post = output<string>();
+  /** Emojis oferecidos como destaque no recado. */
+  readonly emojis = input<readonly string[]>(['💜', '🥰', '😘', '🥺', '😂', '🔥']);
+  /** Emoji usado no botão de reagir. */
+  readonly reaction = input('💜');
+  readonly post = output<MuralDraft>();
+  /** Reagir (ou tirar a reação) a um recado da outra pessoa. */
+  readonly react = output<MuralReaction>();
   /** Arquivo de imagem escolhido; a tela converte e devolve em `photo`. */
   readonly pickPhoto = output<File>();
   readonly clearPhoto = output<void>();
@@ -165,9 +229,10 @@ export class MuralComponent {
 
   protected readonly id = `mm-mural-${nextId++}`;
   protected readonly draft = signal('');
+  protected readonly pick = signal<string | null>(null);
   protected readonly all = signal(false);
   protected readonly left = computed(() => this.maxLength() - this.draft().length);
-  protected readonly canSend = computed(() => (this.draft().trim().length > 0 || !!this.photo()) && this.left() >= 0);
+  protected readonly canSend = computed(() => (this.draft().trim().length > 0 || !!this.photo() || !!this.pick()) && this.left() >= 0);
   protected readonly shown = computed(() => (this.all() ? this.notes() : this.notes().slice(0, this.preview())));
 
   protected onFile(event: Event): void {
@@ -179,7 +244,8 @@ export class MuralComponent {
 
   protected send(): void {
     if (!this.canSend() || this.busy()) return;
-    this.post.emit(this.draft().trim());
+    this.post.emit({ text: this.draft().trim(), emoji: this.pick() });
     this.draft.set('');
+    this.pick.set(null);
   }
 }

@@ -186,7 +186,8 @@ service cloud.firestore {
         allow delete: if signedIn() && me() == uid;
       }
 
-      // Mural do casal. Recado não se edita: posta ou apaga.
+      // Mural do casal. Recado não se edita: posta ou apaga. A única mudança permitida é a
+      // reação, e só quem recebeu o recado põe ou tira.
       match /mural/{postId} {
         // Os dois leem enquanto o namoro está confirmado. O autor sempre lê os próprios
         // recados (com where author == uid), pra conseguir apagar depois que o mural fecha.
@@ -197,7 +198,7 @@ service cloud.firestore {
         allow create: if signedIn()
           && isMember(get(connPath(id)).data)
           && intimateOpen(get(connPath(id)).data)
-          && onlyKeys(['author', 'text', 'photo', 'createdAt'])
+          && onlyKeys(['author', 'text', 'photo', 'emoji', 'createdAt'])
           && incoming().keys().hasAll(['author', 'text', 'createdAt'])
           && incoming().author == me()
           && shortText(incoming().text, 280)
@@ -207,9 +208,26 @@ service cloud.firestore {
                 && incoming().photo.size() <= 32000
                 && incoming().photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
              ))
-          // Tem que ter texto ou foto.
-          && (incoming().text.size() > 0 || 'photo' in incoming())
+          // Emoji em destaque opcional (um emoji composto ocupa vários caracteres).
+          && (!('emoji' in incoming()) || (
+                incoming().emoji is string
+                && incoming().emoji.size() > 0
+                && incoming().emoji.size() <= 16
+             ))
+          // Tem que ter texto, foto ou emoji.
+          && (incoming().text.size() > 0 || 'photo' in incoming() || 'emoji' in incoming())
           && incoming().createdAt == request.time;
+        // Reação: só a outra pessoa, só o campo reaction, e só com o mural aberto.
+        allow update: if signedIn()
+          && isMember(get(connPath(id)).data)
+          && intimateOpen(get(connPath(id)).data)
+          && resource.data.author != me()
+          && incoming().diff(resource.data).affectedKeys().hasOnly(['reaction'])
+          && (!('reaction' in incoming()) || (
+                incoming().reaction is string
+                && incoming().reaction.size() > 0
+                && incoming().reaction.size() <= 16
+             ));
         // Apagar o próprio recado é sempre permitido, mesmo com o mural fechado.
         allow delete: if signedIn() && resource.data.author == me();
       }

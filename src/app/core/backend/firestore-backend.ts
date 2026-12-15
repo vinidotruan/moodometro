@@ -5,7 +5,7 @@ import { AuthUser } from '../auth/auth.types';
 import { firestore } from '../firebase';
 import { storage } from '../storage';
 import {
-  Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, WANTS,
+  Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -37,6 +37,8 @@ interface MuralDoc {
   author: string;
   text: string;
   photo?: string;
+  emoji?: string;
+  reaction?: string;
   createdAt: FS.Timestamp | null;
 }
 
@@ -285,7 +287,9 @@ export class FirestoreBackend implements Backend {
         const posts = snap.docs.map((d): MuralPost => {
           // Recado recém-postado ainda sem a hora do servidor: usa a estimativa local.
           const data = d.data({ serverTimestamps: 'estimate' }) as MuralDoc;
-          return { id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt), ...(data.photo ? { photo: data.photo } : {}) };
+          return { id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt),
+            ...(data.photo ? { photo: data.photo } : {}), ...(data.emoji ? { emoji: data.emoji } : {}), ...(data.reaction ? { reaction: data.reaction } : {}),
+          };
         });
         this.murals.update((m) => ({ ...m, [other]: posts }));
       },
@@ -377,16 +381,26 @@ export class FirestoreBackend implements Backend {
   }
 
   // ---------- mural ----------
-  async postToMural(personId: string, text: string, photo?: string | null): Promise<void> {
+  async postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);
     const pic = isMuralPhoto(photo) ? photo : undefined;
-    if (!clean && !pic) return;
+    const emo = isMuralEmoji(emoji) ? emoji : undefined;
+    if (!clean && !pic && !emo) return;
     const { collection, addDoc, serverTimestamp } = this.sdk;
     await addDoc(collection(this.db, 'connections', pairId(this.uid, personId), 'mural'), {
       author: this.uid,
       text: clean,
       ...(pic ? { photo: pic } : {}),
+      ...(emo ? { emoji: emo } : {}),
       createdAt: serverTimestamp(),
+    });
+  }
+
+  /** As regras só deixam mexer no campo reaction, e só no recado da outra pessoa. */
+  async reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void> {
+    const { doc, updateDoc, deleteField } = this.sdk;
+    await updateDoc(doc(this.db, 'connections', pairId(this.uid, personId), 'mural', postId), {
+      reaction: isMuralEmoji(emoji) ? emoji : deleteField(),
     });
   }
 

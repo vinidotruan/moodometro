@@ -54,6 +54,10 @@ export interface MuralPost {
   text: string;
   /** Foto pequena (data URL JPEG), opcional. */
   photo?: string;
+  /** Emoji em destaque, opcional: aparece grande no recado. */
+  emoji?: string;
+  /** Reação de quem recebeu o recado (um emoji). Só a outra pessoa põe ou tira. */
+  reaction?: string;
   /** Fui eu que escrevi. */
   mine: boolean;
   /** ISO; null enquanto o servidor ainda não carimbou a hora. */
@@ -66,6 +70,9 @@ export const MURAL_PHOTO_SIZE = 360;
 export const MURAL_PHOTO_MAX_CHARS = 32_000;
 export const isMuralPhoto = (p: unknown): p is string =>
   typeof p === 'string' && p.startsWith('data:image/jpeg;base64,') && p.length <= MURAL_PHOTO_MAX_CHARS;
+/** Emoji em destaque e reação: um emoji só. O limite é em caracteres porque um emoji composto ocupa vários. */
+export const MURAL_EMOJI_MAX = 16;
+export const isMuralEmoji = (e: unknown): e is string => typeof e === 'string' && e.length > 0 && e.length <= MURAL_EMOJI_MAX;
 /** Quantos recados o app carrega (os mais novos). Mantém a leitura barata no plano Spark. */
 export const MURAL_PAGE = 30;
 
@@ -126,8 +133,10 @@ export interface Backend {
   addMood(label: string, emoji: string): Promise<Mood>;
   removeMood(id: Mood): Promise<void>;
 
-  /** Recado com texto, foto ou os dois. */
-  postToMural(personId: string, text: string, photo?: string | null): Promise<void>;
+  /** Recado com texto, foto, emoji em destaque, ou qualquer combinação. */
+  postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null): Promise<void>;
+  /** Reage a um recado da OUTRA pessoa. null tira a reação. */
+  reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void>;
   deleteMuralPost(personId: string, postId: string): Promise<void>;
 
   createInvite(label: string, relation: Relation): Promise<string>;

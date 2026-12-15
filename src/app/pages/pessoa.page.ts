@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
-  ButtonComponent, MuralComponent, MuralNote, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
+  ButtonComponent, MuralComponent, MuralDraft, MuralNote, MuralReaction, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
 } from '../../lib/ui';
 import {
   bothConfirmed, DataService, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, relativeTime, WANTS,
@@ -60,7 +60,7 @@ import { ToastService } from '../core/toast.service';
           @if (p.relation === 'namoro') {
             @if (open()) {
               <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()"
-                (post)="postNote($event)" (remove)="removeNote($event)" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
+                (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
               <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
             } @else {
               <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem o namoro.</p>
@@ -168,7 +168,9 @@ export class PessoaPage {
   protected readonly posting = signal(false);
   protected readonly notePhoto = signal<string | null>(null);
   protected readonly mural = computed<MuralNote[]>(() =>
-    (this.data.murals()[this.id()] ?? []).map((m) => ({ id: m.id, text: m.text, photo: m.photo, mine: m.mine, when: relativeTime(m.createdAt) })),
+    (this.data.murals()[this.id()] ?? []).map((m) => ({
+      id: m.id, text: m.text, photo: m.photo, emoji: m.emoji, reaction: m.reaction, mine: m.mine, when: relativeTime(m.createdAt),
+    })),
   );
   protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? ''));
   protected readonly basic = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => !w.intimate));
@@ -208,10 +210,18 @@ export class PessoaPage {
     return this.run(() => this.data.proposeRelation(this.id(), r), `Proposta de ${RELATION_LABEL[r].toLowerCase()} enviada`);
   }
 
-  protected async postNote(text: string): Promise<void> {
+  protected async reactNote(r: MuralReaction): Promise<void> {
+    try {
+      await this.data.reactToMuralPost(this.id(), r.id, r.emoji);
+    } catch {
+      this.toast.show('Não deu pra reagir agora. Tenta de novo?');
+    }
+  }
+
+  protected async postNote(draft: MuralDraft): Promise<void> {
     this.posting.set(true);
     try {
-      await this.data.postToMural(this.id(), text, this.notePhoto());
+      await this.data.postToMural(this.id(), draft.text, this.notePhoto(), draft.emoji);
       this.notePhoto.set(null);
     } catch {
       this.toast.show('Não deu pra postar agora. Tenta de novo?');
