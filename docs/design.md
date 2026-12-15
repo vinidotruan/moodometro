@@ -144,8 +144,37 @@ Regras do visual:
 5. **Cards.** Figma usa `mm/card` `#fbfbfd` (quase branco). O código usa `--mm-surface` `#e6e9ef`.
 6. **Cores.** O Figma ainda está no Latte (Catppuccin). O código usa os temas Algodão, Brisa e Lavanda.
 
+## Mural do casal (implementado em 2026-12-14)
+
+- Só existe em relação "namoro" confirmada pelos dois; usa a mesma trava da parte íntima.
+- Tela: `mm-mural` (`src/lib/ui/mural/`) dentro de `pessoa.page.ts`, logo abaixo do card da pessoa.
+  Sem namoro confirmado aparece só um aviso.
+- Conteúdo: recado de texto de até 280 caracteres (emoji vai no próprio texto). Recado não se edita:
+  posta ou apaga. Só o autor apaga.
+- Dados: `connections/{a_b}/mural/{postId}` com `author`, `text`, `createdAt`. O app escuta os 30
+  mais novos (`MURAL_PAGE`). No modo demo fica em `murals` no localStorage.
+- Regras em `firestore.rules` (bloco `mural`), com 9 testes em `tests/firestore.rules.test.ts`.
+  Para rodar: `JAVA_HOME=/opt/homebrew/opt/openjdk@21 PATH=$JAVA_HOME/bin:$PATH npm run test:rules`.
+- Ao desfazer a conexão o app apaga os recados de quem desfez. Os da outra pessoa ficam no banco,
+  ilegíveis, e voltariam a aparecer se os dois se reconectassem como namoro.
+- Ainda não tem: foto, reação e emoji em destaque (estão no protótipo "Moodômetro mural e widget").
+
+## Widget (não implementado)
+
+Um app web não coloca widget na tela inicial do iPhone nem do Android. Recomendação do protótipo:
+
+1. Primeiro, uma tela "modo janela" no próprio app (humor do par e últimos recados em tela cheia),
+   aberta pelo ícone da tela inicial. Falta para ser viável: web manifest e a tela em si.
+2. Depois, só no iPhone, widget pelo app gratuito Scriptable lendo o Firestore por REST com o login
+   da pessoa. Falta: script, e testar se o orçamento de leituras cabe no Spark.
+3. Android: só com APK próprio (Capacitor + App Widget), esforço alto.
+
+Fora do custo zero: widget nativo no iPhone (conta de desenvolvedor da Apple, US$ 99 por ano) e
+aviso por push quando o par posta (Cloud Functions, plano Blaze).
+
 ## Histórico
 
 - 2026-12-14: redesign "leveza". O Latte saiu; entraram Algodão, Brisa e Lavanda, com mais respiro,
   cards com sombra e botões em pílula. A comparação com o visual antigo está no artefato
   "Moodômetro redesign leveza".
+- 2026-12-14: mural de recados entre parceiros de namoro confirmado.
