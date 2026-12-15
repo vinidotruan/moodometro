@@ -10,6 +10,8 @@ rules_version = '2';
 //   connections/{a_b}/wants/{uid}       "o que eu quero" (carinho, comida…), os dois leem
 //   connections/{a_b}/intimate/{uid}    parte íntima: só existe pra leitura/escrita se
 //                                       relation == 'namoro' E os dois confirmaram
+//   connections/{a_b}/mural/{postId}    mural do casal: recados curtos; mesma trava da
+//                                       parte íntima (namoro confirmado pelos dois)
 //
 // Princípio: o app esconde, mas quem decide é daqui. Rebaixar a relação pra amizade,
 // ou qualquer um retirar a confirmação, fecha a parte íntima na hora.
@@ -182,6 +184,26 @@ service cloud.firestore {
           && validIntimateWants(incoming().values);
         // Apagar o próprio dado íntimo é sempre permitido, mesmo com a seção fechada.
         allow delete: if signedIn() && me() == uid;
+      }
+
+      // Mural do casal. Recado não se edita: posta ou apaga.
+      match /mural/{postId} {
+        // Os dois leem enquanto o namoro está confirmado. O autor sempre lê os próprios
+        // recados (com where author == uid), pra conseguir apagar depois que o mural fecha.
+        allow read: if signedIn() && (
+          resource.data.author == me()
+          || (isMember(get(connPath(id)).data) && intimateOpen(get(connPath(id)).data))
+        );
+        allow create: if signedIn()
+          && isMember(get(connPath(id)).data)
+          && intimateOpen(get(connPath(id)).data)
+          && onlyKeys(['author', 'text', 'createdAt'])
+          && incoming().keys().hasAll(['author', 'text', 'createdAt'])
+          && incoming().author == me()
+          && shortText(incoming().text, 280) && incoming().text.size() > 0
+          && incoming().createdAt == request.time;
+        // Apagar o próprio recado é sempre permitido, mesmo com o mural fechado.
+        allow delete: if signedIn() && resource.data.author == me();
       }
     }
   }

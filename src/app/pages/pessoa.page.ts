@@ -1,12 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { ButtonComponent, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent } from '../../lib/ui';
+import {
+  ButtonComponent, MuralComponent, MuralNote, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
+} from '../../lib/ui';
 import { bothConfirmed, DataService, intimateOpen, inviteUrl, relativeTime, WANTS } from '../core/data.service';
 import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent],
+  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (person(); as p) {
@@ -50,6 +52,14 @@ import { ToastService } from '../core/toast.service';
                 </div>
               }
             </div>
+          }
+
+          @if (p.relation === 'namoro') {
+            @if (open()) {
+              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" (post)="postNote($event)" (remove)="removeNote($event)" />
+            } @else {
+              <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem o namoro.</p>
+            }
           }
 
           @if (theirSummary().length) {
@@ -120,6 +130,10 @@ import { ToastService } from '../core/toast.service';
       box-shadow: var(--mm-shadow-sm);
     }
     .link { font-weight: 700; word-break: break-all; font-size: var(--mm-text-sm); }
+    .mural-locked {
+      margin: 0; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-md);
+      border: var(--mm-border-width) dashed var(--mm-border-strong); font-size: var(--mm-text-xs); color: var(--mm-text-muted);
+    }
     .more { border-top: var(--mm-border-width) solid var(--mm-border); padding-top: var(--mm-space-3); }
     .more summary { min-height: var(--mm-touch); display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--mm-text-muted); }
     .more-body { display: flex; flex-direction: column; gap: var(--mm-space-2); padding-top: var(--mm-space-2); }
@@ -142,6 +156,10 @@ export class PessoaPage {
     return !!p && intimateOpen(p);
   });
   protected readonly when = computed(() => relativeTime(this.person()?.when ?? null));
+  protected readonly posting = signal(false);
+  protected readonly mural = computed<MuralNote[]>(() =>
+    (this.data.murals()[this.id()] ?? []).map((m) => ({ id: m.id, text: m.text, mine: m.mine, when: relativeTime(m.createdAt) })),
+  );
   protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? ''));
   protected readonly basic = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => !w.intimate));
   protected readonly intimate = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => w.intimate));
@@ -178,6 +196,26 @@ export class PessoaPage {
 
   protected propose(r: Relation) {
     return this.run(() => this.data.proposeRelation(this.id(), r), `Proposta de ${RELATION_LABEL[r].toLowerCase()} enviada`);
+  }
+
+  protected async postNote(text: string): Promise<void> {
+    this.posting.set(true);
+    try {
+      await this.data.postToMural(this.id(), text);
+    } catch {
+      this.toast.show('Não deu pra postar agora. Tenta de novo?');
+    } finally {
+      this.posting.set(false);
+    }
+  }
+
+  protected async removeNote(postId: string): Promise<void> {
+    try {
+      await this.data.deleteMuralPost(this.id(), postId);
+      this.toast.show('Recado apagado');
+    } catch {
+      this.toast.show('Não deu pra apagar agora.');
+    }
   }
 
   protected async disconnect(): Promise<void> {

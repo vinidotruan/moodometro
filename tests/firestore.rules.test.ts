@@ -26,6 +26,9 @@ import {
   query,
   where,
   getDocs,
+  addDoc,
+  orderBy,
+  limit,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 
@@ -313,5 +316,90 @@ describe('intimate (parte íntima)', () => {
       'confirmedBy.bob': deleteField(), updatedAt: serverTimestamp(),
     });
     await assertSucceeds(deleteDoc(ref(as('bob'), 'bob')));
+  });
+});
+
+// ------------------------------------------------------------------
+describe('mural (recados do casal)', () => {
+  const note = (author: string, text = 'oi') => ({ author, text, createdAt: serverTimestamp() });
+  const col = (db: Firestore, conn = AB) => collection(db, 'connections', conn, 'mural');
+  const ref = (db: Firestore, id: string, conn = AB) => doc(db, 'connections', conn, 'mural', id);
+  const latest = (db: Firestore, conn = AB) => getDocs(query(col(db, conn), orderBy('createdAt', 'desc'), limit(30)));
+  const closeAB = () => updateDoc(doc(as('bob'), 'connections', AB), { 'confirmedBy.bob': deleteField(), updatedAt: serverTimestamp() });
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      await setDoc(ref(db, 'de-bob'), { author: 'bob', text: 'saudade', createdAt: Timestamp.now() });
+      await setDoc(ref(db, 'de-alice'), { author: 'alice', text: 'também', createdAt: Timestamp.now() });
+    });
+  });
+
+  it('os dois do namoro confirmado leem e postam', async () => {
+    await assertSucceeds(latest(as('alice')));
+    await assertSucceeds(getDoc(ref(as('bob'), 'de-alice')));
+    await assertSucceeds(addDoc(col(as('alice')), note('alice')));
+    await assertSucceeds(addDoc(col(as('bob')), note('bob')));
+  });
+
+  it('terceiro não lê nem escreve', async () => {
+    await assertFails(latest(as('eve')));
+    await assertFails(getDoc(ref(as('eve'), 'de-bob')));
+    await assertFails(addDoc(col(as('eve')), note('eve')));
+    await assertFails(deleteDoc(ref(as('eve'), 'de-bob')));
+    await assertFails(latest(anon()));
+    // carol é amiga da alice, mas não faz parte do namoro
+    await assertFails(latest(as('carol')));
+    await assertFails(addDoc(col(as('carol')), note('carol')));
+  });
+
+  it('amizade não tem mural', async () => {
+    await assertFails(latest(as('alice'), AC));
+    await assertFails(addDoc(col(as('alice'), AC), note('alice')));
+    await assertFails(addDoc(col(as('carol'), AC), note('carol')));
+  });
+
+  it('namoro confirmado só de um lado não abre', async () => {
+    await updateDoc(doc(as('alice'), 'connections', AC), {
+      relation: 'namoro', confirmedBy: { alice: true }, updatedAt: serverTimestamp(),
+    });
+    await assertFails(latest(as('alice'), AC));
+    await assertFails(addDoc(col(as('alice'), AC), note('alice')));
+    await assertFails(addDoc(col(as('carol'), AC), note('carol')));
+  });
+
+  it('fecha na hora quando alguém retira a confirmação ou rebaixa pra amizade', async () => {
+    await closeAB();
+    await assertFails(latest(as('alice')));
+    await assertFails(getDoc(ref(as('alice'), 'de-bob')));
+    await assertFails(addDoc(col(as('alice')), note('alice')));
+  });
+
+  it('não dá pra postar em nome do outro, nem texto vazio, longo ou com campo extra', async () => {
+    await assertFails(addDoc(col(as('alice')), note('bob')));
+    await assertFails(addDoc(col(as('alice')), note('alice', '')));
+    await assertFails(addDoc(col(as('alice')), note('alice', 'x'.repeat(281))));
+    await assertSucceeds(addDoc(col(as('alice')), note('alice', 'x'.repeat(280))));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), fixado: true }));
+    await assertFails(addDoc(col(as('alice')), { author: 'alice', text: 'oi' }));
+    await assertFails(addDoc(col(as('alice')), { author: 'alice', text: 'oi', createdAt: Timestamp.fromMillis(0) }));
+  });
+
+  it('recado não se edita', async () => {
+    await assertFails(updateDoc(ref(as('alice'), 'de-alice'), { text: 'mudei' }));
+    await assertFails(updateDoc(ref(as('bob'), 'de-alice'), { text: 'mudei' }));
+  });
+
+  it('só o autor apaga, e consegue mesmo com o mural fechado', async () => {
+    await assertFails(deleteDoc(ref(as('alice'), 'de-bob')));
+    await assertSucceeds(deleteDoc(ref(as('alice'), 'de-alice')));
+    await closeAB();
+    await assertSucceeds(getDocs(query(col(as('bob')), where('author', '==', 'bob'))));
+    await assertSucceeds(deleteDoc(ref(as('bob'), 'de-bob')));
+  });
+
+  it('com o mural fechado ninguém lista os recados do outro', async () => {
+    await closeAB();
+    await assertFails(getDocs(query(col(as('alice')), where('author', '==', 'bob'))));
   });
 });

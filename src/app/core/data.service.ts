@@ -21,6 +21,7 @@ export class DataService {
   readonly error = this.backend.error;
   readonly connectedPeople = computed(() => this.people().filter((p) => !p.pending));
   readonly canCustomizeMoods = this.backend.canCustomizeMoods;
+  readonly murals = this.backend.murals;
   /** Os 6 humores padrão (com nome/foto do usuário) e depois os criados por ele. */
   readonly moods = computed<MoodDef[]>(() => {
     const p = this.backend.moodPrefs();
@@ -52,6 +53,8 @@ export class DataService {
   setMoodPhoto = (id: Mood, photo: string | null) => this.backend.setMoodPhoto(id, photo);
   addMood = (label: string, emoji: string) => this.backend.addMood(label, emoji);
   removeMood = (id: Mood) => this.backend.removeMood(id);
+  postToMural = (personId: string, text: string) => this.backend.postToMural(personId, text);
+  deleteMuralPost = (personId: string, postId: string) => this.backend.deleteMuralPost(personId, postId);
   createInvite = (label: string, relation: Relation) => this.backend.createInvite(label, relation);
   readInvite = (code: string) => this.backend.readInvite(code);
   acceptInvite = (code: string) => this.backend.acceptInvite(code);

@@ -4,7 +4,9 @@ import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser } from '../auth/auth.types';
 import { firestore } from '../firebase';
 import { storage } from '../storage';
-import { Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, MoodPrefs, MyDay, newInviteCode, Person, WANTS } from './types';
+import {
+  Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, WANTS,
+} from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
 interface ConnDoc {
@@ -30,6 +32,11 @@ interface InviteDoc {
 }
 interface WantsDoc {
   values: Record<string, number>;
+}
+interface MuralDoc {
+  author: string;
+  text: string;
+  createdAt: FS.Timestamp | null;
 }
 
 type Unsub = () => void;
@@ -68,6 +75,8 @@ export class FirestoreBackend implements Backend {
   /** chave: `${connId}/${uid}/wants|intimate` */
   private readonly wantDocs = signal<Record<string, Record<string, number>>>({});
   private readonly invites = signal<{ code: string; data: InviteDoc }[]>([]);
+  /** chave: uid da outra pessoa. Só tem entrada enquanto o namoro está confirmado pelos dois. */
+  readonly murals = signal<Record<string, MuralPost[]>>({});
 
   private readonly labels = signal<Partial<Record<Mood, string>>>({});
   /** No Firestore, por enquanto, só os nomes dos 6 humores padrão. */
@@ -190,6 +199,7 @@ export class FirestoreBackend implements Backend {
     this.statuses.set({});
     this.wantDocs.set({});
     this.invites.set([]);
+    this.murals.set({});
     this.labels.set({});
     this.loading.set(true);
   }
@@ -262,12 +272,35 @@ export class FirestoreBackend implements Backend {
   }
 
   private openIntimate(id: string, other: string): Unsub[] {
-    return [this.watchWants(id, other, 'intimate'), this.watchWants(id, this.uid, 'intimate')];
+    return [this.watchWants(id, other, 'intimate'), this.watchWants(id, this.uid, 'intimate'), this.watchMural(id, other)];
+  }
+
+  /** Mural do casal: os recados mais novos, em tempo real. Abre e fecha junto com a parte íntima. */
+  private watchMural(connId: string, other: string): Unsub {
+    const { collection, query, orderBy, limit, onSnapshot } = this.sdk;
+    return onSnapshot(
+      query(collection(this.db, 'connections', connId, 'mural'), orderBy('createdAt', 'desc'), limit(MURAL_PAGE)),
+      (snap) => {
+        const posts = snap.docs.map((d): MuralPost => {
+          // Recado recém-postado ainda sem a hora do servidor: usa a estimativa local.
+          const data = d.data({ serverTimestamps: 'estimate' }) as MuralDoc;
+          return { id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt) };
+        });
+        this.murals.update((m) => ({ ...m, [other]: posts }));
+      },
+      () => this.dropMural(other),
+    );
+  }
+
+  private dropMural(other: string): void {
+    this.murals.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== other)));
   }
 
   private closeIntimate(id: string): void {
     this.intimateSubs.get(id)?.forEach((u) => u());
     this.intimateSubs.delete(id);
+    const other = this.connections()[id]?.members.find((m) => m !== this.uid);
+    if (other) this.dropMural(other);
     // Some da memória também, não só da tela.
     this.wantDocs.update((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !(k.startsWith(`${id}/`) && k.endsWith('/intimate')))));
   }
@@ -340,6 +373,35 @@ export class FirestoreBackend implements Backend {
 
   async removeMood(): Promise<void> {
     throw new Error('Humores novos ainda não funcionam com o Firebase.');
+  }
+
+  // ---------- mural ----------
+  async postToMural(personId: string, text: string): Promise<void> {
+    const clean = text.trim().slice(0, MURAL_MAX_TEXT);
+    if (!clean) return;
+    const { collection, addDoc, serverTimestamp } = this.sdk;
+    await addDoc(collection(this.db, 'connections', pairId(this.uid, personId), 'mural'), {
+      author: this.uid,
+      text: clean,
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  async deleteMuralPost(personId: string, postId: string): Promise<void> {
+    const { doc, deleteDoc } = this.sdk;
+    await deleteDoc(doc(this.db, 'connections', pairId(this.uid, personId), 'mural', postId));
+  }
+
+  /** Apaga os meus recados dessa conexão (as regras sempre deixam o autor ler e apagar os seus). */
+  private async deleteMyMuralPosts(connId: string): Promise<void> {
+    const { collection, query, where, getDocs, writeBatch } = this.sdk;
+    const mine = await getDocs(query(collection(this.db, 'connections', connId, 'mural'), where('author', '==', this.uid)));
+    // Um batch aceita até 500 escritas.
+    for (let i = 0; i < mine.docs.length; i += 400) {
+      const batch = writeBatch(this.db);
+      mine.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
   }
 
   // ---------- convites ----------
@@ -436,6 +498,7 @@ export class FirestoreBackend implements Backend {
     await Promise.allSettled([
       deleteDoc(doc(this.db, 'connections', connId, 'wants', this.uid)),
       deleteDoc(doc(this.db, 'connections', connId, 'intimate', this.uid)),
+      this.deleteMyMuralPosts(connId),
     ]);
     await deleteDoc(doc(this.db, 'connections', connId));
     // Tira a pessoa da lista de quem vê meu humor (as regras já bloqueiam, isso é limpeza).

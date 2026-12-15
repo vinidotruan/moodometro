@@ -8,3 +8,4 @@ export * from './want-slider/want-slider.component';
 export * from './private-section/private-section.component';
 export * from './person-card/person-card.component';
 export * from './tab-bar/tab-bar.component';
+export * from './mural/mural.component';

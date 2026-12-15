@@ -48,6 +48,20 @@ export interface Person {
 export const bothConfirmed = (p: Person) => p.confirmedByMe && p.confirmedByThem;
 export const intimateOpen = (p: Person) => p.relation === 'namoro' && bothConfirmed(p);
 
+/** Recado no mural do casal (só existe em namoro confirmado pelos dois). */
+export interface MuralPost {
+  id: string;
+  text: string;
+  /** Fui eu que escrevi. */
+  mine: boolean;
+  /** ISO; null enquanto o servidor ainda não carimbou a hora. */
+  createdAt: string | null;
+}
+
+export const MURAL_MAX_TEXT = 280;
+/** Quantos recados o app carrega (os mais novos). Mantém a leitura barata no plano Spark. */
+export const MURAL_PAGE = 30;
+
 /** Humor criado pelo usuário. */
 export interface CustomMood {
   id: Mood;
@@ -87,6 +101,8 @@ export interface Backend {
   readonly me: Signal<MyDay>;
   readonly people: Signal<Person[]>;
   readonly moodPrefs: Signal<MoodPrefs>;
+  /** Mural por pessoa (id da pessoa → recados, do mais novo pro mais antigo). Só namoro confirmado. */
+  readonly murals: Signal<Record<string, MuralPost[]>>;
   /** Fotos e humores novos (por enquanto só no modo demo). */
   readonly canCustomizeMoods: boolean;
   readonly loading: Signal<boolean>;
@@ -102,6 +118,9 @@ export interface Backend {
   setMoodPhoto(id: Mood, photo: string | null): Promise<void>;
   addMood(label: string, emoji: string): Promise<Mood>;
   removeMood(id: Mood): Promise<void>;
+
+  postToMural(personId: string, text: string): Promise<void>;
+  deleteMuralPost(personId: string, postId: string): Promise<void>;
 
   createInvite(label: string, relation: Relation): Promise<string>;
   readInvite(code: string): Promise<InvitePreview | null>;

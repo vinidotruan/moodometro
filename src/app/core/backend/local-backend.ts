@@ -2,12 +2,14 @@ import { computed, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser } from '../auth/auth.types';
 import { storage } from '../storage';
-import { Backend, EMPTY_MOOD_PREFS, InvitePreview, MoodPrefs, MyDay, newInviteCode, Person, WANTS } from './types';
+import { Backend, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, WANTS } from './types';
 
 interface State {
   me: MyDay;
   people: Person[];
   moods: MoodPrefs;
+  /** id da pessoa → recados do mural, do mais novo pro mais antigo. */
+  murals: Record<string, MuralPost[]>;
 }
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
@@ -17,6 +19,12 @@ function seed(): State {
   return {
     me: { mood: null, note: '', topics: [], viewers: ['lucas', 'ana'], sharedAt: null },
     moods: EMPTY_MOOD_PREFS,
+    murals: {
+      lucas: [
+        { id: 'seed-2', text: 'Boa sorte na reunião hoje. Vai dar tudo certo!', mine: false, createdAt: minutesAgo(95) },
+        { id: 'seed-1', text: 'Saudade 🥺', mine: false, createdAt: minutesAgo(60 * 26) },
+      ],
+    },
     people: [
       {
         id: 'lucas', name: 'Lucas', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
@@ -51,7 +59,7 @@ function load(): State {
   const raw = storage.get<(State & { labels?: MoodPrefs['labels'] }) | null>(KEY, null);
   if (!raw) return seed();
   const { labels, ...rest } = raw;
-  return { ...rest, moods: { ...EMPTY_MOOD_PREFS, ...(raw.moods ?? { labels: labels ?? {} }) } };
+  return { ...rest, murals: raw.murals ?? {}, moods: { ...EMPTY_MOOD_PREFS, ...(raw.moods ?? { labels: labels ?? {} }) } };
 }
 
 /** Modo demo: tudo no navegador. Simula a outra pessoa confirmando depois de 2 s. */
@@ -62,6 +70,11 @@ export class LocalBackend implements Backend {
   readonly me = computed(() => this.state().me);
   readonly people = computed(() => this.state().people);
   readonly moodPrefs = computed(() => this.state().moods);
+  /** Como no Firestore: o mural só aparece enquanto o namoro está confirmado pelos dois. */
+  readonly murals = computed(() => {
+    const { murals, people } = this.state();
+    return Object.fromEntries(people.filter(intimateOpen).map((p) => [p.id, murals[p.id] ?? []]));
+  });
   readonly canCustomizeMoods = true;
   readonly loading = signal(false).asReadonly();
   readonly error = signal<string | null>(null).asReadonly();
@@ -132,6 +145,21 @@ export class LocalBackend implements Backend {
     });
   }
 
+  async postToMural(personId: string, text: string): Promise<void> {
+    const clean = text.trim().slice(0, MURAL_MAX_TEXT);
+    const p = this.state().people.find((x) => x.id === personId);
+    if (!clean || !p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
+    const post: MuralPost = { id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString() };
+    this.set((s) => ({ ...s, murals: { ...s.murals, [personId]: [post, ...(s.murals[personId] ?? [])] } }));
+  }
+
+  async deleteMuralPost(personId: string, postId: string): Promise<void> {
+    this.set((s) => ({
+      ...s,
+      murals: { ...s.murals, [personId]: (s.murals[personId] ?? []).filter((m) => !(m.id === postId && m.mine)) },
+    }));
+  }
+
   async createInvite(label: string, relation: Relation): Promise<string> {
     const code = newInviteCode();
     const p: Person = {
@@ -187,11 +215,16 @@ export class LocalBackend implements Backend {
   }
 
   async disconnect(personId: string): Promise<void> {
-    this.set((s) => ({
-      ...s,
-      people: s.people.filter((p) => p.id !== personId),
-      me: { ...s.me, viewers: s.me.viewers.filter((v) => v !== personId) },
-    }));
+    this.set((s) => {
+      const murals = { ...s.murals };
+      delete murals[personId];
+      return {
+        ...s,
+        murals,
+        people: s.people.filter((p) => p.id !== personId),
+        me: { ...s.me, viewers: s.me.viewers.filter((v) => v !== personId) },
+      };
+    });
   }
 
   reset(): void {
