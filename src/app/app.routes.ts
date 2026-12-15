@@ -15,6 +15,13 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/convite.page').then((m) => m.ConvitePage),
   },
   {
+    // Modo janela: fora do shell, sem barra de abas. É o que o ícone da tela inicial abre.
+    path: 'janela',
+    canActivate: [requireAuth],
+    title: 'Janela · Moodômetro',
+    loadComponent: () => import('./pages/janela.page').then((m) => m.JanelaPage),
+  },
+  {
     path: '',
     canActivate: [requireAuth],
     loadComponent: () => import('./pages/shell.page').then((m) => m.ShellPage),

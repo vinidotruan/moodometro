@@ -61,6 +61,7 @@ import { ToastService } from '../core/toast.service';
             @if (open()) {
               <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()"
                 (post)="postNote($event)" (remove)="removeNote($event)" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
+              <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
             } @else {
               <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem o namoro.</p>
             }
@@ -137,6 +138,10 @@ import { ToastService } from '../core/toast.service';
     .mural-locked {
       margin: 0; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-md);
       border: var(--mm-border-width) dashed var(--mm-border-strong); font-size: var(--mm-text-xs); color: var(--mm-text-muted);
+    }
+    .janela-link {
+      align-self: center; min-height: var(--mm-touch); display: inline-flex; align-items: center;
+      font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); text-decoration: none;
     }
     .more { border-top: var(--mm-border-width) solid var(--mm-border); padding-top: var(--mm-space-3); }
     .more summary { min-height: var(--mm-touch); display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--mm-text-muted); }

@@ -161,15 +161,26 @@ Regras do visual:
   ilegíveis, e voltariam a aparecer se os dois se reconectassem como namoro.
 - Ainda não tem: reação e emoji em destaque (estão no protótipo "Moodômetro mural e widget").
 
-## Widget (não implementado)
+## Modo janela (no lugar do widget)
 
-Um app web não coloca widget na tela inicial do iPhone nem do Android. Recomendação do protótipo:
+Um app web não coloca widget na tela inicial do iPhone nem do Android. O que existe é o modo janela:
 
-1. Primeiro, uma tela "modo janela" no próprio app (humor do par e últimos recados em tela cheia),
-   aberta pelo ícone da tela inicial. Falta para ser viável: web manifest e a tela em si.
-2. Depois, só no iPhone, widget pelo app gratuito Scriptable lendo o Firestore por REST com o login
-   da pessoa. Falta: script, e testar se o orçamento de leituras cabe no Spark.
-3. Android: só com APK próprio (Capacitor + App Widget), esforço alto.
+- Tela `/janela` (`src/app/pages/janela.page.ts`), fora do shell, sem barra de abas e só leitura: humor do
+  par em destaque, assunto, há quanto tempo, e os 3 últimos recados do mural (com foto, se tiver).
+- Só mostra quem está em namoro confirmado pelos dois. Com mais de um, aparecem chips com os nomes
+  (`?com=<id>` escolhe). Sem nenhum, a tela explica e oferece "Abrir o app".
+- `public/manifest.webmanifest` com `start_url: ./#/janela` e `display: standalone`: o ícone da tela inicial
+  abre direto na janela, sem a barra do navegador. Ícones em `public/icons/` (192, 512, maskable e
+  apple-touch-icon), gerados por script a partir das cores do Lavanda.
+- Também dá pra entrar pela tela Pessoa, no link "Abrir o modo janela" abaixo do mural.
+- Não lê nada novo do banco: usa os mesmos listeners de pessoas e mural.
+
+Ainda não tem:
+
+1. Só no iPhone, widget pelo app gratuito Scriptable lendo o Firestore por REST com o login da pessoa.
+   Falta: script, e testar se o orçamento de leituras cabe no Spark.
+2. Android: só com APK próprio (Capacitor + App Widget), esforço alto.
+3. Service worker (o app não abre sem internet).
 
 Fora do custo zero: widget nativo no iPhone (conta de desenvolvedor da Apple, US$ 99 por ano) e
 aviso por push quando o par posta (Cloud Functions, plano Blaze).
@@ -181,3 +192,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
   "Moodômetro redesign leveza".
 - 2026-12-14: mural de recados entre parceiros de namoro confirmado.
 - 2026-12-14: recado do mural aceita foto.
+- 2026-12-15: modo janela (tela `/janela`, manifest e ícones).
