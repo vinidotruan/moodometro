@@ -185,7 +185,6 @@ Ainda não tem:
 1. Só no iPhone, widget pelo app gratuito Scriptable lendo o Firestore por REST com o login da pessoa.
    Falta: script, e testar se o orçamento de leituras cabe no Spark.
 2. Android: só com APK próprio (Capacitor + App Widget), esforço alto.
-3. Service worker (o app não abre sem internet).
 
 Fora do custo zero: widget nativo no iPhone (conta de desenvolvedor da Apple, US$ 99 por ano) e
 aviso por push quando o par posta (Cloud Functions, plano Blaze).
@@ -199,3 +198,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-14: recado do mural aceita foto.
 - 2026-12-15: modo janela (tela `/janela`, manifest e ícones).
 - 2026-12-15: reação e emoji em destaque no mural.
+- 2026-12-15: service worker (app abre sem internet e avisa de versão nova).
