@@ -9,7 +9,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Mantém a tela de abertura (cor e rosto) atrás da página até ela carregar; sem isto pisca em branco.
+/// Mantém o rosto da tela de abertura na frente da página até ela desenhar o dela; sem isto pisca.
 final class MoodometroViewController: CAPBridgeViewController {
     private var loading: NSKeyValueObservation?
 
@@ -17,19 +17,21 @@ final class MoodometroViewController: CAPBridgeViewController {
         guard let webView else { return }
         let color = UIColor(named: "SplashFundo")
         webView.backgroundColor = color
-        webView.scrollView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = color
 
+        // Na frente, e não atrás: a página pinta o fundo alguns quadros antes do rosto, e tampava este.
         let face = UIImageView(image: UIImage(named: "Splash"))
         face.contentMode = .center
         face.frame = webView.bounds
         face.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        webView.insertSubview(face, at: 0)
+        webView.addSubview(face)
 
         loading = webView.observe(\.isLoading, options: [.old, .new]) { [weak self] webView, change in
             guard change.oldValue == true, change.newValue == false else { return }
-            webView.scrollView.backgroundColor = color
-            face.removeFromSuperview()
             self?.loading = nil
+            // Carregada não quer dizer desenhada: espera a página passar por dois quadros.
+            let painted = "await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))"
+            webView.callAsyncJavaScript(painted, in: nil, in: .page) { _ in face.removeFromSuperview() }
         }
     }
 }
