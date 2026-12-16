@@ -93,7 +93,7 @@ let nextId = 0;
     @media (hover: hover) {
       .card:hover { border-color: var(--mm-border-strong); }
     }
-    .card:active { transform: scale(0.97); }
+    .card:active { transform: scale(var(--mm-press-wide)); }
     .top { display: flex; align-items: center; gap: var(--mm-space-2); }
     .avatar {
       --mood: var(--mm-surface-raised);

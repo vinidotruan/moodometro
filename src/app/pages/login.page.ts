@@ -23,7 +23,7 @@ import { MoodIconComponent } from '../../lib/ui';
       </div>
 
       <form #form class="actions" (submit)="$event.preventDefault(); submit(form)">
-        <div class="seg" role="group" aria-label="Entrar ou criar conta">
+        <div class="seg" [class.criar]="mode() === 'criar'" role="group" aria-label="Entrar ou criar conta">
           <button type="button" [attr.aria-pressed]="mode() === 'entrar'" (click)="setMode('entrar')">Entrar</button>
           <button type="button" [attr.aria-pressed]="mode() === 'criar'" (click)="setMode('criar')">Criar conta</button>
         </div>
@@ -34,10 +34,12 @@ import { MoodIconComponent } from '../../lib/ui';
             spellcheck="false" maxlength="21" required />
         </label>
         @if (mode() === 'criar') {
-          <label class="field">
-            <span>Seu nome</span>
-            <input class="mm-input" name="name" autocomplete="name" maxlength="40" required />
-          </label>
+          <div class="reveal" animate.enter="opening" animate.leave="closing">
+            <label class="field">
+              <span>Seu nome</span>
+              <input class="mm-input" name="name" autocomplete="name" maxlength="40" required />
+            </label>
+          </div>
         }
         <label class="field">
           <span>Senha</span>
@@ -84,7 +86,14 @@ import { MoodIconComponent } from '../../lib/ui';
       padding: var(--mm-space-8) var(--mm-space-6) var(--mm-space-6);
       display: flex; flex-direction: column; gap: var(--mm-space-8);
     }
-    .hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--mm-space-3); }
+    /*
+      O respiro do topo depende só da altura da tela, não do tamanho do formulário: trocar entre
+      Entrar e Criar conta não move o que está em cima do toque. A sobra vai pro rodapé (.foot).
+    */
+    .hero {
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--mm-space-3);
+      padding-top: clamp(0px, (100dvh - 800px) * 0.35, 96px);
+    }
     .cats { display: flex; align-items: flex-end; gap: var(--mm-space-2); margin-bottom: var(--mm-space-2); }
     .title { margin: 0; font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 2.5rem; line-height: 1; }
     .tag { margin: 0; color: var(--mm-text-muted); max-width: 30ch; }
@@ -95,16 +104,35 @@ import { MoodIconComponent } from '../../lib/ui';
       cursor: pointer; border: var(--mm-border-width) solid transparent;
       transition: transform var(--mm-duration) var(--mm-ease), opacity var(--mm-duration);
     }
-    .btn:active:not(:disabled) { transform: scale(0.98); }
+    .btn:active:not(:disabled) { transform: scale(var(--mm-press-wide)); }
     .btn:disabled { opacity: 0.6; cursor: progress; }
     .primary { background: var(--mm-primary); color: var(--mm-on-primary); box-shadow: var(--mm-shadow-md); }
     .field { display: flex; flex-direction: column; gap: var(--mm-space-2); font-weight: var(--mm-weight-label); font-size: var(--mm-text-sm); }
-    .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--mm-radius-pill); background: var(--mm-surface-raised); }
+    .seg {
+      position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+      border-radius: var(--mm-radius-pill); background: var(--mm-surface-raised);
+    }
+    /* A parte clara é uma peça só, que desliza de um lado pro outro. */
+    .seg::before {
+      content: ''; position: absolute; z-index: -1; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px);
+      border-radius: var(--mm-radius-pill); background: var(--mm-surface); box-shadow: var(--mm-shadow-sm);
+      transition: transform 200ms var(--mm-ease);
+    }
+    .seg.criar::before { transform: translateX(calc(100% + 4px)); }
     .seg button {
       min-height: var(--mm-touch); border: 0; border-radius: var(--mm-radius-pill); background: transparent;
       color: var(--mm-text-muted); font: inherit; font-weight: var(--mm-weight-label); font-size: var(--mm-text-sm); cursor: pointer;
+      transition: color var(--mm-duration) var(--mm-ease);
     }
-    .seg button[aria-pressed='true'] { background: var(--mm-surface); color: var(--mm-text); font-weight: 700; box-shadow: var(--mm-shadow-sm); }
+    .seg button[aria-pressed='true'] { color: var(--mm-text); font-weight: 700; }
+    /* "Seu nome" abre empurrando o resto pra baixo, em vez de aparecer de estalo. O recorte vale só durante o movimento. */
+    .reveal { display: grid; grid-template-rows: 1fr; }
+    .reveal > .field { min-height: 0; }
+    .reveal.opening { animation: reveal 200ms var(--mm-ease); }
+    .reveal.closing { animation: conceal var(--mm-duration) var(--mm-ease) forwards; }
+    .reveal.opening > .field, .reveal.closing > .field { clip-path: inset(0 -8px); }
+    @keyframes reveal { from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--mm-space-3)); opacity: 0; } }
+    @keyframes conceal { to { grid-template-rows: 0fr; margin-top: calc(-1 * var(--mm-space-3)); opacity: 0; } }
     .error { min-height: 1.2em; margin: 0; color: var(--mm-danger); font-size: var(--mm-text-sm); text-align: center; }
     .demo {
       margin: 0; padding: var(--mm-space-3); border-radius: var(--mm-radius-md);
@@ -116,7 +144,7 @@ import { MoodIconComponent } from '../../lib/ui';
       display: block; width: 100%; min-height: var(--mm-touch); padding: var(--mm-space-2) 0; border: 0; background: transparent;
       color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
-    .foot { display: flex; justify-content: center; }
+    .foot { display: flex; justify-content: center; margin-top: auto; }
     .theme {
       min-height: var(--mm-touch); padding: 0 var(--mm-space-4); border-radius: var(--mm-radius-pill);
       background: transparent; border: 0; color: var(--mm-text-muted); font: inherit; font-size: var(--mm-text-sm); cursor: pointer;

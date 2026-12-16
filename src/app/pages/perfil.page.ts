@@ -120,7 +120,7 @@ import { ToastService } from '../core/toast.service';
       font: inherit; font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); text-align: left; cursor: pointer;
       transition: transform var(--mm-duration) var(--mm-ease);
     }
-    .themes button:active { transform: scale(0.97); }
+    .themes button:active { transform: scale(var(--mm-press)); }
     .themes button[aria-pressed='true'] { border-color: var(--mm-primary-strong); box-shadow: inset 0 0 0 1px var(--mm-primary-strong); font-weight: 700; }
     .swatch {
       width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center;

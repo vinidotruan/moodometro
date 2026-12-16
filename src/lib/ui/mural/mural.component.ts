@@ -114,9 +114,9 @@ let nextId = 0;
                   <p class="react static"><span class="emo" aria-hidden="true">{{ r }}</span> {{ partnerName() }} reagiu</p>
                 }
               } @else {
-                <button type="button" class="react" [class.on]="!!n.reaction" [attr.aria-pressed]="!!n.reaction"
-                  (click)="react.emit({ id: n.id, emoji: n.reaction ? null : reaction() })">
-                  <span class="emo" aria-hidden="true">{{ n.reaction || reaction() }}</span> {{ n.reaction ? 'Você amou' : 'Amei' }}
+                <button type="button" class="react" [class.on]="!!n.reaction" [class.pop]="popped() === n.id"
+                  [attr.aria-pressed]="!!n.reaction" (click)="toggleReaction(n)">
+                  <span class="emo" aria-hidden="true" (animationend)="popped.set(null)">{{ n.reaction || reaction() }}</span> {{ n.reaction ? 'Você amou' : 'Amei' }}
                 </button>
               }
             </li>
@@ -172,9 +172,14 @@ let nextId = 0;
       background: var(--mm-surface); color: var(--mm-text); cursor: pointer;
       font: inherit; font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label);
     }
+    button.react { transition: transform var(--mm-duration) var(--mm-ease), background var(--mm-duration) var(--mm-ease), color var(--mm-duration) var(--mm-ease); }
+    button.react:active { transform: scale(var(--mm-press)); }
     .react.on { background: var(--mm-primary); color: var(--mm-on-primary); }
     .react.static { cursor: default; min-height: 28px; }
-    .react .emo { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+    .react .emo { display: inline-block; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+    /* Só quando a pessoa acabou de reagir: o coração dá um pulo. Tirar a reação não comemora. */
+    .react.pop .emo { animation: heart 300ms var(--mm-ease); }
+    @keyframes heart { 0% { transform: scale(0.9); } 45% { transform: scale(1.4); } }
     .attached { display: flex; align-items: center; gap: var(--mm-space-3); }
     .attached img { width: 72px; height: 72px; border-radius: var(--mm-radius-sm); object-fit: cover; display: block; }
     .link { border: 0; background: none; padding: 0; min-height: var(--mm-touch); cursor: pointer; font: inherit; font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); }
@@ -238,6 +243,14 @@ export class MuralComponent {
   protected readonly left = computed(() => this.maxLength() - this.draft().length);
   protected readonly canSend = computed(() => (this.draft().trim().length > 0 || !!this.photo() || !!this.pick()) && this.left() >= 0);
   protected readonly shown = computed(() => (this.all() ? this.notes() : this.notes().slice(0, this.preview())));
+  /** Recado em que a pessoa acabou de reagir: o coração pula uma vez. */
+  protected readonly popped = signal<string | null>(null);
+
+  protected toggleReaction(n: MuralNote): void {
+    const on = !n.reaction;
+    this.popped.set(on ? n.id : null);
+    this.react.emit({ id: n.id, emoji: on ? this.reaction() : null });
+  }
 
   protected onFile(event: Event): void {
     const el = event.target as HTMLInputElement;

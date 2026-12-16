@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { Mood, moodColor, MoodDef, moodDef } from '../mood';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 
@@ -8,8 +8,8 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
-    <button type="button" class="card" [class.on]="selected()" [attr.aria-pressed]="selected()" (click)="pick.emit(mood())">
-      <mm-mood-icon [mood]="mood()" [def]="def()" [size]="48" />
+    <button type="button" class="card" [class.on]="selected()" [class.wiggle]="tapped()" [attr.aria-pressed]="selected()" (click)="tap()">
+      <mm-mood-icon [mood]="mood()" [def]="def()" [size]="48" (animationend)="tapped.set(false)" (animationcancel)="tapped.set(false)" />
       <span class="label">{{ label() }}</span>
     </button>
   `,
@@ -28,7 +28,7 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
     @media (hover: hover) {
       .card:hover { border-color: var(--mood); }
     }
-    .card:active { transform: scale(0.96); }
+    .card:active { transform: scale(var(--mm-press)); }
     .card.on {
       background: color-mix(in srgb, var(--mood) var(--mm-mood-mix), var(--mm-bg));
       border-color: var(--mood);
@@ -36,9 +36,10 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
       box-shadow: var(--mm-shadow-md);
       transform: translateY(-2px);
     }
-    .card.on:active { transform: scale(0.96); }
-    /* A carinha escolhida dá uma reboladinha. */
-    .card.on mm-mood-icon { color: var(--mm-on-mood); animation: wiggle 420ms var(--mm-ease); }
+    .card.on:active { transform: scale(var(--mm-press)); }
+    .card.on mm-mood-icon { color: var(--mm-on-mood); }
+    /* A carinha rebola só quando a pessoa toca nela, não toda vez que a tela abre. */
+    .card.on.wiggle mm-mood-icon { animation: wiggle 420ms var(--mm-ease); }
     @keyframes wiggle {
       20% { transform: scale(1.18) rotate(-9deg); }
       45% { transform: scale(1.14) rotate(8deg); }
@@ -56,6 +57,14 @@ export class MoodCardComponent {
   readonly customLabel = input<string | undefined>(undefined, { alias: 'label' });
   readonly pick = output<Mood>();
 
+  /** Liga a reboladinha no toque; desliga quando ela acaba. */
+  protected readonly tapped = signal(false);
+
   protected readonly label = computed(() => this.customLabel() ?? this.def()?.label ?? moodDef(this.mood()).label);
   protected readonly moodVar = computed(() => moodColor(this.mood()));
+
+  protected tap(): void {
+    this.tapped.set(true);
+    this.pick.emit(this.mood());
+  }
 }

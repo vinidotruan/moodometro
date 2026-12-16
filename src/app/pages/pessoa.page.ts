@@ -40,7 +40,7 @@ import { ToastService } from '../core/toast.service';
             </div>
           </div>
         } @else {
-          <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [topic]="p.topic" [when]="when()" />
+          <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [topic]="p.topic" [when]="when()" [interactive]="false" />
 
           <!-- Estado da relação -->
           @if (!both()) {
@@ -121,7 +121,7 @@ import { ToastService } from '../core/toast.service';
           </details>
 
           @if (dirty() || saving()) {
-            <div class="save" role="region" aria-label="Mudanças não salvas">
+            <div class="save mm-action-bar" animate.leave="mm-leaving" role="region" aria-label="Mudanças não salvas">
               <mm-button variant="ghost" [disabled]="saving()" (click)="discard()">Descartar</mm-button>
               <mm-button class="save-main" [block]="true" [loading]="saving()" (click)="save()">Salvar</mm-button>
             </div>
@@ -158,15 +158,18 @@ import { ToastService } from '../core/toast.service';
       align-self: center; min-height: var(--mm-touch); display: inline-flex; align-items: center;
       font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); text-decoration: none;
     }
-    /* Fica logo acima da barra de abas enquanto tiver algo pra salvar (--mm-tabs-h vem do shell). */
+    /* Fica logo acima da barra de abas enquanto tiver algo pra salvar (.mm-action-bar, em styles.scss). */
     .save {
-      position: sticky; z-index: 2; bottom: calc(var(--mm-tabs-h, 0px) + var(--mm-space-2)); display: flex; align-items: center; gap: var(--mm-space-2);
+      display: flex; align-items: center; gap: var(--mm-space-2);
       padding: var(--mm-space-2); border-radius: var(--mm-radius-pill); background: var(--mm-surface);
       border: var(--mm-border-width) solid var(--mm-card-border); box-shadow: 0 8px 24px color-mix(in srgb, var(--mm-text) 18%, transparent);
       animation: save-in 220ms var(--mm-ease);
     }
+    /* Salvou ou descartou: a barra desce e some, mais rápido do que entrou. */
+    .save.mm-leaving { animation: save-out var(--mm-duration) var(--mm-ease) forwards; pointer-events: none; }
     .save-main { flex: 1; }
     @keyframes save-in { from { opacity: 0; transform: translateY(16px); } }
+    @keyframes save-out { to { opacity: 0; transform: translateY(12px); } }
     .more { border-top: var(--mm-border-width) solid var(--mm-border); padding-top: var(--mm-space-3); }
     .more summary { min-height: var(--mm-touch); display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--mm-text-muted); }
     .more-body { display: flex; flex-direction: column; gap: var(--mm-space-2); padding-top: var(--mm-space-2); }

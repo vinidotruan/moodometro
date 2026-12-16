@@ -1,14 +1,24 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { Mood, moodColor, moodDef, Relation, RELATION_LABEL } from '../mood';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 
 @Component({
   selector: 'mm-person-card',
-  imports: [MoodIconComponent],
+  imports: [MoodIconComponent, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
-    <button type="button" class="card" (click)="open.emit()">
+    @if (interactive()) {
+      <button type="button" class="card tap" (click)="open.emit()">
+        <ng-container [ngTemplateOutlet]="info" />
+        <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+    } @else {
+      <div class="card"><ng-container [ngTemplateOutlet]="info" /></div>
+    }
+
+    <ng-template #info>
       <span class="avatar" [class.empty]="!mood()">
         @if (mood(); as m) {
           <mm-mood-icon [mood]="m" [size]="40" />
@@ -31,22 +41,23 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
           <span class="muted">{{ emptyText() }}</span>
         }
       </span>
-      <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-    </button>
+    </ng-template>
   `,
   styles: `
     :host { display: block; }
     .card {
-      width: 100%; display: flex; align-items: center; gap: var(--mm-space-3); text-align: left;
+      width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--mm-space-3); text-align: left;
       padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
       border: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface); color: var(--mm-text);
       box-shadow: var(--mm-shadow-md);
-      font: inherit; cursor: pointer; transition: transform var(--mm-duration) var(--mm-ease), border-color var(--mm-duration) var(--mm-ease);
+      font: inherit;
     }
+    /* Só o cartão que abre alguma coisa tem cara e resposta de botão. */
+    .tap { cursor: pointer; transition: transform var(--mm-duration) var(--mm-ease), border-color var(--mm-duration) var(--mm-ease); }
     @media (hover: hover) {
-      .card:hover { border-color: var(--mm-border-strong); }
+      .tap:hover { border-color: var(--mm-border-strong); }
     }
-    .card:active { transform: scale(0.97); }
+    .tap:active { transform: scale(var(--mm-press-wide)); }
     .avatar {
       width: 60px; height: 60px; flex-shrink: 0; border-radius: 50%;
       display: grid; place-items: center;
@@ -73,6 +84,8 @@ export class PersonCardComponent {
   readonly when = input<string | null>(null);
   /** Texto quando a pessoa não tem humor hoje (ex.: convite pendente). */
   readonly emptyText = input('Ainda não marcou o humor hoje');
+  /** `false` quando o cartão só mostra a pessoa (ex.: no topo da tela dela): sem seta e sem toque. */
+  readonly interactive = input(true);
   readonly open = output<void>();
 
   protected readonly relationLabel = computed(() => RELATION_LABEL[this.relation()]);

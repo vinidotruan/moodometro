@@ -154,4 +154,10 @@
   --mm-touch: 44px;
   --mm-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --mm-duration: 160ms;
+  // Quanto encolhe ao toque. Peça pequena (botão, chip, carinha) encolhe mais;
+  // peça da largura da tela (cartão, botão inteiro) encolhe menos, senão parece que afunda.
+  --mm-press: 0.96;
+  --mm-press-wide: 0.98;
+  // Sombra na borda da tela que desliza por cima da outra (transição de tela).
+  --mm-screen-edge: -12px 0 32px rgba(0, 0, 0, 0.14);
 }

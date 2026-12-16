@@ -29,7 +29,7 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
     @media (hover: hover) {
       .chip:hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--mm-surface-raised) 88%, var(--mm-text)); }
     }
-    .chip:active:not(:disabled) { transform: scale(0.93); }
+    .chip:active:not(:disabled) { transform: scale(var(--mm-press)); }
     .chip.on { background: var(--mm-primary); color: var(--mm-on-primary); }
     .chip:disabled { opacity: 0.55; cursor: not-allowed; }
   `,

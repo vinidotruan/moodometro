@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, ElementRef, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { ButtonComponent } from '../../lib/ui';
 import { DataService, REPORT_MAX_DETAILS, REPORT_REASONS, ReportReason } from '../core/data.service';
 
@@ -16,7 +16,7 @@ export interface ReportTarget {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dialog #dlg aria-labelledby="denuncia-titulo" (close)="closed.emit()">
-      @if (target(); as t) {
+      @if (shown(); as t) {
         <form (submit)="$event.preventDefault(); send(t)">
           <h2 class="mm-h2" id="denuncia-titulo">Denunciar {{ t.postId ? 'recado de ' : '' }}{{ t.personName }}</h2>
           <p class="mm-muted">
@@ -53,8 +53,24 @@ export interface ReportTarget {
       box-sizing: border-box; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
       padding: var(--mm-space-5); border: var(--mm-border-width) solid var(--mm-card-border); border-radius: var(--mm-radius-md);
       background: var(--mm-surface); color: var(--mm-text); box-shadow: var(--mm-shadow-md);
+      /* Fechado é o estado de saída: some descendo um pouco. display e overlay esperam o movimento acabar. */
+      opacity: 0; transform: translateY(8px) scale(0.95);
+      transition: opacity var(--mm-duration) var(--mm-ease), transform var(--mm-duration) var(--mm-ease),
+        overlay var(--mm-duration) allow-discrete, display var(--mm-duration) allow-discrete;
     }
-    dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+    dialog[open] { opacity: 1; transform: none; transition-duration: 200ms; }
+    /* Ao abrir, o foco cai na caixa inteira: o anel em volta dela não ajuda ninguém. */
+    dialog:focus-visible { outline: none; }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0);
+      transition: background-color var(--mm-duration) var(--mm-ease), overlay var(--mm-duration) allow-discrete, display var(--mm-duration) allow-discrete;
+    }
+    dialog[open]::backdrop { background: rgba(0, 0, 0, 0.5); transition-duration: 200ms; }
+    /* De onde o diálogo vem ao abrir (nunca do tamanho zero). */
+    @starting-style {
+      dialog[open] { opacity: 0; transform: translateY(8px) scale(0.95); }
+      dialog[open]::backdrop { background: rgba(0, 0, 0, 0); }
+    }
     form { display: flex; flex-direction: column; gap: var(--mm-space-3); }
     fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
     legend { padding: 0; font-weight: 700; font-size: var(--mm-text-sm); }
@@ -69,6 +85,11 @@ export interface ReportTarget {
 export class ReportDialogComponent {
   /** null = fechado. */
   readonly target = input<ReportTarget | null>(null);
+  /** O último alvo fica no diálogo enquanto ele fecha, senão o conteúdo some antes da caixa. */
+  protected readonly shown = linkedSignal<ReportTarget | null, ReportTarget | null>({
+    source: this.target,
+    computation: (t, prev) => t ?? prev?.value ?? null,
+  });
   readonly closed = output<void>();
   /** Denúncia enviada; `blocked` diz se a pessoa também foi bloqueada. */
   readonly sent = output<{ blocked: boolean }>();
