@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { ButtonComponent, FeedComponent, PersonCardComponent, Relation, RELATION_LABEL } from '../../lib/ui';
 import { ConnectionRequest, DataService, relativeTime } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
+import { HapticsService } from '../core/haptics.service';
 import { ToastService } from '../core/toast.service';
 
 @Component({
@@ -91,6 +92,7 @@ export class PessoasPage {
   protected readonly data = inject(DataService);
   protected readonly router = inject(Router);
   protected readonly toast = inject(ToastService);
+  private readonly haptics = inject(HapticsService);
   protected readonly rel = relativeTime;
   protected readonly busyId = signal<string | null>(null);
   protected readonly relationLabel = (r: Relation) => RELATION_LABEL[r];
@@ -100,6 +102,7 @@ export class PessoasPage {
     this.busyId.set(r.id);
     try {
       await this.data.acceptConnectionRequest(r.id);
+      this.haptics.success();
       this.toast.show('Conexão aceita!');
       await this.router.navigate(['/pessoas', r.fromUid]);
     } catch (e) {

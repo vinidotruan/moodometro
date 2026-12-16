@@ -40,8 +40,12 @@ body {
   outline-offset: 2px;
 }
 
+// O toque já responde com o botão afundando e a vibração: sem o retângulo cinza do navegador.
+button, a, label, summary, input { -webkit-tap-highlight-color: transparent; }
+button, a, label, summary { touch-action: manipulation; }
+
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *, *::before, *::after {
     transition: none !important;
     animation: none !important;
   }

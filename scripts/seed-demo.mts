@@ -60,7 +60,7 @@ async function clean(me: Demo): Promise<void> {
   for (const ref of found.flatMap((s) => s.docs.map((d) => d.ref as DocumentReference))) await deleteDoc(ref);
   for (const c of (await getDocs(query(collection(db, 'connections'), where('members', 'array-contains', uid)))).docs) {
     const batch = writeBatch(db);
-    for (const sub of ['wants', 'intimate']) for (const m of c.data()['members'] as string[]) batch.delete(doc(c.ref, sub, m));
+    for (const sub of ['wants', 'intimate', 'facts']) for (const m of c.data()['members'] as string[]) batch.delete(doc(c.ref, sub, m));
     batch.delete(c.ref);
     await batch.commit();
   }
@@ -88,8 +88,9 @@ async function connect(from: Demo, to: Demo, relation: Relation): Promise<void> 
 const share = (me: Demo, mood: string, note: string, viewers: Demo[]) =>
   setDoc(doc(me.db, 'statuses', me.uid), { mood, note, topics: [], viewers: viewers.map((v) => v.uid), sharedAt: now() });
 
-const want = (me: Demo, other: Demo, sub: 'wants' | 'intimate', values: Record<string, number>) =>
-  setDoc(doc(me.db, 'connections', pairId(me, other), sub, me.uid), { values, updatedAt: now() });
+/** `changed` é o que vira novidade pro outro. */
+const save = (me: Demo, other: Demo, sub: 'wants' | 'intimate' | 'facts', values: Record<string, number | string>, changed: string[] = []) =>
+  setDoc(doc(me.db, 'connections', pairId(me, other), sub, me.uid), { values, changed, updatedAt: now() });
 
 const post = (me: Demo, other: Demo, text: string, emoji?: string) =>
   addDoc(collection(me.db, 'connections', pairId(me, other), 'mural'), { author: me.uid, text, ...(emoji ? { emoji } : {}), createdAt: now() });
@@ -105,10 +106,12 @@ await connect(ana, duda, 'amizade');
 await connect(pedro, duda, 'amizade');
 await ask(caio, duda, 'amizade');
 
-await want(lucas, duda, 'wants', { carinho: 90, atencao: 75, comida: 50 });
-await want(lucas, duda, 'intimate', { sexo: 60, intensidade: 35 });
-await want(duda, lucas, 'wants', { carinho: 70, atencao: 50, comida: 50 });
-await want(ana, duda, 'wants', { carinho: 40, conversa: 85, presente: 30, role: 80 });
+await save(lucas, duda, 'wants', { carinho: 90, atencao: 75, comida: 50 });
+await save(lucas, duda, 'intimate', { sexo: 60, intensidade: 35 });
+await save(duda, lucas, 'wants', { carinho: 70, atencao: 50, comida: 50 });
+await save(ana, duda, 'wants', { carinho: 40, conversa: 85, presente: 30, role: 80 }, ['conversa', 'role']);
+await save(lucas, duda, 'facts', { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' }, ['serie']);
+await save(duda, lucas, 'facts', { cor: 'Lilás' });
 
 // Na ordem em que aconteceram: a hora é sempre a do servidor.
 await share(pedro, 'cansado', '', [duda]);

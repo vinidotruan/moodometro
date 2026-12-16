@@ -1,16 +1,10 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { Tab, TabBarComponent } from '../../lib/ui';
+import { DataService } from '../core/data.service';
 import { ToastService } from '../core/toast.service';
-
-const TABS: Tab[] = [
-  { id: 'hoje', label: 'Hoje' },
-  { id: 'pessoas', label: 'Pessoas' },
-  { id: 'convidar', label: 'Adicionar' },
-  { id: 'perfil', label: 'Perfil' },
-];
 
 @Component({
   selector: 'mm-shell',
@@ -22,11 +16,12 @@ const TABS: Tab[] = [
       <div class="toast" role="status" aria-live="polite">
         @if (toast.message(); as m) { <span class="pill">{{ m }}</span> }
       </div>
-      <mm-tab-bar class="tabs" [tabs]="tabs" [active]="active()" (activeChange)="go($event)" />
+      <mm-tab-bar class="tabs" [tabs]="tabs()" [active]="active()" (activeChange)="go($event)" (reselect)="backToTop($event)" />
     </div>
   `,
   styles: `
-    .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; position: relative; }
+    .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; position: relative; --mm-tabs-h: calc(72px + env(safe-area-inset-bottom)); }
+    .app.typing { --mm-tabs-h: 0px; }
     .content { flex: 1; }
     .tabs { position: sticky; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); }
     /* Com o teclado aberto (campo de texto focado), a barra subiria junto: fica escondida enquanto digita. */
@@ -46,7 +41,21 @@ const TABS: Tab[] = [
 export class ShellPage {
   protected readonly toast = inject(ToastService);
   private readonly router = inject(Router);
-  protected readonly tabs = TABS;
+  private readonly data = inject(DataService);
+
+  /** Pessoas ganha um contador enquanto tem pedido de conexão esperando resposta. */
+  protected readonly tabs = computed<Tab[]>(() => {
+    const requests = this.data.incomingRequests().length;
+    return [
+      { id: 'hoje', label: 'Hoje', icon: 'humor' },
+      {
+        id: 'pessoas', label: 'Pessoas', icon: 'pessoas',
+        badge: requests, badgeLabel: requests === 1 ? '1 pedido recebido' : `${requests} pedidos recebidos`,
+      },
+      { id: 'convidar', label: 'Adicionar', icon: 'adicionar' },
+      { id: 'perfil', label: 'Perfil', icon: 'perfil' },
+    ];
+  });
 
   protected readonly active = toSignal(
     this.router.events.pipe(
@@ -76,6 +85,13 @@ export class ShellPage {
 
   protected go(id: string): void {
     this.router.navigate(['/', id]);
+  }
+
+  /** Tocar na aba aberta volta pro começo dela: da página de alguém pra lista, ou pro topo da tela. */
+  protected async backToTop(id: string): Promise<void> {
+    await this.router.navigate(['/', id]);
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
   }
 
   private section(): string {

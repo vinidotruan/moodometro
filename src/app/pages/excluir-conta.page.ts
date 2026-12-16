@@ -33,7 +33,7 @@ import { DataService } from '../core/data.service';
           <h2 class="mm-h2">O que é apagado na hora</h2>
           <ul>
             <li>Seu login, seu nome e seu @ (que fica livre pra outra pessoa usar)</li>
-            <li>Seu humor compartilhado e suas barrinhas, inclusive as íntimas</li>
+            <li>Seu humor compartilhado, suas barrinhas (inclusive as íntimas) e suas coisinhas de casal</li>
             <li>Seus recados e fotos nos murais</li>
             <li>Suas conexões, pedidos, convites e bloqueios</li>
           </ul>

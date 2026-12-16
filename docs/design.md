@@ -3,6 +3,18 @@
 > Leia este arquivo antes de abrir o Figma. Só consulte o Figma para nós que mudaram.
 > Última leitura do Figma: **2026-12-14** (metadata das 3 páginas, variáveis da tela Hoje, screenshot só do Perfil).
 
+## Telas atuais no Figma (2026-12-16)
+
+As seções **"App atual · …"** são geradas a partir do app em modo demo, por um plugin local, sem MCP e sem custo:
+
+- Página iPhone 16: 12 telas em Lavanda, e 5 telas em cada um dos outros temas (Algodão, Brisa, Mocha).
+- Página Moto Edge 60 Pro: 12 telas em Lavanda.
+- Página Componentes: 20 componentes e as cores dos 4 temas (coleções de variáveis "Moodômetro · <tema>").
+- Pra atualizar: rodar `~/OpenBot/Agents/agent-27a33149-83d9-45e8-a938-72598bf056b5/figma-sync/sync.sh` e, no Figma,
+  Plugins > Desenvolvimento > "Moodômetro: atualizar telas".
+- Cada atualização refaz as seções "App atual": não editar à mão dentro delas.
+- As telas fora dessas seções são as antigas. A lista "Onde o Figma e o código divergem", mais abaixo, fala só das antigas.
+
 ## Limite do Figma MCP
 
 A conta está no plano **Starter com assento View**. O limite de chamadas do MCP é muito baixo:
@@ -137,7 +149,8 @@ Regras do visual:
 1. **Carinhas.** O Figma usa carinhas desenhadas (círculo na cor do humor com rosto branco).
    O código já usa **emoji nativo do sistema** em `mm-mood-icon` (😊 😢 😴 🥺 😠 🤩), com foto do usuário
    no lugar quando existe. O Figma é que está desatualizado.
-2. **Barra de abas.** Figma tem ícones de linha por aba. O código mostra só um ponto e o rótulo.
+2. **Barra de abas.** Igual na ideia: ícone de linha com o rótulo pequeno embaixo. No código a aba ativa tem uma pílula na cor
+   primária atrás do ícone, e Pessoas mostra o número de pedidos recebidos (o Figma não tem o contador).
 3. **Tema no Perfil.** Figma tem três chips (Sistema, Latte, Mocha). O código tem dois botões (Latte, Mocha).
 4. **Meus humores.** Figma mostra uma lista num card com "Renomear" e seta. O código mostra uma linha
    com campo de texto por humor.
@@ -174,6 +187,46 @@ Regras do visual:
   Entra só o que tem até 7 dias, no máximo 12 cards. Os meus recados não aparecem.
 - Sai de `DataService.feed`, com o que já está carregado: nenhuma leitura nova no banco e nenhuma regra nova.
 - Reação não entra: o banco não guarda a hora dela.
+- Também entram os avisos do último Salvar de cada pessoa (seção abaixo).
+
+## Botão Salvar e avisos (implementado em 2026-12-16)
+
+- Na tela Pessoa nada é enviado enquanto a pessoa mexe. A mudança fica num rascunho e aparece uma barra fixa
+  "Descartar / Salvar" acima das abas. Voltar ao valor de antes esconde a barra. Sair sem salvar pede confirmação.
+- Cada Salvar grava, junto com os valores, a lista `changed` (o que mudou agora). É dela que saem os avisos:
+  - barrinhas: "Mudou o que quer hoje", com os nomes e as setas;
+  - parte íntima: só "Abre pra ver, é só de vocês dois". O card nunca diz o que mudou;
+  - coisinhas: "Contou uma coisinha". Apagar uma coisinha não gera aviso.
+- Fica guardado só o último Salvar de cada tipo: não existe histórico.
+- Sem internet, o Salvar guarda no aparelho e envia depois. Com rede ruim, espera 6 segundos e faz o mesmo.
+  Se o banco recusar, o rascunho continua na tela.
+- O aviso aparece dentro do app. Aviso com o app fechado (push) precisa de Cloud Functions (plano Blaze).
+
+## Coisinhas do casal (implementado em 2026-12-16)
+
+- `mm-couple-facts` (`src/lib/ui/couple-facts/`), na tela Pessoa, abaixo do modo janela. Só em namoro confirmado pelos dois.
+- Oito campos (`FACTS` em `types.ts`): cor, série, filme, música, comida, doce, roupa e calçado, presente. Até 80 caracteres.
+  Cada pessoa preenche as suas; a outra só lê. Usa o mesmo Salvar.
+- Dados: `connections/{a_b}/facts/{uid}`. Desfazer a conexão, bloquear ou excluir a conta apaga as dos dois.
+- **Ordem pra publicar:** primeiro as regras (`npm run deploy:rules`), depois o app. Com as regras antigas o app novo não
+  consegue salvar nem desfazer conexão. As regras novas continuam aceitando o app antigo.
+
+## Abertura animada (implementada em 2026-12-16)
+
+- O rosto do ícone é o botão de um medidor: os seis humores saem de trás dele e o ponteiro para no "alegre".
+- HTML e CSS ficam em `src/index.html`, pra pintar antes do app carregar. `src/app/core/splash.ts` decide a saída:
+  no mínimo 1,15 s, e nunca mais de 5 s depois que o app carregou (12 s se ele nem chegar).
+- Segue o tema salvo. Com movimento reduzido mostra só o quadro final, por 0,4 s.
+- Cor e rosto estão repetidos no Android (`values/splash.xml`, `values-night/splash.xml`, `drawable/splash_icon.xml`):
+  mudou num lugar, muda no outro. A parte nativa segue o claro/escuro do aparelho, não o tema salvo no app.
+
+## Movimento
+
+- O que a pessoa toca o tempo todo (abas, botões, chips) anima em até 200 ms; a pílula da aba leva 240 ms.
+- Entrada e saída começam rápido e terminam devagar (`--mm-ease`), nunca o contrário.
+- Nada nasce do tamanho zero: começa em 0,9 e transparente. Exceção: a abertura animada.
+- `:hover` só dentro de `@media (hover: hover)`, senão a cor fica presa depois do toque no celular.
+- Movimento reduzido desliga tudo.
 
 ## Modo janela (no lugar do widget)
 
@@ -211,3 +264,5 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-16: excluir conta, bloquear e denunciar.
 - 2026-12-16: novidades em cards horizontais na tela Pessoas.
 - 2026-12-16: ambientes de staging e emuladores, com contas demo.
+- 2026-12-16: barra de abas com ícones e contador de pedidos, vibração ao tocar (desliga no Perfil).
+- 2026-12-16: botão Salvar com avisos por tipo de mudança, coisinhas do casal e abertura animada.

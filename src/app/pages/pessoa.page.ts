@@ -1,18 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
-  ButtonComponent, MuralComponent, MuralDraft, MuralNote, MuralReaction, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
+  ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
 } from '../../lib/ui';
 import {
-  bothConfirmed, DataService, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, relativeTime, WANTS,
+  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, relativeTime, wantArrow, WANTS,
 } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
+import { HapticsService } from '../core/haptics.service';
 import { fileToPhoto } from '../core/photo';
 import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, ReportDialogComponent],
+  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (person(); as p) {
@@ -63,8 +64,10 @@ import { ToastService } from '../core/toast.service';
               <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()"
                 (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
               <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
+              <mm-couple-facts [facts]="facts" [maxLength]="factMax" [partnerName]="p.name" [theirs]="p.theirFacts" [mine]="myFacts()"
+                [(editing)]="editingFacts" [disabled]="saving()" (edit)="editFact($event)" (save)="save()" />
             } @else {
-              <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem o namoro.</p>
+              <p class="mural-locked" role="note">O mural e as coisinhas de vocês abrem quando os dois confirmarem o namoro.</p>
             }
           }
 
@@ -82,20 +85,20 @@ import { ToastService } from '../core/toast.service';
           <h2 class="mm-h2">O que eu quero hoje</h2>
           @for (w of basic(); track w.id) {
             <mm-want-slider [label]="w.label" [low]="w.low" [high]="w.high"
-              [value]="p.myWants[w.id] ?? 50" (valueChange)="data.setMyWant(p.id, w.id, $event)" />
+              [value]="want(w.id)" [disabled]="saving()" (valueChange)="editWant(w.id, $event)" />
           }
 
           @if (p.relation === 'namoro') {
             <mm-private-section [unlocked]="open()" lockedText="A parte íntima abre quando os dois confirmarem o namoro">
               @for (w of intimate(); track w.id) {
                 <mm-want-slider [label]="w.label" [low]="w.low" [high]="w.high"
-                  [value]="p.myWants[w.id] ?? 50" (valueChange)="data.setMyWant(p.id, w.id, $event)" />
+                  [value]="want(w.id)" [disabled]="saving()" (valueChange)="editWant(w.id, $event)" />
               }
             </mm-private-section>
           } @else {
             <mm-private-section [unlocked]="false" lockedText="Seção íntima oculta em amizades" />
           }
-          <p class="mm-muted" style="font-size:var(--mm-text-xs)">As barrinhas salvam sozinhas e {{ p.name }} vê na hora.</p>
+          <p class="mm-muted" style="font-size:var(--mm-text-xs)">{{ p.name }} só vê o que você mudou depois que você salvar.</p>
 
           <details class="more">
             <summary>Relação com {{ p.name }}</summary>
@@ -116,6 +119,13 @@ import { ToastService } from '../core/toast.service';
               <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="reporting.set({ personId: p.id, personName: p.name })">Denunciar {{ p.name }}</mm-button>
             </div>
           </details>
+
+          @if (dirty() || saving()) {
+            <div class="save" role="region" aria-label="Mudanças não salvas">
+              <mm-button variant="ghost" [disabled]="saving()" (click)="discard()">Descartar</mm-button>
+              <mm-button class="save-main" [block]="true" [loading]="saving()" (click)="save()">Salvar</mm-button>
+            </div>
+          }
         }
       </div>
     } @else if (data.loading()) {
@@ -148,6 +158,15 @@ import { ToastService } from '../core/toast.service';
       align-self: center; min-height: var(--mm-touch); display: inline-flex; align-items: center;
       font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); text-decoration: none;
     }
+    /* Fica logo acima da barra de abas enquanto tiver algo pra salvar (--mm-tabs-h vem do shell). */
+    .save {
+      position: sticky; z-index: 2; bottom: calc(var(--mm-tabs-h, 0px) + var(--mm-space-2)); display: flex; align-items: center; gap: var(--mm-space-2);
+      padding: var(--mm-space-2); border-radius: var(--mm-radius-pill); background: var(--mm-surface);
+      border: var(--mm-border-width) solid var(--mm-card-border); box-shadow: 0 8px 24px color-mix(in srgb, var(--mm-text) 18%, transparent);
+      animation: save-in 220ms var(--mm-ease);
+    }
+    .save-main { flex: 1; }
+    @keyframes save-in { from { opacity: 0; transform: translateY(16px); } }
     .more { border-top: var(--mm-border-width) solid var(--mm-border); padding-top: var(--mm-space-3); }
     .more summary { min-height: var(--mm-touch); display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--mm-text-muted); }
     .more-body { display: flex; flex-direction: column; gap: var(--mm-space-2); padding-top: var(--mm-space-2); }
@@ -158,6 +177,7 @@ export class PessoaPage {
   protected readonly data = inject(DataService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly haptics = inject(HapticsService);
   protected readonly busy = signal(false);
 
   protected readonly person = computed(() => this.data.people().find((p) => p.id === this.id()));
@@ -188,9 +208,78 @@ export class PessoaPage {
       .filter((w) => p.theirWants[w.id] !== undefined && (!w.intimate || this.open()))
       .map((w) => {
         const v = p.theirWants[w.id];
-        return { id: w.id, label: w.label, arrow: v >= 65 ? '↑' : v <= 35 ? '↓' : '=' };
+        return { id: w.id, label: w.label, arrow: wantArrow(v) };
       });
   });
+
+  // ---------- o que eu mudei e ainda não salvei (zera ao trocar de pessoa) ----------
+  protected readonly facts = FACTS;
+  protected readonly factMax = FACT_MAX;
+  protected readonly saving = signal(false);
+  protected readonly editingFacts = linkedSignal({ source: this.id, computation: () => false });
+  private readonly wantDraft = linkedSignal({ source: this.id, computation: (): Record<string, number> => ({}) });
+  private readonly factDraft = linkedSignal({ source: this.id, computation: (): Record<string, string> => ({}) });
+  protected readonly myFacts = computed(() => ({ ...this.person()?.myFacts, ...this.factDraft() }));
+
+  /** Só o que está diferente do que já foi salvo: voltar a barrinha pro lugar tira da lista. */
+  private readonly changes = computed<PersonChanges>(() => {
+    const p = this.person();
+    if (!p || p.pending) return { wants: {}, facts: {} };
+    const open = this.open();
+    const usable = new Set(WANTS[p.relation].filter((w) => !w.intimate || open).map((w) => w.id));
+    return {
+      wants: Object.fromEntries(Object.entries(this.wantDraft()).filter(([k, v]) => usable.has(k) && v !== (p.myWants[k] ?? 50))),
+      facts: open ? Object.fromEntries(Object.entries(this.factDraft()).filter(([k, v]) => v.trim() !== (p.myFacts[k] ?? ''))) : {},
+    };
+  });
+  protected readonly dirty = computed(() => {
+    const c = this.changes();
+    return Object.keys(c.wants).length + Object.keys(c.facts).length > 0;
+  });
+
+  protected want(id: string): number {
+    return this.wantDraft()[id] ?? this.person()?.myWants[id] ?? 50;
+  }
+
+  protected editWant(id: string, value: number): void {
+    this.wantDraft.update((d) => ({ ...d, [id]: value }));
+  }
+
+  protected editFact({ id, value }: FactChange): void {
+    this.factDraft.update((d) => ({ ...d, [id]: value }));
+  }
+
+  protected discard(): void {
+    this.wantDraft.set({});
+    this.factDraft.set({});
+    this.editingFacts.set(false);
+  }
+
+  protected async save(): Promise<void> {
+    if (this.saving()) return;
+    if (!this.dirty()) {
+      this.editingFacts.set(false);
+      return;
+    }
+    const name = this.person()!.name;
+    this.saving.set(true);
+    try {
+      const result = await this.data.saveChanges(this.id(), this.changes());
+      this.discard();
+      this.haptics.success();
+      this.toast.show(result === 'queued' ? 'Salvo. Envio quando a internet voltar' : `Salvo! ${name} já consegue ver`);
+    } catch {
+      // O rascunho continua aqui: dá pra tocar em Salvar de novo.
+      this.toast.show('Não deu pra salvar agora. Tenta de novo?');
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Antes salvava sozinho: avisa pra ninguém sair achando que já foi. */
+  canLeave(): boolean {
+    return !this.dirty() || this.saving() || confirm('Você mudou coisas e não salvou. Sair mesmo assim?');
+  }
 
   protected relationLabel = (r: Relation) => RELATION_LABEL[r];
   protected other = (r: Relation): Relation => (r === 'namoro' ? 'amizade' : 'namoro');
@@ -260,7 +349,7 @@ export class PessoaPage {
   }
 
   protected async block(name: string): Promise<void> {
-    if (!confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`)) return;
+    if (!confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural e suas coisinhas são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`)) return;
     this.busy.set(true);
     try {
       await this.data.blockPerson(this.id(), name);

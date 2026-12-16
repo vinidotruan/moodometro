@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { ButtonComponent, Relation, RELATION_LABEL } from '../../lib/ui';
 import { normalizeUsername } from '../core/auth/auth.types';
 import { DataService } from '../core/data.service';
+import { HapticsService } from '../core/haptics.service';
 
 @Component({
   selector: 'mm-convidar-page',
@@ -72,6 +73,7 @@ import { DataService } from '../core/data.service';
 export class ConvidarPage {
   private readonly data = inject(DataService);
   protected readonly router = inject(Router);
+  private readonly haptics = inject(HapticsService);
 
   protected readonly username = signal('');
   protected readonly relation = signal<Relation>('amizade');
@@ -93,6 +95,7 @@ export class ConvidarPage {
     try {
       const username = normalizeUsername(raw);
       await this.data.sendConnectionRequest(username, this.relation());
+      this.haptics.success();
       this.sentTo.set(username);
     } catch (e) {
       this.error.set(e instanceof Error && e.message ? e.message : 'Não deu pra enviar o pedido agora. Tenta de novo?');

@@ -24,11 +24,12 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
       border: 0;
       background: var(--mm-surface-raised); color: var(--mm-text);
       font: inherit; font-size: var(--mm-text-sm); font-weight: 600; cursor: pointer;
-      transition: background var(--mm-duration) var(--mm-ease), color var(--mm-duration) var(--mm-ease);
+      transition: transform var(--mm-duration) var(--mm-ease), background var(--mm-duration) var(--mm-ease), color var(--mm-duration) var(--mm-ease);
     }
     @media (hover: hover) {
       .chip:hover:not(:disabled):not(.on) { background: color-mix(in srgb, var(--mm-surface-raised) 88%, var(--mm-text)); }
     }
+    .chip:active:not(:disabled) { transform: scale(0.93); }
     .chip.on { background: var(--mm-primary); color: var(--mm-on-primary); }
     .chip:disabled { opacity: 0.55; cursor: not-allowed; }
   `,

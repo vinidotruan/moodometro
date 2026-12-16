@@ -2,15 +2,17 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { MoodDef, moodColor } from '../mood';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 
-/** Uma novidade de alguém: humor compartilhado ou recado deixado no mural. */
+/** Uma novidade de alguém: humor compartilhado, recado no mural ou algo que a pessoa mudou e salvou. */
 export interface FeedItem {
   id: string;
   personId: string;
   name: string;
   /** "há 20 min", "ontem"… */
   when: string | null;
-  /** Humor compartilhado. Sem ele, a novidade é um recado. */
+  /** Humor compartilhado. Sem ele, vale o `kind`. */
   mood?: MoodDef;
+  /** Que novidade é, quando não é humor. Padrão: recado. */
+  kind?: 'recado' | 'quero' | 'coisinhas';
   /** Assunto do humor ou texto do recado. */
   text?: string;
   /** Emoji em destaque do recado. */
@@ -18,6 +20,8 @@ export interface FeedItem {
   /** Foto do recado (data URL). */
   photo?: string;
 }
+
+const WHAT = { recado: 'Deixou um recado', quero: 'Mudou o que quer hoje', coisinhas: 'Contou uma coisinha' };
 
 let nextId = 0;
 
@@ -40,7 +44,11 @@ let nextId = 0;
                       <mm-mood-icon [mood]="m.id" [def]="m" [size]="26" />
                     } @else {
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+                        @switch (i.kind) {
+                          @case ('quero') { <path d="M4 8h9M19 8h1M4 16h1M11 16h9" /><circle cx="16" cy="8" r="3" /><circle cx="8" cy="16" r="3" /> }
+                          @case ('coisinhas') { <path d="M12 20s-8-4.6-8-10.3A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.7C20 15.4 12 20 12 20z" /> }
+                          @default { <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /> }
+                        }
                       </svg>
                     }
                   </span>
@@ -50,7 +58,7 @@ let nextId = 0;
                   </span>
                 </span>
                 <span class="what">
-                  @if (i.mood; as m) { Humor: <strong>{{ m.label }}</strong> } @else { Deixou um recado }
+                  @if (i.mood; as m) { Humor: <strong>{{ m.label }}</strong> } @else { {{ what[i.kind ?? 'recado'] }} }
                 </span>
                 <span class="content">
                   @if (i.photo; as src) { <img class="pic" [src]="src" alt="Foto do recado" loading="lazy" /> }
@@ -80,11 +88,12 @@ let nextId = 0;
       padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
       border: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface); color: var(--mm-text);
       box-shadow: var(--mm-shadow-md); font: inherit; cursor: pointer;
-      transition: border-color var(--mm-duration) var(--mm-ease);
+      transition: transform var(--mm-duration) var(--mm-ease), border-color var(--mm-duration) var(--mm-ease);
     }
     @media (hover: hover) {
       .card:hover { border-color: var(--mm-border-strong); }
     }
+    .card:active { transform: scale(0.97); }
     .top { display: flex; align-items: center; gap: var(--mm-space-2); }
     .avatar {
       --mood: var(--mm-surface-raised);
@@ -111,4 +120,5 @@ export class FeedComponent {
   readonly open = output<FeedItem>();
   protected readonly id = `mm-feed-${nextId++}`;
   protected readonly color = moodColor;
+  protected readonly what = WHAT;
 }

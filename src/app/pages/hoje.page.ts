@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ButtonComponent, ChipComponent, Mood, MoodPickerComponent } from '../../lib/ui';
 import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
+import { HapticsService } from '../core/haptics.service';
 import { ToastService } from '../core/toast.service';
 
 const TOPICS = ['Trabalho', 'Nós dois', 'Família', 'Saúde', 'Prefiro não falar'];
@@ -75,13 +76,16 @@ const TOPICS = ['Trabalho', 'Nós dois', 'Família', 'Saúde', 'Prefiro não fal
       background: transparent; color: var(--mm-primary-strong); font: inherit; font-size: var(--mm-text-sm);
       font-weight: var(--mm-weight-label); cursor: pointer;
     }
-    .toggle-all:hover { background: var(--mm-surface-raised); }
+    @media (hover: hover) {
+      .toggle-all:hover { background: var(--mm-surface-raised); }
+    }
   `,
 })
 export class HojePage {
   protected readonly data = inject(DataService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  private readonly haptics = inject(HapticsService);
 
   protected readonly topics = TOPICS;
   protected readonly me = this.data.me;
@@ -136,6 +140,7 @@ export class HojePage {
     this.sharing.set(true);
     try {
       await this.data.shareMood();
+      this.haptics.success();
       this.toast.show('Humor compartilhado');
     } catch {
       this.toast.show('Não deu pra compartilhar agora');

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Abertura nativa: as mesmas cores do tema Lavanda da abertura web (src/index.html). -->
+<resources>
+    <color name="splash_bg">#F8F5FF</color>
+    <color name="splash_face">#DCCDFB</color>
+    <color name="splash_ink">#40297A</color>
+</resources>

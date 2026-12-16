@@ -37,7 +37,13 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
       transform: translateY(-2px);
     }
     .card.on:active { transform: scale(0.96); }
-    .card.on mm-mood-icon { color: var(--mm-on-mood); }
+    /* A carinha escolhida dá uma reboladinha. */
+    .card.on mm-mood-icon { color: var(--mm-on-mood); animation: wiggle 420ms var(--mm-ease); }
+    @keyframes wiggle {
+      20% { transform: scale(1.18) rotate(-9deg); }
+      45% { transform: scale(1.14) rotate(8deg); }
+      70% { transform: scale(1.06) rotate(-4deg); }
+    }
     .label { font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label); }
   `,
 })

@@ -4,6 +4,7 @@ import { ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/u
 import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
 import { fileToPhoto } from '../core/photo';
+import { HapticsService } from '../core/haptics.service';
 import { ThemeService } from '../core/theme.service';
 import { ToastService } from '../core/toast.service';
 
@@ -37,6 +38,13 @@ import { ToastService } from '../core/toast.service';
           </button>
         }
       </div>
+
+      @if (haptics.supported) {
+        <button type="button" class="switch" role="switch" [attr.aria-checked]="haptics.enabled()" (click)="haptics.toggle()">
+          <span>Vibrar ao tocar</span>
+          <span class="track" aria-hidden="true"></span>
+        </button>
+      }
 
       <h2 class="mm-h2">Meus humores</h2>
       <p class="mm-muted">
@@ -110,7 +118,9 @@ import { ToastService } from '../core/toast.service';
       border-radius: var(--mm-radius-md); border: var(--mm-border-width) solid var(--mm-card-border);
       background: var(--mm-surface); color: var(--mm-text); box-shadow: var(--mm-shadow-sm);
       font: inherit; font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); text-align: left; cursor: pointer;
+      transition: transform var(--mm-duration) var(--mm-ease);
     }
+    .themes button:active { transform: scale(0.97); }
     .themes button[aria-pressed='true'] { border-color: var(--mm-primary-strong); box-shadow: inset 0 0 0 1px var(--mm-primary-strong); font-weight: 700; }
     .swatch {
       width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center;
@@ -119,6 +129,23 @@ import { ToastService } from '../core/toast.service';
     .swatch span { width: 16px; height: 16px; border-radius: 50%; }
     .tname { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
     .tname small { font-size: 0.75rem; font-weight: 400; color: var(--mm-text-muted); }
+    .switch {
+      display: flex; align-items: center; justify-content: space-between; gap: var(--mm-space-3);
+      min-height: 56px; padding: var(--mm-space-2) var(--mm-space-4);
+      border-radius: var(--mm-radius-md); border: var(--mm-border-width) solid var(--mm-card-border);
+      background: var(--mm-surface); color: var(--mm-text); box-shadow: var(--mm-shadow-sm);
+      font: inherit; font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); text-align: left; cursor: pointer;
+    }
+    .track {
+      position: relative; width: 46px; height: 28px; flex-shrink: 0; border-radius: var(--mm-radius-pill);
+      background: var(--mm-text-muted); transition: background var(--mm-duration) var(--mm-ease);
+    }
+    .track::after {
+      content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%;
+      background: var(--mm-surface); transition: transform 220ms var(--mm-ease);
+    }
+    .switch[aria-checked='true'] .track { background: var(--mm-primary-strong); }
+    .switch[aria-checked='true'] .track::after { transform: translateX(18px); }
     .mood-row { display: flex; align-items: center; gap: var(--mm-space-3); }
     .mood-row .mm-input, .add .mm-input { flex: 1; min-width: 0; }
     .photo-btn { display: inline-flex; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
@@ -142,6 +169,7 @@ export class PerfilPage {
   protected readonly auth = inject(AuthService);
   protected readonly data = inject(DataService);
   protected readonly theme = inject(ThemeService);
+  protected readonly haptics = inject(HapticsService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 

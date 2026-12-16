@@ -3,7 +3,7 @@ import { FeedItem, Mood, MOODS, MoodDef, moodDef, Relation } from '../../lib/ui'
 import { AuthService } from './auth/auth.service';
 import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
-import { Backend, MyDay, Person, relativeTime, ReportInput } from './backend/types';
+import { Backend, FACTS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
 import { isFirebaseMode } from './config';
 
 export * from './backend/types';
@@ -39,8 +39,9 @@ export class DataService {
   });
 
   /**
-   * Novidades das outras pessoas, da mais nova pra mais antiga: o último humor de cada uma e os
-   * recados que deixaram no mural. Sai do que já está carregado, sem leitura nova no banco.
+   * Novidades das outras pessoas, da mais nova pra mais antiga: o último humor de cada uma, os
+   * recados que deixaram no mural e o que mudaram no último "Salvar". Sai do que já está
+   * carregado, sem leitura nova no banco.
    */
   readonly feed = computed<FeedItem[]>(() => {
     const since = Date.now() - FEED_MAX_AGE_MS;
@@ -50,6 +51,7 @@ export class DataService {
         ...(p.mood ? [{ at: p.when, item: { id: `humor-${p.id}`, mood: moodDef(p.mood), text: p.topic ?? undefined }, p }] : []),
         ...(murals[p.id] ?? []).filter((n) => !n.mine)
           .map((n) => ({ at: n.createdAt, item: { id: `recado-${n.id}`, text: n.text, emoji: n.emoji, photo: n.photo }, p })),
+        ...changeCards(p).map((c) => ({ ...c, p })),
       ])
       .filter((e) => e.at !== null && new Date(e.at).getTime() >= since)
       .sort((a, b) => b.at!.localeCompare(a.at!))
@@ -79,7 +81,7 @@ export class DataService {
   }
 
   shareMood = () => this.backend.shareMood();
-  setMyWant = (personId: string, wantId: string, value: number) => this.backend.setMyWant(personId, wantId, value);
+  saveChanges = (personId: string, changes: PersonChanges) => this.backend.saveChanges(personId, changes);
   renameMood = (id: Mood, label: string) => this.backend.renameMood(id, label);
   setMoodPhoto = (id: Mood, photo: string | null) => this.backend.setMoodPhoto(id, photo);
   addMood = (label: string, emoji: string) => this.backend.addMood(label, emoji);
@@ -125,6 +127,34 @@ export class DataService {
     this.backend.reset?.();
   }
 }
+
+/**
+ * Um card por tipo de mudança. Barrinha comum e íntima salvas juntas viram um card só, e a íntima
+ * nunca diz o que mudou: a faixa fica na tela inicial de Pessoas, à vista de quem estiver do lado.
+ */
+function changeCards(p: Person): { at: string | null; item: Pick<FeedItem, 'id' | 'kind' | 'text'> }[] {
+  const of = (kind: SavedChange['kind']) => p.changes.find((c) => c.kind === kind && c.at);
+  const basic = of('quero');
+  const secret = of('intimo');
+  const facts = of('coisinhas');
+  const cards = [];
+  if (basic && (!secret || basic.at! >= secret.at!)) {
+    const text = WANTS[p.relation].filter((w) => basic.changed.includes(w.id) && p.theirWants[w.id] !== undefined)
+      .map((w) => `${w.label} ${wantArrow(p.theirWants[w.id])}`).join(', ');
+    if (text) cards.push({ at: basic.at, item: { id: `quero-${p.id}`, kind: 'quero' as const, text } });
+  } else if (secret) {
+    cards.push({ at: secret.at, item: { id: `quero-${p.id}`, kind: 'quero' as const, text: 'Abre pra ver, é só de vocês dois' } });
+  }
+  if (facts) {
+    const told = FACTS.filter((f) => facts.changed.includes(f.id) && p.theirFacts[f.id]);
+    const text = told.length === 1 ? `${told[0].label}: ${p.theirFacts[told[0].id]}` : told.map((f) => f.label).join(', ');
+    if (text) cards.push({ at: facts.at, item: { id: `coisinhas-${p.id}`, kind: 'coisinhas' as const, text } });
+  }
+  return cards;
+}
+
+/** Barrinha em uma setinha: quer mais, quer menos, tanto faz. */
+export const wantArrow = (v: number) => (v >= 65 ? '↑' : v <= 35 ? '↓' : '=');
 
 /** Link público de um convite (hash routing). */
 export function inviteUrl(code: string): string {

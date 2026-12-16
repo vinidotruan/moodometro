@@ -1,5 +1,5 @@
 import { Signal } from '@angular/core';
-import { Mood, Relation } from '../../../lib/ui';
+import { CoupleFact, Mood, Relation } from '../../../lib/ui';
 import { AuthUser } from '../auth/auth.types';
 
 export interface WantDef {
@@ -28,6 +28,36 @@ export const WANTS: Record<Relation, WantDef[]> = {
 
 export const isIntimateWant = (id: string) => id === 'sexo' || id === 'intensidade';
 
+/** Coisinhas do casal: cada um conta as suas, o outro vê. Só namoro confirmado pelos dois. */
+export const FACTS: readonly CoupleFact[] = [
+  { id: 'cor', label: 'Cor favorita', emoji: '🎨', example: 'Verde-água' },
+  { id: 'serie', label: 'Série', emoji: '📺', example: 'A que eu sempre revejo' },
+  { id: 'filme', label: 'Filme', emoji: '🎬', example: 'O que eu sei de cor' },
+  { id: 'musica', label: 'Música', emoji: '🎵', example: 'A que me lembra você' },
+  { id: 'comida', label: 'Comida', emoji: '🍝', example: 'Lasanha da minha vó' },
+  { id: 'doce', label: 'Doce', emoji: '🍫', example: 'Brigadeiro de colher' },
+  { id: 'tamanho', label: 'Roupa e calçado', emoji: '👟', example: 'Camiseta M, tênis 38' },
+  { id: 'presente', label: 'Um presente que eu ia amar', emoji: '🎁', example: 'Pode jogar a dica' },
+];
+export const FACT_MAX = 80;
+
+/**
+ * O que a pessoa mudou no último "Salvar", um por tipo. É isso que vira aviso pros outros.
+ * `intimo` nunca diz o que mudou: o aviso aparece fora da parte íntima.
+ */
+export interface SavedChange {
+  kind: 'quero' | 'intimo' | 'coisinhas';
+  at: string | null;
+  /** ids do que mudou (de WANTS ou FACTS). Vazio em `intimo`. */
+  changed: string[];
+}
+
+/** O que eu mudei na página de alguém. Só entra o que mudou; coisinha vazia é apagada. */
+export interface PersonChanges {
+  wants: Record<string, number>;
+  facts: Record<string, string>;
+}
+
 export interface Person {
   /** uid da outra pessoa (ou código do convite, se ainda pendente). */
   id: string;
@@ -43,6 +73,10 @@ export interface Person {
   when: string | null;
   theirWants: Record<string, number>;
   myWants: Record<string, number>;
+  theirFacts: Record<string, string>;
+  myFacts: Record<string, string>;
+  /** Últimas mudanças que ESSA pessoa salvou. */
+  changes: SavedChange[];
 }
 
 export const bothConfirmed = (p: Person) => p.confirmedByMe && p.confirmedByThem;
@@ -173,7 +207,8 @@ export interface Backend {
 
   updateDraft(patch: Partial<Omit<MyDay, 'sharedAt'>>): void;
   shareMood(): Promise<void>;
-  setMyWant(personId: string, wantId: string, value: number): void;
+  /** Salva de uma vez o que eu mudei pra essa pessoa. `queued`: sem internet, vai quando ela voltar. */
+  saveChanges(personId: string, changes: PersonChanges): Promise<'saved' | 'queued'>;
   renameMood(id: Mood, label: string): Promise<void>;
   setMoodPhoto(id: Mood, photo: string | null): Promise<void>;
   addMood(label: string, emoji: string): Promise<Mood>;

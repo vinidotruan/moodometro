@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, input, OnInit, signal } fro
 import { Router } from '@angular/router';
 import { ButtonComponent, MoodIconComponent, RELATION_LABEL } from '../../lib/ui';
 import { DataService, InvitePreview } from '../core/data.service';
+import { HapticsService } from '../core/haptics.service';
 import { ToastService } from '../core/toast.service';
 
 /** Abre pelo link do convite: #/convite/<código>. Exige login (o guard manda pro /entrar e volta). */
@@ -53,6 +54,7 @@ export class ConvitePage implements OnInit {
   readonly code = input.required<string>();
   private readonly data = inject(DataService);
   private readonly toast = inject(ToastService);
+  private readonly haptics = inject(HapticsService);
   protected readonly router = inject(Router);
 
   protected readonly state = signal<'loading' | 'ready' | 'accepting'>('loading');
@@ -71,6 +73,7 @@ export class ConvitePage implements OnInit {
     this.state.set('accepting');
     try {
       const personId = await this.data.acceptInvite(this.code());
+      this.haptics.success();
       this.toast.show('Conectados!');
       await this.router.navigate(['/pessoas', personId]);
     } catch (e) {

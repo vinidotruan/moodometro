@@ -10,3 +10,4 @@ export * from './person-card/person-card.component';
 export * from './tab-bar/tab-bar.component';
 export * from './mural/mural.component';
 export * from './feed/feed.component';
+export * from './couple-facts/couple-facts.component';

@@ -16,6 +16,8 @@ rules_version = '2';
 //   connections/{a_b}/wants/{uid}       "o que eu quero" (carinho, comida…), os dois leem
 //   connections/{a_b}/intimate/{uid}    parte íntima: só existe pra leitura/escrita se
 //                                       relation == 'namoro' E os dois confirmaram
+//   connections/{a_b}/facts/{uid}       coisinhas do casal (cor favorita, série…): cada um escreve
+//                                       as suas; mesma trava da parte íntima
 //   connections/{a_b}/mural/{postId}    mural do casal: recados curtos; mesma trava da
 //                                       parte íntima (namoro confirmado pelos dois)
 //
@@ -69,6 +71,21 @@ service cloud.firestore {
       return v is map
         && v.keys().hasOnly(['sexo', 'intensidade'])
         && pct(v, 'sexo') && pct(v, 'intensidade');
+    }
+    function fact(m, k) { return !(k in m) || (m[k] is string && m[k].size() > 0 && m[k].size() <= 80); }
+    function validFacts(v) {
+      return v is map
+        && v.keys().hasOnly(['cor', 'serie', 'filme', 'musica', 'comida', 'doce', 'tamanho', 'presente'])
+        && fact(v, 'cor') && fact(v, 'serie') && fact(v, 'filme') && fact(v, 'musica')
+        && fact(v, 'comida') && fact(v, 'doce') && fact(v, 'tamanho') && fact(v, 'presente');
+    }
+    // O que mudou no último "Salvar" (vira aviso pro outro). Opcional: apps antigos não mandam.
+    // Só vale o que está em `values`, então não dá pra anunciar o que não existe.
+    function validChanged() {
+      return !('changed' in incoming())
+        || (incoming().changed is list
+            && incoming().changed.size() <= incoming().values.size()
+            && incoming().changed.hasOnly(incoming().values.keys()));
     }
 
     // ---------- perfis ----------
@@ -258,9 +275,10 @@ service cloud.firestore {
         allow read: if signedIn() && isMember(get(connPath(id)).data);
         allow create, update: if signedIn() && me() == uid
           && isMember(get(connPath(id)).data)
-          && onlyKeys(['values', 'updatedAt'])
+          && onlyKeys(['values', 'changed', 'updatedAt'])
           && incoming().updatedAt == request.time
-          && validBasicWants(incoming().values);
+          && validBasicWants(incoming().values)
+          && validChanged();
         // Quem desfaz a conexão limpa as barrinhas dos dois (só no mesmo batch).
         allow delete: if signedIn() && (me() == uid || closingConnection(id));
       }
@@ -272,11 +290,27 @@ service cloud.firestore {
         allow create, update: if signedIn() && me() == uid
           && isMember(get(connPath(id)).data)
           && intimateOpen(get(connPath(id)).data)
-          && onlyKeys(['values', 'updatedAt'])
+          && onlyKeys(['values', 'changed', 'updatedAt'])
           && incoming().updatedAt == request.time
-          && validIntimateWants(incoming().values);
+          && validIntimateWants(incoming().values)
+          && validChanged();
         // Apagar o próprio dado íntimo é sempre permitido, mesmo com a seção fechada.
         // Quem desfaz a conexão limpa o dos dois (só no mesmo batch).
+        allow delete: if signedIn() && (me() == uid || closingConnection(id));
+      }
+
+      // Coisinhas do casal: cada um escreve as suas, os dois leem enquanto o namoro está confirmado.
+      match /facts/{uid} {
+        allow read: if signedIn()
+          && isMember(get(connPath(id)).data)
+          && intimateOpen(get(connPath(id)).data);
+        allow create, update: if signedIn() && me() == uid
+          && isMember(get(connPath(id)).data)
+          && intimateOpen(get(connPath(id)).data)
+          && onlyKeys(['values', 'changed', 'updatedAt'])
+          && incoming().updatedAt == request.time
+          && validFacts(incoming().values)
+          && validChanged();
         allow delete: if signedIn() && (me() == uid || closingConnection(id));
       }
 

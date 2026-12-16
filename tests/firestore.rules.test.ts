@@ -440,6 +440,72 @@ describe('intimate (parte íntima)', () => {
 });
 
 // ------------------------------------------------------------------
+describe('o que mudou no último Salvar (changed)', () => {
+  const wants = (db: Firestore) => doc(db, 'connections', AB, 'wants', 'alice');
+  const write = (values: object, changed: unknown) => setDoc(wants(as('alice')), { values, changed, updatedAt: serverTimestamp() });
+
+  it('aceita só chaves que estão em values; app antigo, sem o campo, continua gravando', async () => {
+    await assertSucceeds(write({ carinho: 80, comida: 20 }, ['carinho']));
+    await assertSucceeds(write({ carinho: 80 }, []));
+    await assertSucceeds(setDoc(wants(as('alice')), { values: { carinho: 10 }, updatedAt: serverTimestamp() }));
+    await assertFails(write({ carinho: 80 }, ['comida']));
+    await assertFails(write({ carinho: 80 }, ['carinho', 'carinho']));
+    await assertFails(write({ carinho: 80 }, 'carinho'));
+  });
+
+  it('barrinha comum não anuncia a íntima', async () => {
+    await assertFails(write({ carinho: 80 }, ['sexo']));
+  });
+});
+
+describe('coisinhas do casal (facts)', () => {
+  const facts = (db: Firestore, uid: string, conn = AB) => doc(db, 'connections', conn, 'facts', uid);
+  const mine = (values: object, changed: string[] = []) => ({ values, changed, updatedAt: serverTimestamp() });
+
+  it('os dois leem e cada um escreve só as suas', async () => {
+    await assertSucceeds(setDoc(facts(as('alice'), 'alice'), mine({ cor: 'Lilás', serie: 'Dark' }, ['serie'])));
+    await assertSucceeds(getDoc(facts(as('bob'), 'alice')));
+    await assertFails(setDoc(facts(as('bob'), 'alice'), mine({ cor: 'Bege' })));
+    await assertFails(getDoc(facts(as('carol'), 'alice')));
+    await assertFails(getDoc(facts(as('eve'), 'alice')));
+    await assertFails(getDoc(facts(anon(), 'alice')));
+  });
+
+  it('amizade não tem', async () => {
+    await assertFails(setDoc(facts(as('alice'), 'alice', AC), mine({ cor: 'Lilás' })));
+    await assertFails(getDoc(facts(as('alice'), 'carol', AC)));
+  });
+
+  it('valida chaves, tamanho e hora do servidor', async () => {
+    const ref = facts(as('alice'), 'alice');
+    await assertSucceeds(setDoc(ref, mine({ presente: 'a'.repeat(80) })));
+    await assertFails(setDoc(ref, mine({ presente: 'a'.repeat(81) })));
+    await assertFails(setDoc(ref, mine({ cor: '' })));
+    await assertFails(setDoc(ref, mine({ cor: 7 })));
+    await assertFails(setDoc(ref, mine({ senha: 'x' })));
+    await assertFails(setDoc(ref, { ...mine({ cor: 'Lilás' }), extra: 1 }));
+    await assertFails(setDoc(ref, { values: { cor: 'Lilás' }, updatedAt: Timestamp.fromMillis(0) }));
+  });
+
+  it('fecha quando alguém retira a confirmação; apagar as próprias continua podendo', async () => {
+    await assertSucceeds(setDoc(facts(as('alice'), 'alice'), mine({ cor: 'Lilás' })));
+    await assertSucceeds(updateDoc(doc(as('bob'), 'connections', AB), { 'confirmedBy.bob': deleteField(), updatedAt: serverTimestamp() }));
+    await assertFails(getDoc(facts(as('bob'), 'alice')));
+    await assertFails(setDoc(facts(as('alice'), 'alice'), mine({ cor: 'Azul' })));
+    await assertFails(deleteDoc(facts(as('bob'), 'alice')));
+    await assertSucceeds(deleteDoc(facts(as('alice'), 'alice')));
+  });
+
+  it('quem desfaz a conexão limpa as dos dois no mesmo batch, existindo ou não', async () => {
+    await assertSucceeds(setDoc(facts(as('alice'), 'alice'), mine({ cor: 'Lilás' })));
+    const db = as('bob');
+    const b = writeBatch(db);
+    for (const uid of ['alice', 'bob']) b.delete(facts(db, uid));
+    b.delete(doc(db, 'connections', AB));
+    await assertSucceeds(b.commit());
+  });
+});
+
 describe('mural (recados do casal)', () => {
   const note = (author: string, text = 'oi') => ({ author, text, createdAt: serverTimestamp() });
   const col = (db: Firestore, conn = AB) => collection(db, 'connections', conn, 'mural');

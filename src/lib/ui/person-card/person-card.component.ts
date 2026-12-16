@@ -41,11 +41,12 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
       padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
       border: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface); color: var(--mm-text);
       box-shadow: var(--mm-shadow-md);
-      font: inherit; cursor: pointer; transition: border-color var(--mm-duration) var(--mm-ease);
+      font: inherit; cursor: pointer; transition: transform var(--mm-duration) var(--mm-ease), border-color var(--mm-duration) var(--mm-ease);
     }
     @media (hover: hover) {
       .card:hover { border-color: var(--mm-border-strong); }
     }
+    .card:active { transform: scale(0.97); }
     .avatar {
       width: 60px; height: 60px; flex-shrink: 0; border-radius: 50%;
       display: grid; place-items: center;

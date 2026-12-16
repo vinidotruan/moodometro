@@ -32,15 +32,17 @@ export type ButtonSize = 'md' | 'lg';
       transition: transform var(--mm-duration) var(--mm-ease), background var(--mm-duration) var(--mm-ease), opacity var(--mm-duration);
     }
     .btn.lg { min-height: 52px; font-size: var(--mm-text-md); }
-    .btn:active:not(:disabled) { transform: scale(0.97); }
+    .btn:active:not(:disabled) { transform: scale(0.95); }
     .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .primary { background: var(--mm-primary); color: var(--mm-on-primary); box-shadow: var(--mm-shadow-md); }
     .primary:disabled { box-shadow: none; }
-    .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--mm-primary) 88%, var(--mm-text)); }
     .secondary { background: var(--mm-surface-raised); color: var(--mm-text); }
-    .secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--mm-surface-raised) 88%, var(--mm-text)); }
     .ghost { background: transparent; color: var(--mm-text); }
-    .ghost:hover:not(:disabled) { background: var(--mm-surface-raised); }
+    @media (hover: hover) {
+      .primary:hover:not(:disabled) { background: color-mix(in srgb, var(--mm-primary) 88%, var(--mm-text)); }
+      .secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--mm-surface-raised) 88%, var(--mm-text)); }
+      .ghost:hover:not(:disabled) { background: var(--mm-surface-raised); }
+    }
     .spinner {
       width: 16px; height: 16px; border-radius: 50%;
       border: 2px solid currentColor; border-right-color: transparent;

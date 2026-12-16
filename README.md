@@ -85,6 +85,9 @@ Na barra do Storybook, o botão **Tema** troca entre Lavanda, Algodão, Brisa, M
 | `connections/{uidA_uidB}` | `members`, `relation`, `confirmedBy` | os dois membros | os dois (com regras de confirmação) |
 | `connections/{id}/wants/{uid}` | carinho, comida, conversa… (0–100) | os dois | cada um o seu |
 | `connections/{id}/intimate/{uid}` | sexo, intensidade (0–100) | os dois, **só se namoro e os dois confirmaram** | idem |
+| `connections/{id}/facts/{uid}` | coisinhas do casal: cor favorita, série… (textos de até 80 caracteres) | os dois, **só se namoro e os dois confirmaram** | cada um o seu |
+
+`wants`, `intimate` e `facts` também guardam `changed`: o que mudou no último Salvar, usado nos avisos de Novidades.
 
 O id da conexão é determinístico (uids em ordem, `a_b`), e por isso as regras sabem se duas pessoas estão conectadas com um `exists()`, sem query.
 
@@ -121,7 +124,7 @@ src/
   lib/ui/
     mood.ts                   # tipos Mood/Relation + definição dos 6 humores
     button/  chip/  mood-icon/  mood-card/  mood-picker/
-    want-slider/  private-section/  person-card/  tab-bar/  mural/  feed/
+    want-slider/  private-section/  person-card/  tab-bar/  mural/  feed/  couple-facts/
     fundamentos.stories.ts    # cores, tipografia, espaços
     telas.stories.ts          # telas montadas com os componentes
     index.ts                  # barrel de exportação

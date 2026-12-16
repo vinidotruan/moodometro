@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rosto da abertura nativa. Ocupa 128 de 288 (cabe no círculo de 192 da tela de abertura do
+     Android 12+), que é o mesmo tamanho e a mesma posição do rosto da abertura web: a troca
+     de uma pra outra não dá pulo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp"
+    android:height="288dp"
+    android:viewportWidth="288"
+    android:viewportHeight="288">
+    <group
+        android:translateX="80"
+        android:translateY="80">
+        <path
+            android:fillColor="@color/splash_face"
+            android:pathData="M0,64a64,64 0 1,0 128,0a64,64 0 1,0 -128,0z" />
+        <path
+            android:fillColor="@color/splash_ink"
+            android:pathData="M33.7,49.5a7.1,7.1 0 1,0 14.2,0a7.1,7.1 0 1,0 -14.2,0zM80.1,49.5a7.1,7.1 0 1,0 14.2,0a7.1,7.1 0 1,0 -14.2,0z" />
+        <path
+            android:pathData="M38.2,78.9a29.9,29.9 0 0,0 51.6,0"
+            android:strokeColor="@color/splash_ink"
+            android:strokeWidth="7" />
+    </group>
+</vector>

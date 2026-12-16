@@ -5,7 +5,7 @@ import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { eraseLocalFirestore, firestore } from '../firebase';
 import { storage } from '../storage';
 import {
-  Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, REPORT_MAX_DETAILS, ReportInput, WANTS,
+  Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -30,8 +30,17 @@ interface InviteDoc {
   expiresAt: FS.Timestamp;
   usedBy: string | null;
 }
-interface WantsDoc {
-  values: Record<string, number>;
+/** Quanto o Salvar espera o servidor antes de seguir e deixar o envio pra depois. */
+const SAVE_WAIT_MS = 6000;
+
+/** Partes da conexão que cada um salva: um documento por pessoa, com o que mudou no último "Salvar". */
+const PARTS = ['wants', 'intimate', 'facts'] as const;
+type Part = (typeof PARTS)[number];
+interface PartDoc<V = number | string> {
+  values: Record<string, V>;
+  /** Versões antigas do app não gravam isto: aí não vira aviso. */
+  changed?: string[];
+  updatedAt: FS.Timestamp | null;
 }
 interface MuralDoc {
   author: string;
@@ -79,7 +88,6 @@ export class FirestoreBackend implements Backend {
   private connSubs = new Map<string, Unsub[]>();
   private intimateSubs = new Map<string, Unsub[]>();
   private retryTimers: ReturnType<typeof setTimeout>[] = [];
-  private writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // ---------- estado cru ----------
   private readonly draft = signal<MyDay>(EMPTY_DRAFT);
@@ -87,8 +95,8 @@ export class FirestoreBackend implements Backend {
   private readonly connections = signal<Record<string, ConnDoc>>({});
   private readonly names = signal<Record<string, string>>({});
   private readonly statuses = signal<Record<string, StatusDoc | null>>({});
-  /** chave: `${connId}/${uid}/wants|intimate` */
-  private readonly wantDocs = signal<Record<string, Record<string, number>>>({});
+  /** chave: `${connId}/${uid}/${Part}` */
+  private readonly partDocs = signal<Record<string, PartDoc | null>>({});
   private readonly invites = signal<{ code: string; data: InviteDoc }[]>([]);
   private readonly incomingRequestDocs = signal<{ id: string; data: RequestDoc }[]>([]);
   private readonly outgoingRequestDocs = signal<{ id: string; data: RequestDoc }[]>([]);
@@ -117,7 +125,12 @@ export class FirestoreBackend implements Backend {
     const conns = this.connections();
     const names = this.names();
     const statuses = this.statuses();
-    const wants = this.wantDocs();
+    const parts = this.partDocs();
+    const wantsOf = (id: string, who: string) =>
+      ({ ...parts[`${id}/${who}/wants`]?.values, ...parts[`${id}/${who}/intimate`]?.values }) as Record<string, number>;
+    const factsOf = (id: string, who: string) => ({ ...parts[`${id}/${who}/facts`]?.values }) as Record<string, string>;
+    const change = (kind: SavedChange['kind'], d: PartDoc | null | undefined): SavedChange[] =>
+      d?.changed?.length ? [{ kind, at: iso(d.updatedAt), changed: kind === 'intimo' ? [] : d.changed }] : [];
 
     const connected = Object.entries(conns).map(([id, c]): Person => {
       const other = c.members.find((m) => m !== uid) ?? '';
@@ -131,8 +144,15 @@ export class FirestoreBackend implements Backend {
         mood: st?.mood ?? null,
         topic: st ? st.note || st.topics.join(', ') || null : null,
         when: iso(st?.sharedAt),
-        theirWants: { ...wants[`${id}/${other}/wants`], ...wants[`${id}/${other}/intimate`] },
-        myWants: { ...wants[`${id}/${uid}/wants`], ...wants[`${id}/${uid}/intimate`] },
+        theirWants: wantsOf(id, other),
+        myWants: wantsOf(id, uid),
+        theirFacts: factsOf(id, other),
+        myFacts: factsOf(id, uid),
+        changes: [
+          ...change('quero', parts[`${id}/${other}/wants`]),
+          ...change('intimo', parts[`${id}/${other}/intimate`]),
+          ...change('coisinhas', parts[`${id}/${other}/facts`]),
+        ],
       };
     });
 
@@ -149,6 +169,9 @@ export class FirestoreBackend implements Backend {
       when: null,
       theirWants: {},
       myWants: {},
+      theirFacts: {},
+      myFacts: {},
+      changes: [],
     }));
 
     return [...connected.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), ...pending];
@@ -274,12 +297,10 @@ export class FirestoreBackend implements Backend {
     this.connSubs.forEach((l) => l.forEach((u) => u()));
     this.intimateSubs.forEach((l) => l.forEach((u) => u()));
     this.retryTimers.forEach(clearTimeout);
-    this.writeTimers.forEach(clearTimeout);
     this.globalSubs = [];
     this.connSubs.clear();
     this.intimateSubs.clear();
     this.retryTimers = [];
-    this.writeTimers.clear();
     this.uid = '';
     this.user = null;
     this.draft.set(EMPTY_DRAFT);
@@ -287,7 +308,7 @@ export class FirestoreBackend implements Backend {
     this.connections.set({});
     this.names.set({});
     this.statuses.set({});
-    this.wantDocs.set({});
+    this.partDocs.set({});
     this.invites.set([]);
     this.incomingRequestDocs.set([]);
     this.outgoingRequestDocs.set([]);
@@ -324,8 +345,8 @@ export class FirestoreBackend implements Backend {
         this.names.update((n) => ({ ...n, [other]: name }));
       }, () => {}),
       this.watchStatus(other),
-      this.watchWants(id, other, 'wants'),
-      this.watchWants(id, this.uid, 'wants'),
+      this.watchPart(id, other, 'wants'),
+      this.watchPart(id, this.uid, 'wants'),
     ];
   }
 
@@ -351,22 +372,22 @@ export class FirestoreBackend implements Backend {
     };
   }
 
-  private watchWants(connId: string, uid: string, sub: 'wants' | 'intimate'): Unsub {
+  private watchPart(connId: string, uid: string, part: Part): Unsub {
     const { doc, onSnapshot } = this.sdk;
-    const key = `${connId}/${uid}/${sub}`;
+    const key = `${connId}/${uid}/${part}`;
     return onSnapshot(
-      doc(this.db, 'connections', connId, sub, uid),
-      (s) => {
-        // Não sobrescreve o que estou arrastando agora (escrita pendente).
-        if (uid === this.uid && this.writeTimers.has(key)) return;
-        this.wantDocs.update((w) => ({ ...w, [key]: (s.data() as WantsDoc | undefined)?.values ?? {} }));
-      },
-      () => this.wantDocs.update((w) => ({ ...w, [key]: {} })),
+      doc(this.db, 'connections', connId, part, uid),
+      (s) => this.partDocs.update((w) => ({ ...w, [key]: (s.data() as PartDoc | undefined) ?? null })),
+      () => this.partDocs.update((w) => ({ ...w, [key]: null })),
     );
   }
 
   private openIntimate(id: string, other: string): Unsub[] {
-    return [this.watchWants(id, other, 'intimate'), this.watchWants(id, this.uid, 'intimate'), this.watchMural(id, other)];
+    return [
+      this.watchPart(id, other, 'intimate'), this.watchPart(id, this.uid, 'intimate'),
+      this.watchPart(id, other, 'facts'), this.watchPart(id, this.uid, 'facts'),
+      this.watchMural(id, other),
+    ];
   }
 
   /** Mural do casal: os recados mais novos, em tempo real. Abre e fecha junto com a parte íntima. */
@@ -398,7 +419,7 @@ export class FirestoreBackend implements Backend {
     const other = this.connections()[id]?.members.find((m) => m !== this.uid);
     if (other) this.dropMural(other);
     // Some da memória também, não só da tela.
-    this.wantDocs.update((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !(k.startsWith(`${id}/`) && k.endsWith('/intimate')))));
+    this.partDocs.update((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith(`${id}/`) || k.endsWith('/wants'))));
   }
 
   // ---------- escrita ----------
@@ -425,32 +446,46 @@ export class FirestoreBackend implements Backend {
     });
   }
 
-  setMyWant(personId: string, wantId: string, value: number): void {
+  async saveChanges(personId: string, changes: PersonChanges): Promise<'saved' | 'queued'> {
     const p = this.people().find((x) => x.id === personId);
-    if (!p || p.pending) return;
+    if (!p || p.pending) throw new Error('Vocês ainda não estão conectados.');
     const connId = pairId(this.uid, personId);
-    const sub = isIntimateWant(wantId) ? 'intimate' : 'wants';
-    const key = `${connId}/${this.uid}/${sub}`;
+    const { doc, writeBatch, serverTimestamp } = this.sdk;
+    const batch = writeBatch(this.db);
+    let dirty = false;
+    // Grava o documento inteiro, só com as chaves que valem nesta relação, e diz o que mudou agora.
+    const write = (part: Part, allowed: string[], next: Record<string, number | string>) => {
+      const changed = allowed.filter((k) => k in next);
+      if (!changed.length) return;
+      const all = { ...this.partDocs()[`${connId}/${this.uid}/${part}`]?.values, ...next };
+      const values = Object.fromEntries(allowed.filter((k) => k in all && all[k] !== '').map((k) => [k, all[k]]));
+      batch.set(doc(this.db, 'connections', connId, part, this.uid), {
+        values,
+        // Coisinha apagada não é novidade.
+        changed: changed.filter((k) => k in values),
+        updatedAt: serverTimestamp(),
+      });
+      dirty = true;
+    };
 
-    // Otimista: atualiza a tela na hora…
-    const values = { ...this.wantDocs()[key], [wantId]: value };
-    this.wantDocs.update((w) => ({ ...w, [key]: values }));
+    const open = intimateOpen(p);
+    const wants = Object.fromEntries(Object.entries(changes.wants).map(([k, v]) => [k, Math.round(v)]));
+    const ids = (intimate: boolean) => WANTS[p.relation].filter((w) => !!w.intimate === intimate).map((w) => w.id);
+    write('wants', ids(false), wants);
+    if (open) {
+      write('intimate', ids(true), wants);
+      write('facts', FACTS.map((f) => f.id), Object.fromEntries(Object.entries(changes.facts).map(([k, v]) => [k, v.trim().slice(0, FACT_MAX)])));
+    }
+    if (!dirty) return 'saved';
 
-    // …e grava 400 ms depois do último movimento, só com as chaves desta relação.
-    clearTimeout(this.writeTimers.get(key));
-    this.writeTimers.set(key, setTimeout(async () => {
-      const allowed = new Set(WANTS[p.relation].filter((w) => isIntimateWant(w.id) === (sub === 'intimate')).map((w) => w.id));
-      const latest = this.wantDocs()[key] ?? {};
-      const clean = Object.fromEntries(Object.entries(latest).filter(([k]) => allowed.has(k)).map(([k, v]) => [k, Math.round(v)]));
-      const { doc, setDoc, serverTimestamp } = this.sdk;
-      try {
-        await setDoc(doc(this.db, 'connections', connId, sub, this.uid), { values: clean, updatedAt: serverTimestamp() });
-      } catch (e) {
-        this.fail('Não deu pra salvar', e);
-      } finally {
-        this.writeTimers.delete(key);
-      }
-    }, 400));
+    const done = batch.commit();
+    // Sem internet o Firestore guarda e envia depois, mas a promessa só resolve lá: não dá pra esperar.
+    // Wi-Fi ligado sem internet não aparece em onLine, por isso o limite de tempo.
+    const wait = navigator.onLine === false ? 0 : SAVE_WAIT_MS;
+    const late = new Promise<'queued'>((r) => setTimeout(() => r('queued'), wait));
+    const result = await Promise.race([done.then(() => 'saved' as const), late]);
+    if (result === 'queued') done.catch((e) => this.fail('Não deu pra salvar', e));
+    return result;
   }
 
   async renameMood(id: Mood, label: string): Promise<void> {
@@ -675,17 +710,12 @@ export class FirestoreBackend implements Backend {
     await this.dropViewer(personId);
   }
 
-  /** Desfaz a conexão e limpa as barrinhas dos dois. As regras exigem que vá tudo no mesmo batch. */
+  /** Desfaz a conexão e limpa as barrinhas e coisinhas dos dois. As regras exigem que vá tudo no mesmo batch. */
   private addConnectionRemoval(batch: FS.WriteBatch, other: string): void {
     const { doc } = this.sdk;
     const connId = pairId(this.uid, other);
-    for (const sub of ['wants', 'intimate']) {
-      for (const uid of [this.uid, other]) {
-        const key = `${connId}/${uid}/${sub}`;
-        clearTimeout(this.writeTimers.get(key));
-        this.writeTimers.delete(key);
-        batch.delete(doc(this.db, 'connections', connId, sub, uid));
-      }
+    for (const part of PARTS) {
+      for (const uid of [this.uid, other]) batch.delete(doc(this.db, 'connections', connId, part, uid));
     }
     batch.delete(doc(this.db, 'connections', connId));
   }

@@ -6,6 +6,8 @@ const ITEMS: FeedItem[] = [
   { id: '1', personId: 'lucas', name: 'Lucas', when: 'há 20 min', mood: moodDef('carente'), text: 'nós dois' },
   { id: '2', personId: 'lucas', name: 'Lucas', when: 'há 2 h', text: 'Boa sorte na reunião hoje. Vai dar tudo certo!', emoji: '🍀' },
   { id: '3', personId: 'ana', name: 'Ana', when: 'há 2 h', mood: moodDef('alegre'), text: 'trabalho novo' },
+  { id: '5', personId: 'ana', name: 'Ana', when: 'há 3 h', kind: 'quero', text: 'Conversa ↑, Rolê / comida ↓' },
+  { id: '6', personId: 'lucas', name: 'Lucas', when: 'há 4 h', kind: 'coisinhas', text: 'Série: Dark' },
   { id: '4', personId: 'pedro', name: 'Pedro', when: 'há 5 h', mood: moodDef('cansado') },
 ];
 

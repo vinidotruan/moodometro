@@ -2,7 +2,7 @@ import { computed, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
-import { Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, ReportInput, WANTS } from './types';
+import { Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, ReportInput, WANTS } from './types';
 
 interface LocalRequest {
   from: string;
@@ -28,6 +28,7 @@ interface State {
 const localPairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
+const NO_FACTS = { theirFacts: {}, myFacts: {}, changes: [] };
 const defaults = (r: Relation) => Object.fromEntries(WANTS[r].map((w) => [w.id, 50]));
 
 function seed(): State {
@@ -49,22 +50,26 @@ function seed(): State {
         mood: 'carente', topic: 'nós dois', when: minutesAgo(20),
         theirWants: { carinho: 90, atencao: 75, comida: 50, sexo: 60, intensidade: 35 },
         myWants: { carinho: 70, atencao: 50, comida: 50, sexo: 50, intensidade: 50 },
+        theirFacts: { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' },
+        myFacts: { cor: 'Lilás' },
+        changes: [{ kind: 'coisinhas', at: minutesAgo(180), changed: ['serie'] }],
       },
       {
         id: 'ana', name: 'Ana', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
         mood: 'alegre', topic: 'trabalho novo', when: minutesAgo(120),
         theirWants: { carinho: 40, conversa: 85, presente: 30, role: 80 },
-        myWants: defaults('amizade'),
+        myWants: defaults('amizade'), ...NO_FACTS,
+        changes: [{ kind: 'quero', at: minutesAgo(50), changed: ['conversa', 'role'] }],
       },
       {
         id: 'pedro', name: 'Pedro', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
         mood: 'cansado', topic: null, when: minutesAgo(300),
         theirWants: { carinho: 60, conversa: 20, presente: 40, role: 10 },
-        myWants: defaults('amizade'),
+        myWants: defaults('amizade'), ...NO_FACTS,
       },
       {
         id: 'bia', name: 'Bia', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
-        mood: null, topic: null, when: null, theirWants: {}, myWants: defaults('amizade'),
+        mood: null, topic: null, when: null, theirWants: {}, myWants: defaults('amizade'), ...NO_FACTS,
       },
     ],
   };
@@ -79,6 +84,7 @@ function load(): State {
   const { labels, ...rest } = raw;
   return {
     ...rest,
+    people: raw.people.map((p) => ({ ...NO_FACTS, ...p })),
     murals: raw.murals ?? {},
     requests: raw.requests ?? [],
     blocked: raw.blocked ?? [],
@@ -148,9 +154,15 @@ export class LocalBackend implements Backend {
     this.set((s) => ({ ...s, me: { ...s.me, sharedAt: new Date().toISOString() } }));
   }
 
-  setMyWant(personId: string, wantId: string, value: number): void {
+  async saveChanges(personId: string, changes: PersonChanges): Promise<'saved'> {
     const p = this.state().people.find((x) => x.id === personId);
-    if (p) this.patchPerson(personId, { myWants: { ...p.myWants, [wantId]: value } });
+    if (!p) throw new Error('Vocês ainda não estão conectados.');
+    const facts = Object.entries({ ...p.myFacts, ...changes.facts }).map(([k, v]) => [k, v.trim().slice(0, FACT_MAX)]);
+    this.patchPerson(personId, {
+      myWants: { ...p.myWants, ...changes.wants },
+      myFacts: Object.fromEntries(facts.filter(([, v]) => v)),
+    });
+    return 'saved';
   }
 
   private setMoods(fn: (m: MoodPrefs) => MoodPrefs): void {
@@ -238,7 +250,7 @@ export class LocalBackend implements Backend {
     const p: Person = {
       id: code, inviteCode: code, name: label, relation, pending: true,
       confirmedByMe: true, confirmedByThem: false,
-      mood: null, topic: null, when: null, theirWants: {}, myWants: defaults(relation),
+      mood: null, topic: null, when: null, theirWants: {}, myWants: defaults(relation), ...NO_FACTS,
     };
     this.set((s) => ({ ...s, people: [...s.people, p] }));
     return code;
@@ -261,7 +273,7 @@ export class LocalBackend implements Backend {
           {
             id, name: 'Carol', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
             mood: 'animado', topic: 'a viagem', when: minutesAgo(5),
-            theirWants: { carinho: 50, conversa: 90, presente: 20, role: 95 }, myWants: defaults('amizade'),
+            theirWants: { carinho: 50, conversa: 90, presente: 20, role: 95 }, myWants: defaults('amizade'), ...NO_FACTS,
           },
         ],
       }));
@@ -305,7 +317,7 @@ export class LocalBackend implements Backend {
         : [...s.people, {
             id: req.from, name: req.fromName, relation: req.relation,
             confirmedByMe: true, confirmedByThem: true, mood: null, topic: null, when: null,
-            theirWants: {}, myWants: defaults(req.relation),
+            theirWants: {}, myWants: defaults(req.relation), ...NO_FACTS,
           }],
     }));
   }
