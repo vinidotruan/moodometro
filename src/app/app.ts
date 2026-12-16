@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { APP_CONFIG } from './core/config';
 import { ThemeService } from './core/theme.service';
 import { UpdateService } from './core/update.service';
 
@@ -7,6 +8,9 @@ import { UpdateService } from './core/update.service';
   imports: [RouterOutlet],
   selector: 'app-root',
   template: `
+    @if (testLabel) {
+      <p class="test">{{ testLabel }}: só dados de teste</p>
+    }
     <router-outlet />
     @if (update.ready()) {
       <div class="update" role="status">
@@ -16,6 +20,16 @@ import { UpdateService } from './core/update.service';
     }
   `,
   styles: `
+    .test {
+      margin: 0;
+      padding: calc(var(--mm-space-1) + env(safe-area-inset-top)) var(--mm-space-4) var(--mm-space-1);
+      background: var(--mm-text);
+      color: var(--mm-bg);
+      font-size: var(--mm-text-xs);
+      font-weight: 700;
+      text-align: center;
+    }
+
     .update {
       position: fixed;
       top: calc(var(--mm-space-3) + env(safe-area-inset-top));
@@ -51,5 +65,6 @@ import { UpdateService } from './core/update.service';
 export class App {
   // Instancia cedo pra aplicar o tema antes da primeira tela.
   private readonly theme = inject(ThemeService);
+  protected readonly testLabel = APP_CONFIG.testLabel;
   protected readonly update = inject(UpdateService);
 }

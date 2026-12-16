@@ -43,6 +43,16 @@ export class AuthService {
     }
   }
 
+  async confirmPassword(password: string): Promise<void> {
+    await this.whenReady();
+    await this.backend.confirmPassword(password);
+  }
+
+  /** Só o login. Quem exclui a conta inteira é DataService.deleteAccount. */
+  deleteUser(): Promise<void> {
+    return this.backend.deleteUser();
+  }
+
   async signOut(): Promise<void> {
     await this.whenReady();
     await this.backend.signOut();

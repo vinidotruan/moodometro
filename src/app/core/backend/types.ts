@@ -110,11 +110,57 @@ export interface InvitePreview {
   mine: boolean;
 }
 
+/** Pedido de conexão feito pelo @ de outra pessoa. */
+export interface ConnectionRequest {
+  /** Id do pedido (o mesmo par ordenado dos uids). */
+  id: string;
+  fromUid: string;
+  fromName: string;
+  fromUsername: string;
+  toUid: string;
+  toUsername: string;
+  relation: Relation;
+  createdAt: string | null;
+  /** true quando o pedido é para mim; false quando fui eu que enviei. */
+  incoming: boolean;
+}
+
+/** Pessoa que eu bloqueei. Ela não fica sabendo. */
+export interface BlockedPerson {
+  id: string;
+  name: string;
+}
+
+/** Motivos de denúncia (os mesmos ids das regras do Firestore). */
+export const REPORT_REASONS = [
+  { id: 'assedio', label: 'Assédio ou ameaça' },
+  { id: 'conteudo-sexual', label: 'Conteúdo sexual que eu não quero' },
+  { id: 'odio-violencia', label: 'Ódio ou violência' },
+  { id: 'golpe-falso', label: 'Golpe ou perfil falso' },
+  { id: 'menor-de-idade', label: 'Risco pra menor de idade' },
+  { id: 'outro', label: 'Outro motivo' },
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number]['id'];
+export const REPORT_MAX_DETAILS = 500;
+
+export interface ReportInput {
+  personId: string;
+  personName: string;
+  reason: ReportReason;
+  details: string;
+  /** Recado denunciado, se for o caso: vai uma cópia junto. */
+  postId?: string;
+}
+
 export interface Backend {
   readonly kind: 'demo' | 'firestore';
   readonly me: Signal<MyDay>;
   readonly people: Signal<Person[]>;
   readonly moodPrefs: Signal<MoodPrefs>;
+  /** Pedidos de conexão recebidos (esperando eu aceitar ou recusar). */
+  readonly incomingRequests: Signal<ConnectionRequest[]>;
+  /** Pedidos de conexão que eu enviei e ainda estão esperando resposta. */
+  readonly outgoingRequests: Signal<ConnectionRequest[]>;
   /** Mural por pessoa (id da pessoa → recados, do mais novo pro mais antigo). Só namoro confirmado. */
   readonly murals: Signal<Record<string, MuralPost[]>>;
   /** Fotos e humores novos (por enquanto só no modo demo). */
@@ -144,9 +190,30 @@ export interface Backend {
   acceptInvite(code: string): Promise<string>;
   cancelInvite(code: string): Promise<void>;
 
+  /** Envia um pedido de conexão para o @ informado. */
+  sendConnectionRequest(rawUsername: string, relation: Relation): Promise<void>;
+  /** Aceita um pedido recebido, criando a conexão. */
+  acceptConnectionRequest(requestId: string): Promise<void>;
+  /** Recusa um pedido recebido. */
+  declineConnectionRequest(requestId: string): Promise<void>;
+  /** Cancela um pedido que eu enviei. */
+  cancelConnectionRequest(requestId: string): Promise<void>;
+
   proposeRelation(personId: string, relation: Relation): Promise<void>;
   setMyConfirmation(personId: string, confirmed: boolean): Promise<void>;
   disconnect(personId: string): Promise<void>;
+
+  /** Quem eu bloqueei. */
+  readonly blocked: Signal<BlockedPerson[]>;
+  /** Desfaz conexão e pedido, e impede novos pedidos entre os dois. */
+  blockPerson(personId: string, name: string): Promise<void>;
+  unblockPerson(personId: string): Promise<void>;
+  report(input: ReportInput): Promise<void>;
+
+  /** Apaga tudo que é meu. O login em si sai depois, pelo AuthService. */
+  deleteMyData(): Promise<void>;
+  /** Limpa o que ficou guardado neste aparelho, depois de excluir a conta. */
+  forgetDevice(): Promise<void>;
 
   reset?(): void;
 }

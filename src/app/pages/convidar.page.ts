@@ -1,23 +1,25 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonComponent, Relation, RELATION_LABEL } from '../../lib/ui';
-import { DataService, inviteUrl } from '../core/data.service';
-import { ToastService } from '../core/toast.service';
+import { normalizeUsername } from '../core/auth/auth.types';
+import { DataService } from '../core/data.service';
 
 @Component({
   selector: 'mm-convidar-page',
   imports: [ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (!code()) {
+    @if (!sentTo()) {
       <form class="mm-page" (submit)="submit($event)">
-        <h1 class="mm-h1">Convidar pessoa</h1>
+        <h1 class="mm-h1">Adicionar pessoa</h1>
+        <p class="mm-muted">Digita o @ de alguém que já usa o Moodômetro e manda um pedido. A pessoa aceita ou recusa no app.</p>
 
         <div class="mm-field">
-          <label class="mm-label" for="nome">Como você chama essa pessoa?</label>
-          <input id="nome" class="mm-input" placeholder="Ex.: Lucas, mozão, Ana" autocomplete="off" maxlength="60"
-            [value]="name()" (input)="name.set($any($event.target).value)" />
-          <span class="mm-muted" style="font-size:var(--mm-text-xs)">Só você vê esse apelido. Depois aparece o nome que a pessoa usa.</span>
+          <label class="mm-label" for="username">@ da pessoa</label>
+          <input id="username" class="mm-input" placeholder="@lucas" autocomplete="off" autocapitalize="none"
+            spellcheck="false" maxlength="21" [value]="username()"
+            (input)="username.set($any($event.target).value); error.set('')" />
+          <span class="mm-muted" style="font-size:var(--mm-text-xs)">É o mesmo @ que a pessoa usa pra entrar no app.</span>
         </div>
 
         <fieldset class="opts">
@@ -33,18 +35,23 @@ import { ToastService } from '../core/toast.service';
           }
         </fieldset>
 
-        <p class="mm-muted">Aceitar o convite conta como a confirmação da outra pessoa. Depois, qualquer um pode propor mudar.</p>
+        <p class="mm-muted">Quando a pessoa aceitar, vocês veem o humor um do outro e o que cada um tá precisando.</p>
 
-        <mm-button size="lg" type="submit" [block]="true" [loading]="busy()" [disabled]="!name().trim()">Criar convite</mm-button>
+        @if (error()) {
+          <p class="error" role="alert" aria-live="assertive">{{ error() }}</p>
+        }
+
+        <mm-button size="lg" type="submit" [block]="true" [loading]="busy()" [disabled]="!username().trim()">Enviar pedido</mm-button>
       </form>
     } @else {
       <div class="mm-page">
-        <h1 class="mm-h1">Convite criado</h1>
-        <p class="mm-muted">Manda esse link pra <strong>{{ name() }}</strong>. Vale por 7 dias e só pode ser usado uma vez.</p>
-        <div class="link">{{ link() }}</div>
-        <mm-button size="lg" [block]="true" (click)="copy()">Copiar link</mm-button>
-        <mm-button variant="secondary" size="lg" [block]="true" (click)="router.navigate(['/pessoas'])">Ver em Pessoas</mm-button>
-        <mm-button variant="ghost" [block]="true" (click)="again()">Convidar outra pessoa</mm-button>
+        <h1 class="mm-h1">Pedido enviado</h1>
+        <p class="mm-muted">
+          Você pediu pra se conectar com <strong>&#64;{{ sentTo() }}</strong> como <strong>{{ relationLabel(relation()) }}</strong>.
+        </p>
+        <p class="mm-muted">Quando a pessoa aceitar, vocês ficam conectados. Se recusar, o pedido some. Você acompanha em Pessoas.</p>
+        <mm-button size="lg" [block]="true" (click)="router.navigate(['/pessoas'])">Ver em Pessoas</mm-button>
+        <mm-button variant="ghost" [block]="true" (click)="again()">Adicionar outra pessoa</mm-button>
       </div>
     }
   `,
@@ -59,52 +66,44 @@ import { ToastService } from '../core/toast.service';
     .opt.on { border-color: var(--mm-primary-strong); box-shadow: inset 0 0 0 1px var(--mm-primary-strong); }
     .opt input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--mm-primary-strong); }
     .opt > span { display: flex; flex-direction: column; gap: 2px; }
-    .link {
-      padding: var(--mm-space-4); border-radius: var(--mm-radius-md); border: var(--mm-border-width) dashed var(--mm-border-strong);
-      font-weight: 700; font-size: var(--mm-text-sm); word-break: break-all; user-select: all;
-    }
+    .error { margin: 0; color: var(--mm-danger); font-size: var(--mm-text-sm); text-align: center; }
   `,
 })
 export class ConvidarPage {
   private readonly data = inject(DataService);
-  private readonly toast = inject(ToastService);
   protected readonly router = inject(Router);
 
-  protected readonly name = signal('');
+  protected readonly username = signal('');
   protected readonly relation = signal<Relation>('amizade');
-  protected readonly code = signal<string | null>(null);
+  protected readonly sentTo = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly link = computed(() => (this.code() ? inviteUrl(this.code()!) : ''));
+  protected readonly error = signal('');
   protected readonly options: { id: Relation; title: string; desc: string }[] = [
     { id: 'namoro', title: RELATION_LABEL.namoro, desc: 'Carinho, atenção, comida + parte íntima' },
     { id: 'amizade', title: RELATION_LABEL.amizade, desc: 'Carinho, conversa, presente e rolê' },
   ];
+  protected readonly relationLabel = (r: Relation) => RELATION_LABEL[r];
 
   protected async submit(ev: Event): Promise<void> {
     ev.preventDefault();
-    const n = this.name().trim();
-    if (!n || this.busy()) return;
+    const raw = this.username().trim();
+    if (!raw || this.busy()) return;
     this.busy.set(true);
+    this.error.set('');
     try {
-      this.code.set(await this.data.createInvite(n, this.relation()));
-    } catch {
-      this.toast.show('Não deu pra criar o convite agora');
+      const username = normalizeUsername(raw);
+      await this.data.sendConnectionRequest(username, this.relation());
+      this.sentTo.set(username);
+    } catch (e) {
+      this.error.set(e instanceof Error && e.message ? e.message : 'Não deu pra enviar o pedido agora. Tenta de novo?');
     } finally {
       this.busy.set(false);
     }
   }
 
-  protected async copy(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.link());
-      this.toast.show('Link copiado');
-    } catch {
-      this.toast.show('Não deu pra copiar aqui. Seleciona o link e copia.');
-    }
-  }
-
   protected again(): void {
-    this.name.set('');
-    this.code.set(null);
+    this.username.set('');
+    this.sentTo.set(null);
+    this.error.set('');
   }
 }

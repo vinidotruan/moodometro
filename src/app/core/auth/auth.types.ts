@@ -13,6 +13,10 @@ export interface AuthBackend {
   signIn(username: string, password: string): Promise<AuthUser>;
   signUp(username: string, name: string, password: string): Promise<AuthUser>;
   signOut(): Promise<void>;
+  /** Confere a senha de quem está logado. O Firebase exige isso logo antes de excluir a conta. */
+  confirmPassword(password: string): Promise<void>;
+  /** Exclui o login em si. Os dados são apagados antes, pelo DataService. */
+  deleteUser(): Promise<void>;
 }
 
 export type AuthErrorCode =
@@ -21,6 +25,8 @@ export type AuthErrorCode =
   | 'weak-password'
   | 'username-taken'
   | 'wrong-credentials'
+  | 'too-many-requests'
+  | 'offline'
   | 'not-configured'
   | 'unknown';
 

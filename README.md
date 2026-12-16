@@ -19,20 +19,44 @@ Rotas (hash routing, `#/hoje` etc.):
 |---|---|
 | `/entrar` | Entrar ou criar conta (usuário e senha) |
 | `/hoje` | Escolher humor, assunto, quem vê, compartilhar |
-| `/pessoas` | Lista com o humor de cada um |
+| `/pessoas` | Pedidos de conexão, novidades em cards que rolam de lado e o humor de cada um |
 | `/pessoas/:id` | O que a pessoa quer + o que eu quero (seção íntima só em namoro confirmado) |
 | `/convidar` | Cria convite (link de 7 dias, uso único) |
 | `/convite/:código` | Aceitar convite (se não estiver logado, entra e volta pra cá) |
-| `/perfil` | Tema, humores (nome, foto, criar e apagar), sair |
+| `/perfil` | Tema, humores (nome, foto, criar e apagar), pessoas bloqueadas, sair |
+| `/excluir-conta` | Excluir a conta. É pública, pra servir de link na Play Store |
 
 As telas só falam com `src/app/core/data.service.ts`, que escolhe o backend:
 
 - `backend/local-backend.ts`: modo demo, dados no localStorage. Simula a outra pessoa confirmando a relação depois de 2 s.
 - `backend/firestore-backend.ts`: modo firebase, tempo real com `onSnapshot`.
 
+## Ambientes
+
+| Ambiente | Dados | Como rodar |
+|---|---|---|
+| Alpha (padrão) | gente de verdade | `npm start`, `npm run build` |
+| Staging | projeto separado do Firebase, só contas demo | `npm run deploy:staging` (regras, índices e web) |
+| Emuladores | só neste computador | `npm run emulators` e, em outro terminal, `npm run start:emulators` |
+
+- `npm run seed:staging` ou `npm run seed:emulators` cria as contas demo, ou devolve todas ao estado inicial depois
+  de um teste. Precisa do Node 22.18 ou mais novo.
+- As contas (`duda.demo`, `lucas.demo`, `ana.demo`, `pedro.demo`, `caio.demo`) aparecem na tela de entrar, e um toque entra.
+  A senha vai dentro do app de propósito: **nunca** ponha dado real no staging.
+- **Chaves fora do git:** `src/environments/keys.alpha.json` e `keys.staging.json` são ignorados. Num clone novo, copie os
+  modelos e preencha (a chave web está no console do Firebase, em Configurações do projeto):
+
+  ```bash
+  cp src/environments/keys.alpha.example.json src/environments/keys.alpha.json
+  cp src/environments/keys.staging.example.json src/environments/keys.staging.json
+  ```
+
+  Sem eles o build para com erro. Os emuladores só usam a `demoPassword`, que pode ser qualquer senha com 6 ou mais caracteres.
+- O staging sai em `dist/staging` e usa `firebase.staging.json`, pra nunca ser publicado no alpha por engano.
+
 ## Login (usuário e senha)
 
-`src/app/core/config.ts`: **`mode: 'demo'`** (contas e dados só no navegador) ou **`'firebase'`** (login real e Firestore). Tem o passo a passo no próprio arquivo.
+`src/environments/environment.ts`: **`mode: 'demo'`** (contas e dados só no navegador) ou **`'firebase'`** (login real e Firestore). O passo a passo está em `src/app/core/config.ts`.
 
 `src/app/core/auth/`:
 
@@ -76,16 +100,17 @@ O id da conexão é determinístico (uids em ordem, `a_b`), e por isso as regras
 
 ```bash
 npm run test:rules     # sobe o emulador e roda tests/firestore.rules.test.ts (precisa de Java 11+)
-npm run emulators      # Auth + Firestore locais; use com useEmulators: true no config.ts
+npm run emulators      # Auth + Firestore locais; use com npm run start:emulators
 npm run deploy:rules   # publica regras e índices (depois de `npx firebase use <projeto>`)
 ```
 
 ### Limitações conhecidas
 
-- **Subcoleções órfãs:** desfazer conexão apaga os meus `wants`/`intimate`, mas os da outra pessoa ficam (ilegíveis, porque a conexão sumiu). Limpar de vez pede uma Cloud Function `onDelete`.
 - **`viewers` não é validado contra as conexões na escrita.** O app filtra, e a leitura exige conexão, então um uid aleatório em `viewers` não consegue ler nada. Mas o dado fica lá.
 - **Sem Cloud Functions:** não tem notificação push nem expiração automática de convites (o convite expirado só deixa de funcionar, não é apagado).
-- **Excluir conta:** ainda não tem fluxo. Pela LGPD vai precisar (apagar `users`, `statuses`, conexões e subcoleções).
+- **Excluir conta pede a senha.** Quem esqueceu a senha não consegue excluir sozinho: precisa de um contato de suporte.
+- **Denúncias** só aparecem no console do Firebase (coleção `reports`), sem aviso.
+- **Novidades** mostra só o último humor de cada pessoa: o banco não guarda histórico de humor.
 
 ## Estrutura
 
@@ -96,7 +121,7 @@ src/
   lib/ui/
     mood.ts                   # tipos Mood/Relation + definição dos 6 humores
     button/  chip/  mood-icon/  mood-card/  mood-picker/
-    want-slider/  private-section/  person-card/  tab-bar/
+    want-slider/  private-section/  person-card/  tab-bar/  mural/  feed/
     fundamentos.stories.ts    # cores, tipografia, espaços
     telas.stories.ts          # telas montadas com os componentes
     index.ts                  # barrel de exportação
@@ -124,6 +149,7 @@ Cor dos humores: o pastel do humor é o fundo do card selecionado e do avatar, c
 | Barrinha "o que eu quero" | `mm-want-slider` | `label`, `low`, `high`, `[(value)]` 0–100 |
 | Seção íntima | `mm-private-section` | `unlocked`: sem ele o conteúdo **nem vai pro DOM** |
 | Card de pessoa | `mm-person-card` | `name`, `relation`, `mood`, `topic`, `when`, `(open)` |
+| Novidades | `mm-feed` | `items`, `title`, `(open)`; sem itens, não aparece |
 | Barra de abas | `mm-tab-bar` | `tabs`, `[(active)]` |
 
 Todos standalone, `OnPush`, inputs com signals.

@@ -8,7 +8,7 @@ import { ToastService } from '../core/toast.service';
 const TABS: Tab[] = [
   { id: 'hoje', label: 'Hoje' },
   { id: 'pessoas', label: 'Pessoas' },
-  { id: 'convidar', label: 'Convidar' },
+  { id: 'convidar', label: 'Adicionar' },
   { id: 'perfil', label: 'Perfil' },
 ];
 

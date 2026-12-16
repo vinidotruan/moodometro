@@ -25,6 +25,15 @@ export function firebaseAuth(): Promise<Auth> {
   return auth;
 }
 
+/** Apaga a cópia offline do banco neste aparelho. Com o app aberto em outra aba, o navegador não deixa. */
+export async function eraseLocalFirestore(): Promise<void> {
+  if (!db) return;
+  const [instance, sdk] = await Promise.all([db, import('firebase/firestore')]);
+  db = undefined;
+  await sdk.terminate(instance);
+  await sdk.clearIndexedDbPersistence(instance).catch((e) => console.warn('[firestore] cache local', e));
+}
+
 export function firestore(): Promise<Firestore> {
   db ??= Promise.all([firebaseApp(), import('firebase/firestore')]).then(([a, sdk]) => {
     // Cache persistente: o app abre com os últimos dados mesmo offline.

@@ -68,6 +68,21 @@ export class DemoAuthBackend implements AuthBackend {
     this.notify(null);
   }
 
+  async confirmPassword(password: string): Promise<void> {
+    const user = storage.get<AuthUser | null>(KEY, null);
+    const acc = user ? storage.get<Record<string, DemoAccount>>(ACCOUNTS, {})[user.username] : undefined;
+    if (!acc || (await hashPassword(password, acc.salt)) !== acc.hash) throw new AuthError('Senha incorreta.', 'wrong-credentials');
+  }
+
+  async deleteUser(): Promise<void> {
+    const user = storage.get<AuthUser | null>(KEY, null);
+    if (user) {
+      const { [user.username]: _gone, ...rest } = storage.get<Record<string, DemoAccount>>(ACCOUNTS, {});
+      storage.set(ACCOUNTS, rest);
+    }
+    await this.signOut();
+  }
+
   private enter(username: string, name: string): AuthUser {
     const user: AuthUser = { uid: `demo-${username}`, name, username };
     storage.set(KEY, user);

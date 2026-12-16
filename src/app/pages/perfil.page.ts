@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/ui';
 import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
@@ -9,7 +9,7 @@ import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-perfil-page',
-  imports: [ButtonComponent, MoodIconComponent],
+  imports: [ButtonComponent, MoodIconComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
@@ -73,11 +73,23 @@ import { ToastService } from '../core/toast.service';
         </form>
       }
 
+      @if (data.blocked().length) {
+        <h2 class="mm-h2">Pessoas bloqueadas</h2>
+        <p class="mm-muted">Ninguém daqui consegue te adicionar, e nem fica sabendo do bloqueio.</p>
+        @for (b of data.blocked(); track b.id) {
+          <div class="blocked">
+            <span>{{ b.name }}</span>
+            <button type="button" class="mini" [attr.aria-label]="'Desbloquear ' + b.name" (click)="unblock(b.id)">Desbloquear</button>
+          </div>
+        }
+      }
+
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
         @if (data.canReset) {
           <mm-button variant="ghost" [block]="true" (click)="reset()">Resetar dados da demo</mm-button>
         }
         <mm-button variant="secondary" size="lg" [block]="true" (click)="signOut()">Sair</mm-button>
+        <a class="delete" routerLink="/excluir-conta">Excluir conta</a>
       </div>
     </div>
   `,
@@ -114,6 +126,13 @@ import { ToastService } from '../core/toast.service';
     .mini {
       border: 0; background: none; padding: 4px; flex-shrink: 0; cursor: pointer;
       color: var(--mm-primary-strong); font: inherit; font-size: var(--mm-text-xs); font-weight: 700;
+    }
+    .blocked { display: flex; align-items: center; justify-content: space-between; gap: var(--mm-space-3); min-height: var(--mm-touch); }
+    .blocked span { min-width: 0; overflow-wrap: anywhere; }
+    .blocked .mini { min-height: var(--mm-touch); }
+    .delete {
+      align-self: center; min-height: var(--mm-touch); display: inline-flex; align-items: center;
+      font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-danger);
     }
     .add { display: flex; align-items: center; gap: var(--mm-space-2); }
     .add .mm-input.emoji { flex: 0 0 3.5rem; text-align: center; }
@@ -159,6 +178,15 @@ export class PerfilPage {
   protected reset(): void {
     this.data.reset();
     this.toast.show('Dados da demo resetados');
+  }
+
+  protected async unblock(id: string): Promise<void> {
+    try {
+      await this.data.unblockPerson(id);
+      this.toast.show('Pessoa desbloqueada');
+    } catch {
+      this.toast.show('Não deu pra desbloquear agora. Tenta de novo?');
+    }
   }
 
   protected async signOut(): Promise<void> {

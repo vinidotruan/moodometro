@@ -54,3 +54,16 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 .angular/
+
+# Chaves do Firebase e senha demo (os modelos .example.json ficam no git)
+/src/environments/keys.*.json
+!/src/environments/keys.*.example.json
+
+# Credenciais
+.env
+.env.*
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+*service-account*.json

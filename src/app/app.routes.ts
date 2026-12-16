@@ -15,6 +15,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/convite.page').then((m) => m.ConvitePage),
   },
   {
+    // Sem login de propósito: é o link público de exclusão de conta que a Play Store pede.
+    path: 'excluir-conta',
+    title: 'Excluir conta · Moodômetro',
+    loadComponent: () => import('./pages/excluir-conta.page').then((m) => m.ExcluirContaPage),
+  },
+  {
     // Modo janela: fora do shell, sem barra de abas. É o que o ícone da tela inicial abre.
     path: 'janela',
     canActivate: [requireAuth],
@@ -30,7 +36,7 @@ export const routes: Routes = [
       { path: 'hoje', title: 'Hoje · Moodômetro', loadComponent: () => import('./pages/hoje.page').then((m) => m.HojePage) },
       { path: 'pessoas', title: 'Pessoas · Moodômetro', loadComponent: () => import('./pages/pessoas.page').then((m) => m.PessoasPage) },
       { path: 'pessoas/:id', title: 'Pessoa · Moodômetro', loadComponent: () => import('./pages/pessoa.page').then((m) => m.PessoaPage) },
-      { path: 'convidar', title: 'Convidar · Moodômetro', loadComponent: () => import('./pages/convidar.page').then((m) => m.ConvidarPage) },
+      { path: 'convidar', title: 'Adicionar · Moodômetro', loadComponent: () => import('./pages/convidar.page').then((m) => m.ConvidarPage) },
       { path: 'perfil', title: 'Perfil · Moodômetro', loadComponent: () => import('./pages/perfil.page').then((m) => m.PerfilPage) },
     ],
   },

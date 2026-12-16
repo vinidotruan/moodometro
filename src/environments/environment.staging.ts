@@ -1,0 +1,31 @@
+import type { AppConfig, DemoAccount } from '../app/core/config';
+import keys from './keys.staging.json' with { type: 'json' };
+
+/**
+ * Contas demo do staging e dos emuladores, criadas por scripts/seed-demo.mts.
+ * A senha fica em keys.staging.json, fora do git, mas vai dentro do app de staging:
+ * quem abre o site entra. Nesses ambientes não existe dado real.
+ */
+const password = keys.demoPassword;
+
+export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
+  { username: 'duda.demo', name: 'Duda', password, hint: 'a conta completa: namoro, amizades e um pedido' },
+  { username: 'lucas.demo', name: 'Lucas', password, hint: 'namoro com Duda' },
+  { username: 'ana.demo', name: 'Ana', password, hint: 'amizade com Duda' },
+  { username: 'pedro.demo', name: 'Pedro', password, hint: 'amizade com Duda' },
+  { username: 'caio.demo', name: 'Caio', password, hint: 'pediu pra se conectar com Duda' },
+];
+
+/** Staging: projeto separado do Firebase, só com contas demo. */
+export const environment: AppConfig = {
+  mode: 'firebase',
+  firebase: {
+    apiKey: keys.apiKey,
+    authDomain: 'moodometro-staging.firebaseapp.com',
+    projectId: 'moodometro-staging',
+    appId: '1:217810152800:web:564f10c0213b085026c205',
+  },
+  useEmulators: false,
+  testLabel: 'Staging',
+  demoAccounts: DEMO_ACCOUNTS,
+};

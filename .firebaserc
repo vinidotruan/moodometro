@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "SEU-PROJETO-FIREBASE"
+    "default": "moodometro-alpha",
+    "staging": "moodometro-staging"
   }
 }

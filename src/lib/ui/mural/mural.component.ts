@@ -105,6 +105,8 @@ let nextId = 0;
                 <span>{{ n.mine ? 'Você' : partnerName() }}@if (n.when) { · {{ n.when }} }</span>
                 @if (n.mine) {
                   <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar recado' + (n.text ? ': ' + n.text : '')">Apagar</button>
+                } @else {
+                  <button type="button" class="del" (click)="report.emit(n.id)" [attr.aria-label]="'Denunciar recado' + (n.text ? ': ' + n.text : '')">Denunciar</button>
                 }
               </p>
               @if (n.mine) {
@@ -226,6 +228,8 @@ export class MuralComponent {
   readonly pickPhoto = output<File>();
   readonly clearPhoto = output<void>();
   readonly remove = output<string>();
+  /** Denunciar um recado da outra pessoa. */
+  readonly report = output<string>();
 
   protected readonly id = `mm-mural-${nextId++}`;
   protected readonly draft = signal('');

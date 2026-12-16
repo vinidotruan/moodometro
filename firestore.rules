@@ -5,7 +5,13 @@ rules_version = '2';
 // Modelo:
 //   users/{uid}                         perfil mínimo (nome, nomes dos humores)
 //   statuses/{uid}                      humor compartilhado; só quem está em `viewers` lê
-//   invites/{code}                      convite; quem tem o código lê e aceita uma vez
+//   invites/{code}                      convite por link (legado); quem tem o código lê e aceita uma vez
+//   users/{uid}/blocks/{outro}          quem eu bloqueei; só eu leio. Vale pros dois lados:
+//                                       com bloqueio não dá pra criar pedido nem conexão
+//   reports/{id}                        denúncia; o app só cria, quem lê é a moderação (console)
+//   usernames/{@}                       mapa público @ → uid, só o dono escreve, usado pra achar quem adicionar
+//   requests/{a_b}                      pedido de conexão pelo @; remetente e destinatário leem;
+//                                       o destinatário aceita (vira conexão) ou recusa (apaga)
 //   connections/{a_b}                   relação entre 2 pessoas (id = uids ordenados)
 //   connections/{a_b}/wants/{uid}       "o que eu quero" (carinho, comida…), os dois leem
 //   connections/{a_b}/intimate/{uid}    parte íntima: só existe pra leitura/escrita se
@@ -29,7 +35,20 @@ service cloud.firestore {
     function pairId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
     function connPath(id) { return /databases/$(database)/documents/connections/$(id); }
     function invitePath(code) { return /databases/$(database)/documents/invites/$(code); }
+    function requestPath(id) { return /databases/$(database)/documents/requests/$(id); }
+    function usernamePath(u) { return /databases/$(database)/documents/usernames/$(u); }
     function isConnectedTo(uid) { return exists(connPath(pairId(me(), uid))); }
+    function blockPath(owner, other) { return /databases/$(database)/documents/users/$(owner)/blocks/$(other); }
+    function notBlocked(other) { return !exists(blockPath(me(), other)) && !exists(blockPath(other, me())); }
+    // A conexão está sendo desfeita neste mesmo batch por um dos dois.
+    function closingConnection(id) { return isMember(get(connPath(id)).data) && !existsAfter(connPath(id)); }
+    function validUsername(u) { return u is string && u.size() >= 3 && u.size() <= 20 && u.matches('^[a-z0-9._]+$'); }
+    // O @ só pode ser reservado por quem realmente tem aquele login (e-mail sintético do Firebase Auth).
+    function emailMatchesUsername(u) {
+      return request.auth.token.keys().hasAll(['email'])
+        && request.auth.token.email is string
+        && request.auth.token.email == u + '@usuarios.moodometro.app';
+    }
 
     function isMember(c) { return me() in c.members; }
     function bothConfirmed(c) { return c.confirmedBy.keys().hasAll(c.members); }
@@ -63,6 +82,16 @@ service cloud.firestore {
               && incoming().moodLabels.keys().hasOnly(['alegre', 'choroso', 'cansado', 'carente', 'irritado', 'animado'])
            ));
       allow delete: if signedIn() && me() == uid;
+
+      // Bloqueios: a outra pessoa não lê, então não descobre que foi bloqueada.
+      match /blocks/{other} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && other != uid
+          && onlyKeys(['name', 'createdAt'])
+          && shortText(incoming().name, 90)
+          && incoming().createdAt == request.time;
+      }
     }
 
     // ---------- humor compartilhado ----------
@@ -117,6 +146,50 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.from == me();
     }
 
+    // ---------- nomes de usuário (@) ----------
+    match /usernames/{username} {
+      // Qualquer pessoa logada acha pelo @ (só @ → uid; nome e humor continuam privados).
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && validUsername(username)
+        && emailMatchesUsername(username)
+        && onlyKeys(['uid', 'updatedAt'])
+        && incoming().uid == me()
+        && incoming().updatedAt == request.time;
+      allow update: if signedIn()
+        && resource.data.uid == me()
+        && validUsername(username)
+        && emailMatchesUsername(username)
+        && onlyKeys(['uid', 'updatedAt'])
+        && incoming().uid == me()
+        && incoming().updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // ---------- pedidos de conexão pelo @ ----------
+    match /requests/{id} {
+      allow get: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      // O cliente consulta os recebidos (where to == uid) e os enviados (where from == uid).
+      allow list: if signedIn() && resource.data.from == me();
+      allow list: if signedIn() && resource.data.to == me();
+      allow create: if signedIn()
+        && id == pairId(incoming().from, incoming().to)
+        && onlyKeys(['from', 'to', 'fromName', 'fromUsername', 'toUsername', 'relation', 'createdAt'])
+        && incoming().from == me()
+        && incoming().to != me()
+        && shortText(incoming().fromName, 60) && incoming().fromName.size() > 0
+        && validUsername(incoming().fromUsername)
+        && validUsername(incoming().toUsername)
+        && isRelation(incoming().relation)
+        && incoming().createdAt == request.time
+        && !exists(connPath(id))
+        && notBlocked(incoming().to)
+        && get(usernamePath(incoming().fromUsername)).data.uid == me()
+        && get(usernamePath(incoming().toUsername)).data.uid == incoming().to;
+      // Sem update: pedido pendente só sai apagando (recusa/cancelamento) ou aceitando no batch.
+      allow delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+    }
+
     // ---------- conexões ----------
     function validAccept(id, d) {
       let inv = get(invitePath(d.inviteCode)).data;
@@ -133,6 +206,20 @@ service cloud.firestore {
         && getAfter(invitePath(d.inviteCode)).data.usedBy == me();
     }
 
+    // Aceitar um pedido pelo @: só o destinatário, mantendo a relação pedida, e o pedido some no batch.
+    function validRequestAccept(id, d) {
+      let req = get(requestPath(id)).data;
+      return req.to == me()
+        && req.from != me()
+        && id == pairId(me(), req.from)
+        && d.relation == req.relation
+        && d.members.size() == 2 && d.members.hasAll([me(), req.from])
+        && d.confirmedBy.keys().hasOnly([me(), req.from])
+        && d.confirmedBy.keys().hasAll([me(), req.from])
+        && d.confirmedBy[me()] == true && d.confirmedBy[req.from] == true
+        && !existsAfter(requestPath(id));
+    }
+
     match /connections/{id} {
       allow read: if signedIn() && isMember(resource.data);
 
@@ -140,7 +227,12 @@ service cloud.firestore {
         && onlyKeys(['members', 'relation', 'confirmedBy', 'inviteCode', 'createdAt', 'updatedAt'])
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && validAccept(id, incoming());
+        && incoming().members.size() == 2
+        && notBlocked(incoming().members[0] == me() ? incoming().members[1] : incoming().members[0])
+        && (
+          ('inviteCode' in incoming() && validAccept(id, incoming()))
+          || validRequestAccept(id, incoming())
+        );
 
       allow update: if signedIn() && isMember(resource.data)
         && changedKeys().hasOnly(['relation', 'confirmedBy', 'updatedAt'])
@@ -169,7 +261,8 @@ service cloud.firestore {
           && onlyKeys(['values', 'updatedAt'])
           && incoming().updatedAt == request.time
           && validBasicWants(incoming().values);
-        allow delete: if signedIn() && me() == uid;
+        // Quem desfaz a conexão limpa as barrinhas dos dois (só no mesmo batch).
+        allow delete: if signedIn() && (me() == uid || closingConnection(id));
       }
 
       match /intimate/{uid} {
@@ -183,7 +276,8 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && validIntimateWants(incoming().values);
         // Apagar o próprio dado íntimo é sempre permitido, mesmo com a seção fechada.
-        allow delete: if signedIn() && me() == uid;
+        // Quem desfaz a conexão limpa o dos dois (só no mesmo batch).
+        allow delete: if signedIn() && (me() == uid || closingConnection(id));
       }
 
       // Mural do casal. Recado não se edita: posta ou apaga. A única mudança permitida é a
@@ -231,6 +325,34 @@ service cloud.firestore {
         // Apagar o próprio recado é sempre permitido, mesmo com o mural fechado.
         allow delete: if signedIn() && resource.data.author == me();
       }
+    }
+
+    // Achar todos os MEUS recados, até de conexões já desfeitas, pra excluir a conta por inteiro.
+    match /{path=**}/mural/{postId} {
+      allow list: if signedIn() && resource.data.author == me();
+    }
+
+    // ---------- denúncias ----------
+    // Recado denunciado vai copiado, e a cópia tem que ser igual ao original: não dá pra forjar.
+    function validReportedPost(d) {
+      let post = get(/databases/$(database)/documents/connections/$(pairId(me(), d.against))/mural/$(d.postId)).data;
+      return isConnectedTo(d.against) && post.author == d.against && d.post == post;
+    }
+    match /reports/{id} {
+      allow create: if signedIn()
+        && onlyKeys(['from', 'against', 'againstName', 'reason', 'details', 'postId', 'post', 'createdAt'])
+        && incoming().from == me()
+        && incoming().against is string && incoming().against != me()
+        && shortText(incoming().againstName, 90)
+        && incoming().reason in ['assedio', 'conteudo-sexual', 'odio-violencia', 'golpe-falso', 'menor-de-idade', 'outro']
+        && shortText(incoming().details, 500)
+        && incoming().createdAt == request.time
+        // Só denuncia quem tem (ou recebeu pedido de) contato, pra não virar spam.
+        && (isConnectedTo(incoming().against) || exists(requestPath(pairId(me(), incoming().against))))
+        && (
+          (!('postId' in incoming()) && !('post' in incoming()))
+          || (incoming().postId is string && validReportedPost(incoming()))
+        );
     }
   }
 }

@@ -62,6 +62,24 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "staging": {
+              "outputPath": "dist/staging",
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.staging.ts"
+                }
+              ]
+            },
+            "emulators": {
+              "outputPath": "dist/emulators",
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.emulators.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -74,6 +92,9 @@
             },
             "development": {
               "buildTarget": "moodometro-ui:build:development"
+            },
+            "emulators": {
+              "buildTarget": "moodometro-ui:build:development,emulators"
             }
           },
           "defaultConfiguration": "development"

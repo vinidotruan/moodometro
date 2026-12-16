@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { AuthError } from '../core/auth/auth.types';
+import { APP_CONFIG, DemoAccount } from '../core/config';
 import { ThemeService } from '../core/theme.service';
 import { MoodIconComponent } from '../../lib/ui';
 
@@ -50,6 +51,17 @@ import { MoodIconComponent } from '../../lib/ui';
         </button>
 
         <p class="error" role="alert" aria-live="assertive">{{ error() }}</p>
+
+        @if (demoAccounts.length) {
+          <div class="demo" role="group" aria-label="Contas demo">
+            <strong>Contas demo:</strong> toque pra entrar.
+            @for (a of demoAccounts; track a.username) {
+              <button type="button" class="quick" [disabled]="busy()" (click)="enterDemo(a)">
+                <strong>{{ a.name }}</strong> {{ a.hint }}
+              </button>
+            }
+          </div>
+        }
 
         @if (auth.isDemo) {
           <p class="demo">
@@ -100,6 +112,10 @@ import { MoodIconComponent } from '../../lib/ui';
       font-size: var(--mm-text-xs); color: var(--mm-text-muted);
     }
     .demo strong { color: var(--mm-text); }
+    .quick {
+      display: block; width: 100%; min-height: var(--mm-touch); padding: var(--mm-space-2) 0; border: 0; background: transparent;
+      color: inherit; font: inherit; text-align: left; cursor: pointer;
+    }
     .foot { display: flex; justify-content: center; }
     .theme {
       min-height: var(--mm-touch); padding: 0 var(--mm-space-4); border-radius: var(--mm-radius-pill);
@@ -121,20 +137,29 @@ export class LoginPage {
   protected readonly busy = signal(false);
   protected readonly error = signal('');
 
+  protected readonly demoAccounts = APP_CONFIG.demoAccounts ?? [];
+
   protected setMode(m: 'entrar' | 'criar'): void {
     this.mode.set(m);
     this.error.set('');
   }
 
   protected async submit(form: HTMLFormElement): Promise<void> {
-    if (this.busy()) return;
     const f = new FormData(form);
     const [username, password, name] = ['username', 'password', 'name'].map((k) => String(f.get(k) ?? ''));
+    await this.enter(() => (this.mode() === 'criar' ? this.auth.signUp(username, name, password) : this.auth.signIn(username, password)));
+  }
+
+  protected enterDemo(a: DemoAccount): Promise<void> {
+    return this.enter(() => this.auth.signIn(a.username, a.password));
+  }
+
+  private async enter(login: () => Promise<unknown>): Promise<void> {
+    if (this.busy()) return;
     this.error.set('');
     this.busy.set(true);
     try {
-      if (this.mode() === 'criar') await this.auth.signUp(username, name, password);
-      else await this.auth.signIn(username, password);
+      await login();
       const volta = this.router.parseUrl(this.router.url).queryParams['volta'];
       // Só aceita caminho interno, pra o parâmetro não virar redirecionamento pra fora.
       await this.router.navigateByUrl(typeof volta === 'string' && volta.startsWith('/') && !volta.startsWith('//') ? volta : '/hoje');

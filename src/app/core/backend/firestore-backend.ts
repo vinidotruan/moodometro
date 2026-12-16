@@ -1,11 +1,11 @@
 import { computed, signal } from '@angular/core';
 import type * as FS from 'firebase/firestore';
 import { Mood, Relation } from '../../../lib/ui';
-import { AuthUser } from '../auth/auth.types';
-import { firestore } from '../firebase';
+import { AuthUser, normalizeUsername } from '../auth/auth.types';
+import { eraseLocalFirestore, firestore } from '../firebase';
 import { storage } from '../storage';
 import {
-  Backend, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, WANTS,
+  Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, InvitePreview, isIntimateWant, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, REPORT_MAX_DETAILS, ReportInput, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -41,11 +41,23 @@ interface MuralDoc {
   reaction?: string;
   createdAt: FS.Timestamp | null;
 }
+interface RequestDoc {
+  from: string;
+  to: string;
+  fromName: string;
+  fromUsername: string;
+  toUsername: string;
+  relation: Relation;
+  createdAt: FS.Timestamp | null;
+}
 
 type Unsub = () => void;
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RETRY_MS = 60_000;
-const DRAFT_KEY = 'mm.draft';
+/** Um rascunho por conta: quem entra depois no mesmo aparelho não pode ver o recado não enviado do outro. */
+const draftKey = (uid: string) => `mm.draft.${uid}`;
+/** Chave antiga, sem dono. Só é apagada. */
+const OLD_DRAFT_KEY = 'mm.draft';
 const EMPTY_DRAFT: MyDay = { mood: null, note: '', topics: [], viewers: [], sharedAt: null };
 
 export const pairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
@@ -70,7 +82,7 @@ export class FirestoreBackend implements Backend {
   private writeTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // ---------- estado cru ----------
-  private readonly draft = signal<MyDay>(storage.get(DRAFT_KEY, EMPTY_DRAFT));
+  private readonly draft = signal<MyDay>(EMPTY_DRAFT);
   private readonly myStatus = signal<StatusDoc | null>(null);
   private readonly connections = signal<Record<string, ConnDoc>>({});
   private readonly names = signal<Record<string, string>>({});
@@ -78,6 +90,15 @@ export class FirestoreBackend implements Backend {
   /** chave: `${connId}/${uid}/wants|intimate` */
   private readonly wantDocs = signal<Record<string, Record<string, number>>>({});
   private readonly invites = signal<{ code: string; data: InviteDoc }[]>([]);
+  private readonly incomingRequestDocs = signal<{ id: string; data: RequestDoc }[]>([]);
+  private readonly outgoingRequestDocs = signal<{ id: string; data: RequestDoc }[]>([]);
+  readonly blocked = signal<BlockedPerson[]>([]);
+  readonly incomingRequests = computed<ConnectionRequest[]>(() =>
+    this.incomingRequestDocs().map(({ id, data }) => this.toRequest(id, data, true)),
+  );
+  readonly outgoingRequests = computed<ConnectionRequest[]>(() =>
+    this.outgoingRequestDocs().map(({ id, data }) => this.toRequest(id, data, false)),
+  );
   /** chave: uid da outra pessoa. Só tem entrada enquanto o namoro está confirmado pelos dois. */
   readonly murals = signal<Record<string, MuralPost[]>>({});
 
@@ -139,6 +160,8 @@ export class FirestoreBackend implements Backend {
     this.stop();
     this.user = user;
     this.uid = user.uid;
+    storage.remove(OLD_DRAFT_KEY);
+    this.draft.set(storage.get(draftKey(this.uid), EMPTY_DRAFT));
     this.loading.set(true);
 
     const [sdk, db] = await Promise.all([import('firebase/firestore'), firestore()]);
@@ -147,12 +170,18 @@ export class FirestoreBackend implements Backend {
     const { doc, collection, query, where, orderBy, onSnapshot, getDoc, setDoc, serverTimestamp } = sdk;
 
     try {
-      // Cria o perfil só no primeiro login (a Apple só manda o nome nessa vez).
+      // Cria o perfil só no primeiro login, com o nome que a pessoa digitou no cadastro.
       const profileRef = doc(db, 'users', this.uid);
       const profile = await getDoc(profileRef);
       if (!profile.exists()) await setDoc(profileRef, { name: user.name.slice(0, 60), updatedAt: serverTimestamp() });
     } catch (e) {
       this.fail('Não deu pra carregar seu perfil', e);
+    }
+    try {
+      // O @ vira uma chave pública (só @ → uid) pra qualquer pessoa logada achar quem convidar.
+      await this.ensureUsername();
+    } catch (e) {
+      console.warn('[firestore] nome de usuário', e);
     }
 
     this.globalSubs.push(
@@ -167,10 +196,19 @@ export class FirestoreBackend implements Backend {
         }
       }, (e) => this.fail('status', e)),
 
-      onSnapshot(query(collection(db, 'connections'), where('members', 'array-contains', this.uid)), (snap) => {
+      // includeMetadataChanges: avisa de novo quando o servidor confirma uma escrita local.
+      onSnapshot(query(collection(db, 'connections'), where('members', 'array-contains', this.uid)), { includeMetadataChanges: true }, (snap) => {
         const next: Record<string, ConnDoc> = {};
-        snap.forEach((d) => (next[d.id] = d.data() as ConnDoc));
-        this.syncConnectionListeners(next);
+        const unconfirmed = new Set<string>();
+        snap.forEach((d) => {
+          if (d.metadata.hasPendingWrites) {
+            // Conexão que acabei de criar: até o servidor confirmar, as regras negam ler os dados da outra pessoa.
+            if (!this.connSubs.has(d.id)) return;
+            unconfirmed.add(d.id);
+          }
+          next[d.id] = d.data() as ConnDoc;
+        });
+        this.syncConnectionListeners(next, unconfirmed);
         this.connections.set(next);
         this.loading.set(false);
       }, (e) => this.fail('conexões', e)),
@@ -180,7 +218,55 @@ export class FirestoreBackend implements Backend {
         (snap) => this.invites.set(snap.docs.map((d) => ({ code: d.id, data: d.data() as InviteDoc }))),
         (e) => this.fail('convites', e),
       ),
+
+      onSnapshot(
+        query(collection(db, 'requests'), where('to', '==', this.uid)),
+        (snap) => this.incomingRequestDocs.set(snap.docs.map((d) => ({ id: d.id, data: d.data() as RequestDoc }))),
+        (e) => this.fail('pedidos recebidos', e),
+      ),
+
+      onSnapshot(
+        query(collection(db, 'requests'), where('from', '==', this.uid)),
+        (snap) => this.outgoingRequestDocs.set(snap.docs.map((d) => ({ id: d.id, data: d.data() as RequestDoc }))),
+        (e) => this.fail('pedidos enviados', e),
+      ),
+
+      onSnapshot(
+        collection(db, 'users', this.uid, 'blocks'),
+        (snap) => this.blocked.set(
+          snap.docs.map((d) => ({ id: d.id, name: (d.data()['name'] as string) || 'Alguém' })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+        ),
+        (e) => this.fail('bloqueios', e),
+      ),
     );
+  }
+
+  /** Garante o mapa público `usernames/{@} → uid` do usuário logado. */
+  private async ensureUsername(): Promise<void> {
+    const username = normalizeUsername(this.user?.username ?? '');
+    const { doc, getDoc, setDoc, serverTimestamp } = this.sdk;
+    const ref = doc(this.db, 'usernames', username);
+    const cur = await getDoc(ref);
+    if (cur.exists()) return;
+    try {
+      await setDoc(ref, { uid: this.uid, updatedAt: serverTimestamp() });
+    } catch {
+      // Se outra aba criou o mesmo mapa ao mesmo tempo, tudo bem: já está lá.
+    }
+  }
+
+  private toRequest(id: string, data: RequestDoc, incoming: boolean): ConnectionRequest {
+    return {
+      id,
+      fromUid: data.from,
+      fromName: data.fromName,
+      fromUsername: data.fromUsername,
+      toUid: data.to,
+      toUsername: data.toUsername,
+      relation: data.relation,
+      createdAt: iso(data.createdAt),
+      incoming,
+    };
   }
 
   stop(): void {
@@ -196,19 +282,23 @@ export class FirestoreBackend implements Backend {
     this.writeTimers.clear();
     this.uid = '';
     this.user = null;
+    this.draft.set(EMPTY_DRAFT);
     this.myStatus.set(null);
     this.connections.set({});
     this.names.set({});
     this.statuses.set({});
     this.wantDocs.set({});
     this.invites.set([]);
+    this.incomingRequestDocs.set([]);
+    this.outgoingRequestDocs.set([]);
+    this.blocked.set([]);
     this.murals.set({});
     this.labels.set({});
     this.loading.set(true);
   }
 
   // ---------- listeners por conexão ----------
-  private syncConnectionListeners(next: Record<string, ConnDoc>): void {
+  private syncConnectionListeners(next: Record<string, ConnDoc>, unconfirmed: ReadonlySet<string>): void {
     for (const [id, subs] of this.connSubs) {
       if (!next[id]) {
         subs.forEach((u) => u());
@@ -220,7 +310,8 @@ export class FirestoreBackend implements Backend {
       const other = c.members.find((m) => m !== this.uid)!;
       if (!this.connSubs.has(id)) this.connSubs.set(id, this.openConnection(id, other));
       const open = c.relation === 'namoro' && c.members.every((m) => c.confirmedBy[m]);
-      if (open && !this.intimateSubs.has(id)) this.intimateSubs.set(id, this.openIntimate(id, other));
+      // Só abre depois da confirmação do servidor; antes disso as regras negariam e os listeners morreriam.
+      if (open && !unconfirmed.has(id) && !this.intimateSubs.has(id)) this.intimateSubs.set(id, this.openIntimate(id, other));
       if (!open) this.closeIntimate(id);
     }
   }
@@ -313,7 +404,7 @@ export class FirestoreBackend implements Backend {
   // ---------- escrita ----------
   private setDraft(d: MyDay): void {
     this.draft.set(d);
-    storage.set(DRAFT_KEY, d);
+    if (this.uid) storage.set(draftKey(this.uid), d);
   }
 
   updateDraft(patch: Partial<Omit<MyDay, 'sharedAt'>>): void {
@@ -490,6 +581,73 @@ export class FirestoreBackend implements Backend {
     await deleteDoc(doc(this.db, 'invites', code));
   }
 
+  // ---------- pedidos de conexão pelo @ ----------
+  async sendConnectionRequest(rawUsername: string, relation: Relation): Promise<void> {
+    const username = normalizeUsername(rawUsername);
+    const me = this.user;
+    if (!me || !this.uid) throw new Error('Entre na sua conta pra enviar um pedido.');
+    if (username === normalizeUsername(me.username)) throw new Error('Você não pode adicionar você mesmo.');
+    const { doc, getDoc, setDoc, serverTimestamp } = this.sdk;
+    const uname = await getDoc(doc(this.db, 'usernames', username));
+    const target = uname.exists() ? (uname.data()['uid'] as string | undefined) : undefined;
+    if (!target) throw new Error(`Não achei ninguém com @${username}. Confere o @?`);
+    if (target === this.uid) throw new Error('Você não pode adicionar você mesmo.');
+    if (this.blocked().some((b) => b.id === target)) throw new Error(`Você bloqueou @${username}. Pra adicionar, desbloqueie no Perfil.`);
+    const id = pairId(this.uid, target);
+    if (this.connections()[id]) throw new Error(`Você e @${username} já estão conectados.`);
+    if (this.incomingRequests().some((r) => r.fromUid === target) || this.outgoingRequests().some((r) => r.toUid === target)) {
+      throw new Error(`Já existe um pedido entre vocês. Confere em Pessoas.`);
+    }
+    try {
+      // Sem ler o pedido antes: as regras negam a leitura de um pedido que ainda não existe.
+      // Se ele já existir, este set vira update e as regras recusam.
+      await setDoc(doc(this.db, 'requests', id), {
+        from: this.uid,
+        to: target,
+        fromName: (me.name || 'Alguém').slice(0, 60),
+        fromUsername: me.username,
+        toUsername: username,
+        relation,
+        createdAt: serverTimestamp(),
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'permission-denied') {
+        throw new Error('Não deu pra enviar. Talvez já exista um pedido ou uma conexão entre vocês.');
+      }
+      throw new Error('Não deu pra enviar o pedido agora. Tenta de novo?');
+    }
+  }
+
+  async acceptConnectionRequest(requestId: string): Promise<void> {
+    const req = this.incomingRequests().find((r) => r.id === requestId);
+    if (!req) throw new Error('Esse pedido não existe mais.');
+    const { doc, writeBatch, serverTimestamp } = this.sdk;
+    const batch = writeBatch(this.db);
+    batch.set(doc(this.db, 'connections', requestId), {
+      members: [req.fromUid, req.toUid],
+      relation: req.relation,
+      confirmedBy: { [req.fromUid]: true, [req.toUid]: true },
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.delete(doc(this.db, 'requests', requestId));
+    try {
+      await batch.commit();
+    } catch {
+      throw new Error('Não deu pra aceitar. Talvez a conexão já exista.');
+    }
+  }
+
+  async declineConnectionRequest(requestId: string): Promise<void> {
+    const { doc, deleteDoc } = this.sdk;
+    await deleteDoc(doc(this.db, 'requests', requestId));
+  }
+
+  async cancelConnectionRequest(requestId: string): Promise<void> {
+    const { doc, deleteDoc } = this.sdk;
+    await deleteDoc(doc(this.db, 'requests', requestId));
+  }
+
   // ---------- relação ----------
   async proposeRelation(personId: string, relation: Relation): Promise<void> {
     const { doc, updateDoc, serverTimestamp } = this.sdk;
@@ -509,20 +667,122 @@ export class FirestoreBackend implements Backend {
   }
 
   async disconnect(personId: string): Promise<void> {
-    const { doc, deleteDoc, updateDoc, arrayRemove } = this.sdk;
-    const connId = pairId(this.uid, personId);
-    // Apaga meus dados nessa conexão antes de desfazer (depois as regras não deixam mais).
-    await Promise.allSettled([
-      deleteDoc(doc(this.db, 'connections', connId, 'wants', this.uid)),
-      deleteDoc(doc(this.db, 'connections', connId, 'intimate', this.uid)),
-      this.deleteMyMuralPosts(connId),
-    ]);
-    await deleteDoc(doc(this.db, 'connections', connId));
+    const { writeBatch } = this.sdk;
+    await this.clearMyMural(pairId(this.uid, personId));
+    const batch = writeBatch(this.db);
+    this.addConnectionRemoval(batch, personId);
+    await batch.commit();
+    await this.dropViewer(personId);
+  }
+
+  /** Desfaz a conexão e limpa as barrinhas dos dois. As regras exigem que vá tudo no mesmo batch. */
+  private addConnectionRemoval(batch: FS.WriteBatch, other: string): void {
+    const { doc } = this.sdk;
+    const connId = pairId(this.uid, other);
+    for (const sub of ['wants', 'intimate']) {
+      for (const uid of [this.uid, other]) {
+        const key = `${connId}/${uid}/${sub}`;
+        clearTimeout(this.writeTimers.get(key));
+        this.writeTimers.delete(key);
+        batch.delete(doc(this.db, 'connections', connId, sub, uid));
+      }
+    }
+    batch.delete(doc(this.db, 'connections', connId));
+  }
+
+  /** Se falhar, não impede de desfazer a conexão (ou bloquear): só eu ainda leio esses recados. */
+  private async clearMyMural(connId: string): Promise<void> {
+    await this.deleteMyMuralPosts(connId).catch((e) => console.warn('[firestore] limpar mural', e));
+  }
+
+  private async dropViewer(personId: string): Promise<void> {
+    const { doc, updateDoc, arrayRemove } = this.sdk;
     // Tira a pessoa da lista de quem vê meu humor (as regras já bloqueiam, isso é limpeza).
     if (this.myStatus()) {
       await updateDoc(doc(this.db, 'statuses', this.uid), { viewers: arrayRemove(personId) }).catch(() => {});
     }
     this.updateDraft({ viewers: this.draft().viewers.filter((v) => v !== personId) });
+  }
+
+  // ---------- bloquear e denunciar ----------
+  async blockPerson(personId: string, name: string): Promise<void> {
+    const { doc, writeBatch, serverTimestamp } = this.sdk;
+    const id = pairId(this.uid, personId);
+    const connected = !!this.connections()[id];
+    const requested = [...this.incomingRequestDocs(), ...this.outgoingRequestDocs()].some((r) => r.id === id);
+    if (connected) await this.clearMyMural(id);
+    const batch = writeBatch(this.db);
+    batch.set(doc(this.db, 'users', this.uid, 'blocks', personId), { name: name.slice(0, 90), createdAt: serverTimestamp() });
+    if (connected) this.addConnectionRemoval(batch, personId);
+    if (requested) batch.delete(doc(this.db, 'requests', id));
+    await batch.commit();
+    if (connected) await this.dropViewer(personId);
+  }
+
+  async unblockPerson(personId: string): Promise<void> {
+    const { doc, deleteDoc } = this.sdk;
+    await deleteDoc(doc(this.db, 'users', this.uid, 'blocks', personId));
+  }
+
+  async report(r: ReportInput): Promise<void> {
+    const { doc, collection, addDoc, getDoc, serverTimestamp } = this.sdk;
+    // A cópia do recado sai direto do banco: as regras conferem se é igual ao original.
+    const post = r.postId ? await getDoc(doc(this.db, 'connections', pairId(this.uid, r.personId), 'mural', r.postId)) : null;
+    if (post && !post.exists()) throw new Error('Esse recado já foi apagado. Dá pra denunciar a pessoa.');
+    await addDoc(collection(this.db, 'reports'), {
+      from: this.uid,
+      against: r.personId,
+      againstName: r.personName.slice(0, 90),
+      reason: r.reason,
+      details: r.details.trim().slice(0, REPORT_MAX_DETAILS),
+      ...(post ? { postId: post.id, post: post.data() } : {}),
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  // ---------- excluir conta ----------
+  async deleteMyData(): Promise<void> {
+    const uid = this.user?.uid;
+    if (!uid) throw new Error('Entre na sua conta primeiro.');
+    const username = this.user!.username;
+    // Para de escutar antes, pra tela não reagir a cada pedaço que some. O uid volta só pra usar os helpers.
+    this.stop();
+    this.uid = uid;
+    const { doc, collection, collectionGroup, query, where, getDoc, getDocsFromServer, deleteDoc, writeBatch } = this.sdk;
+    const db = this.db;
+    const mine = (name: string, field: string) => getDocsFromServer(query(collection(db, name), where(field, '==', uid)));
+    try {
+      // Os recados primeiro: inclui os de conexões que a outra pessoa já desfez.
+      const posts = await getDocsFromServer(query(collectionGroup(db, 'mural'), where('author', '==', uid)));
+      const [sent, received, invites, blocks] = await Promise.all([
+        mine('requests', 'from'), mine('requests', 'to'), mine('invites', 'from'), getDocsFromServer(collection(db, 'users', uid, 'blocks')),
+      ]);
+      const refs = [posts, sent, received, invites, blocks].flatMap((s) => s.docs.map((d) => d.ref));
+      for (let i = 0; i < refs.length; i += 400) {
+        const batch = writeBatch(db);
+        refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));
+        await batch.commit();
+      }
+      const conns = await getDocsFromServer(query(collection(db, 'connections'), where('members', 'array-contains', uid)));
+      for (const c of conns.docs) {
+        const batch = writeBatch(db);
+        this.addConnectionRemoval(batch, (c.data() as ConnDoc).members.find((m) => m !== uid)!);
+        await batch.commit();
+      }
+      await deleteDoc(doc(db, 'statuses', uid));
+      const unameRef = doc(db, 'usernames', username);
+      const uname = await getDoc(unameRef);
+      if (uname.exists() && uname.data()['uid'] === uid) await deleteDoc(unameRef);
+      await deleteDoc(doc(db, 'users', uid));
+      storage.remove(draftKey(uid));
+    } finally {
+      this.uid = '';
+    }
+  }
+
+  async forgetDevice(): Promise<void> {
+    this.stop();
+    await eraseLocalFirestore();
   }
 
   private fail(what: string, e: unknown): void {

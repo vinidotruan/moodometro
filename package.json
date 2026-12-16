@@ -9,9 +9,14 @@
     "test": "ng test",
     "storybook": "ng run moodometro-ui:storybook",
     "build-storybook": "ng run moodometro-ui:build-storybook",
-    "emulators": "firebase emulators:start --only auth,firestore",
-    "test:rules": "firebase emulators:exec --only firestore \"vitest run --config vitest.rules.config.ts\"",
-    "deploy:rules": "firebase deploy --only firestore"
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-moodometro",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-moodometro \"vitest run --config vitest.rules.config.ts\"",
+    "deploy:rules": "firebase deploy --only firestore",
+    "start:emulators": "ng serve --configuration emulators",
+    "seed:emulators": "node scripts/seed-demo.mts emulators",
+    "build:staging": "ng build --configuration production,staging",
+    "deploy:staging": "npm run build:staging && firebase deploy --config firebase.staging.json --project staging",
+    "seed:staging": "node scripts/seed-demo.mts staging"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
@@ -23,6 +28,9 @@
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
     "@angular/service-worker": "^22.3.0",
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
     "firebase": "^13.4.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Moodômetro</string>
+    <string name="title_activity_main">Moodômetro</string>
+    <string name="package_name">com.moodometro.app</string>
+    <string name="custom_url_scheme">com.moodometro.app</string>
+</resources>

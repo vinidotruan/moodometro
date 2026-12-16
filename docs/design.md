@@ -166,6 +166,15 @@ Regras do visual:
   com o mural aberto. O protótipo guardava as reações num mapa à parte; aqui o recado é um documento
   por recado, então a reação mora nele.
 
+## Novidades na tela Pessoas (implementado em 2026-12-16)
+
+- `mm-feed` (`src/lib/ui/feed/`): cards de 232px lado a lado, que rolam na horizontal até as bordas da tela. Fica
+  depois dos pedidos recebidos. Tocar num card abre a pessoa.
+- Conteúdo: o último humor de cada pessoa e os recados que o par deixou no mural, do mais novo pro mais antigo.
+  Entra só o que tem até 7 dias, no máximo 12 cards. Os meus recados não aparecem.
+- Sai de `DataService.feed`, com o que já está carregado: nenhuma leitura nova no banco e nenhuma regra nova.
+- Reação não entra: o banco não guarda a hora dela.
+
 ## Modo janela (no lugar do widget)
 
 Um app web não coloca widget na tela inicial do iPhone nem do Android. O que existe é o modo janela:
@@ -199,3 +208,6 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-15: modo janela (tela `/janela`, manifest e ícones).
 - 2026-12-15: reação e emoji em destaque no mural.
 - 2026-12-15: service worker (app abre sem internet e avisa de versão nova).
+- 2026-12-16: excluir conta, bloquear e denunciar.
+- 2026-12-16: novidades em cards horizontais na tela Pessoas.
+- 2026-12-16: ambientes de staging e emuladores, com contas demo.

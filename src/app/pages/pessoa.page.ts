@@ -6,12 +6,13 @@ import {
 import {
   bothConfirmed, DataService, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, relativeTime, WANTS,
 } from '../core/data.service';
+import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { fileToPhoto } from '../core/photo';
 import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent],
+  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, ReportDialogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (person(); as p) {
@@ -60,7 +61,7 @@ import { ToastService } from '../core/toast.service';
           @if (p.relation === 'namoro') {
             @if (open()) {
               <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()"
-                (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
+                (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
               <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
             } @else {
               <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem o namoro.</p>
@@ -111,6 +112,8 @@ import { ToastService } from '../core/toast.service';
                 <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="confirm(false)">Retirar minha confirmação</mm-button>
               }
               <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="disconnect()">Desfazer conexão</mm-button>
+              <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="block(p.name)">Bloquear {{ p.name }}</mm-button>
+              <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="reporting.set({ personId: p.id, personName: p.name })">Denunciar {{ p.name }}</mm-button>
             </div>
           </details>
         }
@@ -123,6 +126,8 @@ import { ToastService } from '../core/toast.service';
         <a routerLink="/pessoas">Voltar</a>
       </div>
     }
+    <!-- Fora do @if: ao bloquear, a pessoa some da lista e a janela precisa terminar de fechar. -->
+    <mm-report-dialog [target]="reporting()" (closed)="reporting.set(null)" (sent)="reported($event.blocked)" />
   `,
   styles: `
     .want-pill {
@@ -244,6 +249,27 @@ export class PessoaPage {
       this.toast.show('Recado apagado');
     } catch {
       this.toast.show('Não deu pra apagar agora.');
+    }
+  }
+
+  protected readonly reporting = signal<ReportTarget | null>(null);
+
+  protected reported(blocked: boolean): void {
+    this.toast.show(blocked ? 'Denúncia enviada e pessoa bloqueada' : 'Denúncia enviada');
+    if (blocked) this.router.navigate(['/pessoas']);
+  }
+
+  protected async block(name: string): Promise<void> {
+    if (!confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`)) return;
+    this.busy.set(true);
+    try {
+      await this.data.blockPerson(this.id(), name);
+      this.toast.show('Pessoa bloqueada');
+      await this.router.navigate(['/pessoas']);
+    } catch {
+      this.toast.show('Não deu pra bloquear agora. Tenta de novo?');
+    } finally {
+      this.busy.set(false);
     }
   }
 

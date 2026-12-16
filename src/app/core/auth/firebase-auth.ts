@@ -16,14 +16,18 @@ export class FirebaseAuthBackend implements AuthBackend {
   readonly kind = 'firebase' as const;
   private auth?: Auth;
   private sdk?: typeof import('firebase/auth');
+  private onChange?: (user: AuthUser | null) => void;
+  /** Durante o cadastro o Firebase avisa do login antes de o nome ser salvo; o próprio signUp avisa depois. */
+  private creating = false;
 
   async init(onChange: (user: AuthUser | null) => void): Promise<void> {
     const [auth, sdk] = await Promise.all([firebaseAuth(), import('firebase/auth')]);
     this.sdk = sdk;
     this.auth = auth;
+    this.onChange = onChange;
     await new Promise<void>((resolve) => {
       sdk.onAuthStateChanged(this.auth!, (u) => {
-        onChange(u ? this.toUser(u) : null);
+        if (!this.creating) onChange(u ? this.toUser(u) : null);
         resolve();
       });
     });
@@ -33,12 +37,19 @@ export class FirebaseAuthBackend implements AuthBackend {
     const username = normalizeUsername(rawUsername);
     checkNewAccount(name, password);
     const { auth, sdk } = this.ready();
+    this.creating = true;
     try {
       const cred = await sdk.createUserWithEmailAndPassword(auth, toEmail(username), password);
       await sdk.updateProfile(cred.user, { displayName: name.trim().slice(0, 40) });
-      return this.toUser(cred.user);
+      const user = this.toUser(cred.user);
+      this.onChange?.(user);
+      return user;
     } catch (e) {
+      // A conta pode ter sido criada mesmo se o nome falhou: não deixa a tela presa no login.
+      if (auth.currentUser) this.onChange?.(this.toUser(auth.currentUser));
       throw this.mapError(e);
+    } finally {
+      this.creating = false;
     }
   }
 
@@ -55,6 +66,26 @@ export class FirebaseAuthBackend implements AuthBackend {
   async signOut(): Promise<void> {
     const { auth, sdk } = this.ready();
     await sdk.signOut(auth);
+  }
+
+  async confirmPassword(password: string): Promise<void> {
+    const { auth, sdk } = this.ready();
+    const user = auth.currentUser;
+    if (!user?.email) throw new AuthError('Entre na sua conta primeiro.', 'wrong-credentials');
+    try {
+      await sdk.reauthenticateWithCredential(user, sdk.EmailAuthProvider.credential(user.email, password));
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (code === 'auth/too-many-requests') throw new AuthError('Muitas tentativas. Espera alguns minutos e tenta de novo.', 'too-many-requests');
+      if (code === 'auth/network-request-failed') throw new AuthError('Sem internet agora. Conecta e tenta de novo.', 'offline');
+      const mapped = this.mapError(e);
+      throw mapped.code === 'wrong-credentials' ? new AuthError('Senha incorreta.', 'wrong-credentials') : mapped;
+    }
+  }
+
+  async deleteUser(): Promise<void> {
+    const { auth, sdk } = this.ready();
+    if (auth.currentUser) await sdk.deleteUser(auth.currentUser);
   }
 
   private ready() {

@@ -1,8 +1,18 @@
 import { computed, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
-import { AuthUser } from '../auth/auth.types';
+import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
-import { Backend, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, WANTS } from './types';
+import { Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, ReportInput, WANTS } from './types';
+
+interface LocalRequest {
+  from: string;
+  to: string;
+  fromName: string;
+  fromUsername: string;
+  toUsername: string;
+  relation: Relation;
+  createdAt: string;
+}
 
 interface State {
   me: MyDay;
@@ -10,7 +20,12 @@ interface State {
   moods: MoodPrefs;
   /** id da pessoa → recados do mural, do mais novo pro mais antigo. */
   murals: Record<string, MuralPost[]>;
+  /** Pedidos de conexão feitos pelo @ (no modo demo ficam neste navegador). */
+  requests: LocalRequest[];
+  blocked: BlockedPerson[];
 }
+
+const localPairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
 const defaults = (r: Relation) => Object.fromEntries(WANTS[r].map((w) => [w.id, 50]));
@@ -26,6 +41,8 @@ function seed(): State {
         { id: 'seed-1', text: 'Saudade 🥺', mine: false, createdAt: minutesAgo(60 * 26) },
       ],
     },
+    requests: [],
+    blocked: [],
     people: [
       {
         id: 'lucas', name: 'Lucas', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
@@ -60,17 +77,43 @@ function load(): State {
   const raw = storage.get<(State & { labels?: MoodPrefs['labels'] }) | null>(KEY, null);
   if (!raw) return seed();
   const { labels, ...rest } = raw;
-  return { ...rest, murals: raw.murals ?? {}, moods: { ...EMPTY_MOOD_PREFS, ...(raw.moods ?? { labels: labels ?? {} }) } };
+  return {
+    ...rest,
+    murals: raw.murals ?? {},
+    requests: raw.requests ?? [],
+    blocked: raw.blocked ?? [],
+    moods: { ...EMPTY_MOOD_PREFS, ...(raw.moods ?? { labels: labels ?? {} }) },
+  };
 }
 
 /** Modo demo: tudo no navegador. Simula a outra pessoa confirmando depois de 2 s. */
 export class LocalBackend implements Backend {
   readonly kind = 'demo' as const;
   private readonly state = signal<State>(load());
+  private readonly currentUser = signal<AuthUser | null>(null);
 
   readonly me = computed(() => this.state().me);
   readonly people = computed(() => this.state().people);
+  readonly blocked = computed(() => this.state().blocked);
   readonly moodPrefs = computed(() => this.state().moods);
+  private readonly requestList = computed(() => {
+    const me = this.currentUser();
+    if (!me) return { incoming: [] as ConnectionRequest[], outgoing: [] as ConnectionRequest[] };
+    const toView = (r: LocalRequest, incoming: boolean): ConnectionRequest => ({
+      id: localPairId(r.from, r.to),
+      fromUid: r.from, fromName: r.fromName, fromUsername: r.fromUsername,
+      toUid: r.to, toUsername: r.toUsername, relation: r.relation,
+      createdAt: r.createdAt, incoming,
+    });
+    const newestFirst = (a: ConnectionRequest, b: ConnectionRequest) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+    const all = this.state().requests;
+    return {
+      incoming: all.filter((r) => r.to === me.uid).map((r) => toView(r, true)).sort(newestFirst),
+      outgoing: all.filter((r) => r.from === me.uid).map((r) => toView(r, false)).sort(newestFirst),
+    };
+  });
+  readonly incomingRequests = computed(() => this.requestList().incoming);
+  readonly outgoingRequests = computed(() => this.requestList().outgoing);
   /** Como no Firestore: o mural só aparece enquanto o namoro está confirmado pelos dois. */
   readonly murals = computed(() => {
     const { murals, people } = this.state();
@@ -80,8 +123,13 @@ export class LocalBackend implements Backend {
   readonly loading = signal(false).asReadonly();
   readonly error = signal<string | null>(null).asReadonly();
 
-  async start(_user: AuthUser): Promise<void> {}
-  stop(): void {}
+  async start(user: AuthUser): Promise<void> {
+    this.currentUser.set(user);
+  }
+
+  stop(): void {
+    this.currentUser.set(null);
+  }
 
   private set(fn: (s: State) => State): void {
     this.state.update(fn);
@@ -225,6 +273,55 @@ export class LocalBackend implements Backend {
     this.set((s) => ({ ...s, people: s.people.filter((p) => p.inviteCode !== code) }));
   }
 
+  // ---------- pedidos de conexão pelo @ ----------
+  async sendConnectionRequest(rawUsername: string, relation: Relation): Promise<void> {
+    const username = normalizeUsername(rawUsername);
+    const me = this.currentUser();
+    if (!me) throw new Error('Entre na sua conta pra enviar um pedido.');
+    const targetId = `demo-${username}`;
+    if (targetId === me.uid) throw new Error('Você não pode adicionar você mesmo.');
+    if (this.state().blocked.some((b) => b.id === targetId)) throw new Error(`Você bloqueou @${username}. Pra adicionar, desbloqueie no Perfil.`);
+    const all = this.state().requests;
+    if (all.some((r) => r.from === me.uid && r.to === targetId)) throw new Error(`Você já enviou um pedido para @${username}.`);
+    if (all.some((r) => r.to === me.uid && r.from === targetId)) throw new Error(`@${username} já te enviou um pedido. Responde em Pessoas.`);
+    if (this.state().people.some((p) => p.id === targetId)) throw new Error(`Você e @${username} já estão conectados.`);
+    const req: LocalRequest = {
+      from: me.uid, to: targetId, fromName: me.name, fromUsername: me.username,
+      toUsername: username, relation, createdAt: new Date().toISOString(),
+    };
+    this.set((s) => ({ ...s, requests: [...s.requests, req] }));
+  }
+
+  async acceptConnectionRequest(requestId: string): Promise<void> {
+    const me = this.currentUser();
+    if (!me) throw new Error('Entre na sua conta pra aceitar um pedido.');
+    const req = this.state().requests.find((r) => r.to === me.uid && localPairId(r.from, r.to) === requestId);
+    if (!req) throw new Error('Esse pedido não existe mais.');
+    this.set((s) => ({
+      ...s,
+      requests: s.requests.filter((r) => r !== req),
+      people: s.people.some((p) => p.id === req.from)
+        ? s.people
+        : [...s.people, {
+            id: req.from, name: req.fromName, relation: req.relation,
+            confirmedByMe: true, confirmedByThem: true, mood: null, topic: null, when: null,
+            theirWants: {}, myWants: defaults(req.relation),
+          }],
+    }));
+  }
+
+  async declineConnectionRequest(requestId: string): Promise<void> {
+    const me = this.currentUser();
+    if (!me) throw new Error('Entre na sua conta pra responder um pedido.');
+    this.set((s) => ({ ...s, requests: s.requests.filter((r) => !(r.to === me.uid && localPairId(r.from, r.to) === requestId)) }));
+  }
+
+  async cancelConnectionRequest(requestId: string): Promise<void> {
+    const me = this.currentUser();
+    if (!me) throw new Error('Entre na sua conta pra cancelar um pedido.');
+    this.set((s) => ({ ...s, requests: s.requests.filter((r) => !(r.from === me.uid && localPairId(r.from, r.to) === requestId)) }));
+  }
+
   async proposeRelation(personId: string, relation: Relation): Promise<void> {
     const p = this.state().people.find((x) => x.id === personId);
     if (!p) return;
@@ -251,6 +348,29 @@ export class LocalBackend implements Backend {
       };
     });
   }
+
+  async blockPerson(personId: string, name: string): Promise<void> {
+    await this.disconnect(personId);
+    this.set((s) => ({
+      ...s,
+      requests: s.requests.filter((r) => r.from !== personId && r.to !== personId),
+      blocked: [...s.blocked.filter((b) => b.id !== personId), { id: personId, name }],
+    }));
+  }
+
+  async unblockPerson(personId: string): Promise<void> {
+    this.set((s) => ({ ...s, blocked: s.blocked.filter((b) => b.id !== personId) }));
+  }
+
+  /** Na demo não existe moderação: nada sai do navegador. */
+  async report(_input: ReportInput): Promise<void> {}
+
+  async deleteMyData(): Promise<void> {
+    this.state.set(seed());
+    storage.remove(KEY);
+  }
+
+  async forgetDevice(): Promise<void> {}
 
   reset(): void {
     this.set(() => seed());
