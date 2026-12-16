@@ -115,6 +115,7 @@ Estilos de texto no Figma:
 - Fontes: Fredoka (títulos, peso 500) e Nunito (corpo), via Google Fonts em `src/index.html`.
 - Escalas: texto 13 / 14 / 16 / 22 / 30, espaço 4 a 32, página com margem e respiro de 24px,
   raio 14 / 22 / pill, toque 44px.
+- Texto de campo (`.mm-input`) nunca abaixo de 16px: com menos, o iPhone amplia a tela ao tocar no campo e ela continua ampliada.
 
 ### Temas claros (implementados em 2026-12-14)
 

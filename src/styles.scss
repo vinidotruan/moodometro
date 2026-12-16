@@ -101,7 +101,8 @@ html[data-mm-nav='voltar']::view-transition-new(root) { animation-name: mm-scree
   min-height: var(--mm-touch);
   padding: var(--mm-space-3) var(--mm-space-4);
   font: inherit;
-  font-size: var(--mm-text-sm);
+  // Nunca menos de 16px: com menos, o iPhone amplia a tela ao tocar no campo e ela continua ampliada.
+  font-size: var(--mm-text-md);
   color: var(--mm-text);
   background: var(--mm-surface);
   border: var(--mm-border-width) solid var(--mm-border);
