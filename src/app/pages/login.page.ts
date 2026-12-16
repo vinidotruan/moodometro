@@ -92,7 +92,7 @@ import { MoodIconComponent } from '../../lib/ui';
     */
     .hero {
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--mm-space-3);
-      padding-top: clamp(0px, (100dvh - 800px) * 0.35, 96px);
+      padding-top: clamp(0px, (var(--mm-screen-h) - 800px) * 0.35, 96px);
     }
     .cats { display: flex; align-items: flex-end; gap: var(--mm-space-2); margin-bottom: var(--mm-space-2); }
     .title { margin: 0; font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 2.5rem; line-height: 1; }
