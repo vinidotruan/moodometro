@@ -86,6 +86,7 @@ export const DEFAULT_TABS: Tab[] = [
     @media (hover: hover) {
       button:hover:not(.on) { color: var(--mm-text); }
     }
+    /* Fora da escala --mm-press de propósito: só o ícone (24 px) encolhe, e com 0,96 não dá pra ver. */
     button:active .icon { transform: scale(0.88); }
     button.on { color: var(--mm-text); }
     button.on .icon { color: var(--mm-on-primary); }

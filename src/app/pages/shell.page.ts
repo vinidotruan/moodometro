@@ -11,10 +11,10 @@ import { ToastService } from '../core/toast.service';
   imports: [RouterOutlet, TabBarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="app" [class.typing]="typing()" (focusin)="onFocus()" (focusout)="onBlur()">
+    <div class="app mm-shell" [class.typing]="typing()" (focusin)="onFocus()" (focusout)="onBlur()">
       <main class="content"><router-outlet /></main>
       <div class="toast" role="status" aria-live="polite">
-        @if (toast.message(); as m) { <span class="pill">{{ m }}</span> }
+        @if (toast.message(); as m) { <span class="pill" animate.leave="out">{{ m }}</span> }
       </div>
       <mm-tab-bar class="tabs" [tabs]="tabs()" [active]="active()" (activeChange)="go($event)" (reselect)="backToTop($event)" />
     </div>
@@ -23,19 +23,30 @@ import { ToastService } from '../core/toast.service';
     .app { max-width: 480px; margin: 0 auto; min-height: var(--mm-screen-h); display: flex; flex-direction: column; position: relative; --mm-tabs-h: calc(72px + env(safe-area-inset-bottom)); }
     .app.typing { --mm-tabs-h: 0px; }
     .content { flex: 1; }
-    .tabs { position: sticky; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); }
+    /* Nome próprio na transição de tela (styles.scss): as abas e o aviso ficam parados enquanto o conteúdo troca. */
+    .tabs { position: sticky; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); view-transition-name: mm-tabs; }
+    /* Indo pra uma tela sem abas (ou voltando dela), a barra desliza junto com a tela. Ver core/nav-transition.ts. */
+    :host-context(html[data-mm-nav-tabs]) .tabs { view-transition-name: none; }
     /* Com o teclado aberto (campo de texto focado), a barra subiria junto: fica escondida enquanto digita. */
     .app.typing .tabs { display: none; }
     .toast {
-      position: fixed; left: 50%; transform: translateX(-50%); z-index: 10;
-      bottom: calc(80px + env(safe-area-inset-bottom)); pointer-events: none;
+      position: fixed; left: 50%; transform: translateX(-50%); z-index: 10; display: grid;
+      bottom: calc(80px + env(safe-area-inset-bottom)); pointer-events: none; view-transition-name: mm-toast;
     }
+    /*
+      Com barra de ação na tela (Salvar, Compartilhar), o aviso sobe --mm-toast-lift (styles.scss) e não cobre o botão.
+      Vai em "translate" pra não brigar com o "transform" da entrada e da saída.
+    */
     .pill {
-      display: block; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-pill);
+      grid-area: 1 / 1; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-pill);
       background: var(--mm-text); color: var(--mm-bg); font-size: var(--mm-text-sm); font-weight: 700; white-space: nowrap;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); animation: pop 200ms var(--mm-ease);
+      translate: 0 calc(-1 * var(--mm-toast-lift, 0px)); transition: translate 200ms var(--mm-ease);
     }
+    /* Saída mais curta que a entrada; o Angular só tira o aviso da tela quando ela termina. */
+    .pill.out { animation: pop-out var(--mm-duration) var(--mm-ease) forwards; }
     @keyframes pop { from { opacity: 0; transform: translateY(8px); } }
+    @keyframes pop-out { to { opacity: 0; transform: translateY(8px); } }
   `,
 })
 export class ShellPage {

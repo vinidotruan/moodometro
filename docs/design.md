@@ -227,6 +227,12 @@ Regras do visual:
 - Nada nasce do tamanho zero: começa em 0,9 e transparente. Exceção: a abertura animada.
 - `:hover` só dentro de `@media (hover: hover)`, senão a cor fica presa depois do toque no celular.
 - Movimento reduzido desliga tudo.
+- Toque: peça pequena (botão, chip, carinha, reação) encolhe pra `--mm-press` (0,96); peça da largura da tela (cartão, botão inteiro) pra `--mm-press-wide` (0,98). Exceção: o ícone da aba encolhe pra 0,88, porque só ele se mexe.
+- O que entra animado também sai animado, e a saída é mais curta (`--mm-duration`) que a entrada (200 ms): aviso, barra de salvar, campo "Seu nome", diálogo de denúncia.
+- Botão principal preso acima das abas usa `.mm-action-bar`. Enquanto ele está na tela, o aviso sobe (`--mm-toast-lift`) e nunca cobre o botão.
+- Abrir uma tela de dentro (Pessoas → Pessoa, Pessoa → modo janela, Perfil → Excluir conta) desliza ela inteira por cima, da direita, em 320 ms; a tela de fora recua 25% e esmaece. Voltar é o contrário, em 260 ms. É a única exceção ao teto de 200 ms: atravessa a tela toda. Trocar de aba não tem movimento, como nos apps nativos. As abas ficam paradas; só quando um dos lados não tem barra (modo janela, Excluir conta) ela desliza junto com a tela dela (lista `NO_TABS`). O sentido é decidido em `core/nav-transition.ts` (lista `PARENT`).
+- O movimento é o mesmo no Android e no iPhone porque é feito em CSS (View Transitions), não pela animação do sistema. Onde o WebView não tem View Transitions (iPhone abaixo do iOS 18), a tela troca seca.
+- Confirmação acontece onde a pessoa tocou: "Compartilhado" aparece no próprio botão, o coração do "Amei" pula uma vez. Aviso solto fica pra erro e pra o que não tem botão por perto.
 
 ## Modo janela (no lugar do widget)
 
