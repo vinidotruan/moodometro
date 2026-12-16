@@ -541,31 +541,36 @@ export class FirestoreBackend implements Backend {
     const p = this.people().find((x) => x.id === personId);
     if (!p || p.pending) throw new Error('Vocês ainda não estão conectados.');
     const connId = pairId(this.uid, personId);
-    const { doc, writeBatch, serverTimestamp } = this.sdk;
+    const { doc, writeBatch, serverTimestamp, deleteField } = this.sdk;
     const batch = writeBatch(this.db);
     let dirty = false;
-    // Grava o documento inteiro, só com as chaves que valem nesta relação, e diz o que mudou agora.
-    const write = (part: Part, allowed: string[], next: Record<string, number | string>) => {
+    // Junta só o que mudou ao que já está no servidor (merge): o app pode ainda não ter carregado o resto,
+    // e `ready` não garante isso. As chaves que só valem em outra relação saem.
+    const write = (part: Part, allowed: string[], known: string[], next: Record<string, number | string>) => {
       const changed = allowed.filter((k) => k in next);
       if (!changed.length) return;
-      const all = { ...this.partDocs()[`${connId}/${this.uid}/${part}`]?.values, ...next };
-      const values = Object.fromEntries(allowed.filter((k) => k in all && all[k] !== '').map((k) => [k, all[k]]));
+      // Documento que não existe não tem o que apagar, e as regras recusam um sem `values`.
+      if (this.partDocs()[`${connId}/${this.uid}/${part}`] === null && changed.every((k) => next[k] === '')) return;
+      const erased = [...known.filter((k) => !allowed.includes(k)), ...changed.filter((k) => next[k] === '')];
       batch.set(doc(this.db, 'connections', connId, part, this.uid), {
-        values,
+        values: { ...Object.fromEntries(changed.map((k) => [k, next[k]])), ...Object.fromEntries(erased.map((k) => [k, deleteField()])) },
         // Coisinha apagada não é novidade.
-        changed: changed.filter((k) => k in values),
+        changed: changed.filter((k) => next[k] !== ''),
         updatedAt: serverTimestamp(),
-      });
+      }, { merge: true });
       dirty = true;
     };
 
     const open = intimateOpen(p);
     const wants = Object.fromEntries(Object.entries(changes.wants).map(([k, v]) => [k, Math.round(v)]));
-    const ids = (intimate: boolean) => WANTS[p.relation].filter((w) => !!w.intimate === intimate).map((w) => w.id);
-    write('wants', ids(false), wants);
+    const ids = (relations: Relation[], intimate: boolean) =>
+      relations.flatMap((r) => WANTS[r].filter((w) => !!w.intimate === intimate).map((w) => w.id));
+    const all = Object.keys(WANTS) as Relation[];
+    write('wants', ids([p.relation], false), ids(all, false), wants);
     if (open) {
-      write('intimate', ids(true), wants);
-      write('facts', FACTS.map((f) => f.id), Object.fromEntries(Object.entries(changes.facts).map(([k, v]) => [k, v.trim().slice(0, FACT_MAX)])));
+      write('intimate', ids([p.relation], true), ids(all, true), wants);
+      const facts = FACTS.map((f) => f.id);
+      write('facts', facts, facts, Object.fromEntries(Object.entries(changes.facts).map(([k, v]) => [k, v.trim().slice(0, FACT_MAX)])));
     }
     if (!dirty) return 'saved';
 
