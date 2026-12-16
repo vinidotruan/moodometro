@@ -24,8 +24,8 @@ import { MoodIconComponent } from '../../lib/ui';
 
       <form #form class="actions" (submit)="$event.preventDefault(); submit(form)">
         <div class="seg" [class.criar]="mode() === 'criar'" role="group" aria-label="Entrar ou criar conta">
-          <button type="button" [attr.aria-pressed]="mode() === 'entrar'" (click)="setMode('entrar')">Entrar</button>
-          <button type="button" [attr.aria-pressed]="mode() === 'criar'" (click)="setMode('criar')">Criar conta</button>
+          <button type="button" [attr.aria-pressed]="mode() === 'entrar'" [attr.data-haptic]="mode() === 'entrar' ? null : ''" (click)="setMode('entrar')">Entrar</button>
+          <button type="button" [attr.aria-pressed]="mode() === 'criar'" [attr.data-haptic]="mode() === 'criar' ? null : ''" (click)="setMode('criar')">Criar conta</button>
         </div>
 
         <label class="field">

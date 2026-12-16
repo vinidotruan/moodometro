@@ -21,7 +21,7 @@ const NOTES = 3;
         @if (partners().length > 1) {
           <nav class="who" aria-label="Escolher pessoa">
             @for (o of partners(); track o.id) {
-              <button type="button" class="chip" [class.on]="o.id === p.id" [attr.aria-pressed]="o.id === p.id" (click)="show(o.id)">{{ o.name }}</button>
+              <button type="button" class="chip" [class.on]="o.id === p.id" [attr.aria-pressed]="o.id === p.id" [attr.data-haptic]="o.id === p.id ? null : ''" (click)="show(o.id)">{{ o.name }}</button>
             }
           </nav>
         }

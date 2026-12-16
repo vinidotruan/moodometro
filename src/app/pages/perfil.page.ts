@@ -32,7 +32,7 @@ import { ToastService } from '../core/toast.service';
       <h2 class="mm-h2">Tema</h2>
       <div class="themes" role="group" aria-label="Tema">
         @for (t of theme.themes; track t.id) {
-          <button type="button" [attr.aria-pressed]="theme.theme() === t.id" (click)="theme.theme.set(t.id)">
+          <button type="button" [attr.aria-pressed]="theme.theme() === t.id" [attr.data-haptic]="theme.theme() === t.id ? null : ''" (click)="theme.theme.set(t.id)">
             <span class="swatch" aria-hidden="true" [style.background]="t.bg"><span [style.background]="t.primary"></span></span>
             <span class="tname">{{ t.label }}<small>{{ t.dark ? 'escuro' : 'claro' }}</small></span>
           </button>

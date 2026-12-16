@@ -8,6 +8,7 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
     <button
       type="button"
       class="chip"
+      data-haptic
       [class.on]="selected()"
       [attr.aria-pressed]="selected()"
       [disabled]="disabled()"

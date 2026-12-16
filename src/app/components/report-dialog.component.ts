@@ -26,7 +26,7 @@ export interface ReportTarget {
             <legend>Qual é o motivo?</legend>
             @for (r of reasons; track r.id) {
               <label class="opt">
-                <input type="radio" name="motivo" [value]="r.id" [checked]="reason() === r.id" (change)="reason.set(r.id)" />
+                <input type="radio" data-haptic name="motivo" [value]="r.id" [checked]="reason() === r.id" (change)="reason.set(r.id)" />
                 {{ r.label }}
               </label>
             }
@@ -36,7 +36,7 @@ export interface ReportTarget {
             <textarea class="mm-input" rows="3" [attr.maxlength]="max" [value]="details()" [disabled]="busy()" (input)="details.set($any($event.target).value)"></textarea>
           </label>
           <label class="opt">
-            <input type="checkbox" [checked]="block()" [disabled]="busy()" (change)="block.set($any($event.target).checked)" />
+            <input type="checkbox" data-haptic [checked]="block()" [disabled]="busy()" (change)="block.set($any($event.target).checked)" />
             Bloquear {{ t.personName }} também
           </label>
           <p class="err" role="alert">{{ error() }}</p>

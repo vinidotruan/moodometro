@@ -20,6 +20,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Tem que vir antes do super.onCreate.
         SplashScreen splash = SplashScreen.installSplashScreen(this);
+        registerPlugin(TouchHapticsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

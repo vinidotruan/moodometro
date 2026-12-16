@@ -27,7 +27,7 @@ import { HapticsService } from '../core/haptics.service';
           <legend class="mm-label">Tipo de relação</legend>
           @for (o of options; track o.id) {
             <label class="opt" [class.on]="relation() === o.id">
-              <input type="radio" name="rel" [value]="o.id" [checked]="relation() === o.id" (change)="relation.set(o.id)" />
+              <input type="radio" data-haptic name="rel" [value]="o.id" [checked]="relation() === o.id" (change)="relation.set(o.id)" />
               <span>
                 <strong>{{ o.title }}</strong>
                 <span class="mm-muted">{{ o.desc }}</span>

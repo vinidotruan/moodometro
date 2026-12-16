@@ -12,6 +12,7 @@ let nextId = 0;
     <input
       [id]="id"
       type="range"
+      data-haptic
       min="0"
       max="100"
       [step]="step()"

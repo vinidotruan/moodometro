@@ -39,6 +39,7 @@ export const DEFAULT_TABS: Tab[] = [
           type="button"
           [class.on]="active() === t.id"
           [attr.aria-current]="active() === t.id ? 'page' : null"
+          [attr.data-haptic]="active() === t.id ? null : ''"
           (click)="pick(t.id)"
         >
           <span class="icon">

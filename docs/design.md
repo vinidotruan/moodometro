@@ -235,6 +235,26 @@ Regras do visual:
 - O movimento é o mesmo no Android e no iPhone porque é feito em CSS (View Transitions), não pela animação do sistema. Onde o WebView não tem View Transitions (iPhone abaixo do iOS 18), a tela troca seca.
 - Confirmação acontece onde a pessoa tocou: "Compartilhado" aparece no próprio botão, o coração do "Amei" pula uma vez. Aviso solto fica pra erro e pra o que não tem botão por perto.
 
+## Vibração (implementada em 2026-12-16)
+
+Vibração é pra sentir que uma escolha mudou, não pra confirmar todo toque. Botão novo nasce sem
+vibração; quem precisa leva `data-haptic` no HTML. Código: `src/app/core/haptics.service.ts`.
+
+| Evento | Vibração | iPhone | App Android |
+|---|---|---|---|
+| Trocar de aba (a aba já aberta não vibra) | leve | seleção do sistema | `SEGMENT_TICK` (antes do Android 14, `CLOCK_TICK`) |
+| Escolher humor, chip, tema, rádio, checkbox, emoji do mural, "Amei", Entrar/Criar conta | leve | igual | igual |
+| Barrinha, a cada passo, com 45 ms no mínimo entre um e outro | a mais leve | igual | `SEGMENT_FREQUENT_TICK` (antes do Android 14, `CLOCK_TICK`) |
+| Deu certo (humor compartilhado, pedido enviado, conexão aceita, Salvar) | a única mais forte | aviso de sucesso | aviso de sucesso |
+| Botão comum, link, voltar, abrir tela | nenhuma | | |
+
+- Na escolha única (aba, humor, tema), o item já marcado fica sem `data-haptic`: tocar nele não muda nada.
+- Site: no Chrome do Android só o "deu certo" vibra, porque `navigator.vibrate` não controla a força. O Safari não vibra.
+- No app Android não usar `selectionChanged` nem `impact` do `@capacitor/haptics`: são mais longos e ignoram o ajuste do aparelho.
+- A chave "Vibrar ao tocar" do Perfil desliga tudo.
+- Guias: [Apple, Playing haptics](https://developer.apple.com/design/human-interface-guidelines/playing-haptics) e
+  [Android, Haptics design principles](https://developer.android.com/develop/ui/views/haptics/haptics-principles).
+
 ## Modo janela (no lugar do widget)
 
 Um app web não coloca widget na tela inicial do iPhone nem do Android. O que existe é o modo janela:
@@ -273,3 +293,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-16: ambientes de staging e emuladores, com contas demo.
 - 2026-12-16: barra de abas com ícones e contador de pedidos, vibração ao tocar (desliga no Perfil).
 - 2026-12-16: botão Salvar com avisos por tipo de mudança, coisinhas do casal e abertura animada.
+- 2026-12-16: vibração mais sutil, só quando uma escolha muda.

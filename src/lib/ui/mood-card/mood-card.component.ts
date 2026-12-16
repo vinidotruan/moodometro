@@ -8,7 +8,7 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
-    <button type="button" class="card" [class.on]="selected()" [class.wiggle]="tapped()" [attr.aria-pressed]="selected()" (click)="tap()">
+    <button type="button" class="card" [attr.data-haptic]="selected() ? null : ''" [class.on]="selected()" [class.wiggle]="tapped()" [attr.aria-pressed]="selected()" (click)="tap()">
       <mm-mood-icon [mood]="mood()" [def]="def()" [size]="48" (animationend)="tapped.set(false)" (animationcancel)="tapped.set(false)" />
       <span class="label">{{ label() }}</span>
     </button>

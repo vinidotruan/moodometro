@@ -63,7 +63,7 @@ let nextId = 0;
         ></textarea>
         <div class="emojis" role="group" aria-label="Emoji em destaque (opcional)">
           @for (e of emojis(); track e) {
-            <button type="button" class="emoji" [class.on]="pick() === e" [attr.aria-pressed]="pick() === e"
+            <button type="button" class="emoji" data-haptic [class.on]="pick() === e" [attr.aria-pressed]="pick() === e"
               [attr.aria-label]="'Destacar ' + e" [disabled]="busy()" (click)="pick.set(pick() === e ? null : e)">{{ e }}</button>
           }
         </div>
@@ -114,7 +114,7 @@ let nextId = 0;
                   <p class="react static"><span class="emo" aria-hidden="true">{{ r }}</span> {{ partnerName() }} reagiu</p>
                 }
               } @else {
-                <button type="button" class="react" [class.on]="!!n.reaction" [class.pop]="popped() === n.id"
+                <button type="button" class="react" data-haptic [class.on]="!!n.reaction" [class.pop]="popped() === n.id"
                   [attr.aria-pressed]="!!n.reaction" (click)="toggleReaction(n)">
                   <span class="emo" aria-hidden="true" (animationend)="popped.set(null)">{{ n.reaction || reaction() }}</span> {{ n.reaction ? 'Você amou' : 'Amei' }}
                 </button>
