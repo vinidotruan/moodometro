@@ -1,8 +1,8 @@
-import { computed, signal } from '@angular/core';
+import { computed, isDevMode, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
-import { Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, ReportInput, WANTS } from './types';
+import { ALL_READY, Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, PersonReady, ReportInput, WANTS } from './types';
 
 interface LocalRequest {
   from: string;
@@ -14,9 +14,11 @@ interface LocalRequest {
   createdAt: string;
 }
 
+type StoredPerson = Omit<Person, 'ready'>;
+
 interface State {
   me: MyDay;
-  people: Person[];
+  people: StoredPerson[];
   moods: MoodPrefs;
   /** id da pessoa → recados do mural, do mais novo pro mais antigo. */
   murals: Record<string, MuralPost[]>;
@@ -92,19 +94,53 @@ function load(): State {
   };
 }
 
+/** Partes que dá pra atrasar, em milissegundos. `me`: o meu humor e a lista de pessoas. */
+export type DemoDelays = Partial<Record<'me' | 'requests' | keyof PersonReady, number>>;
+
+/**
+ * Rede lenta de mentira, pra ver e testar os esqueletos. Só em desenvolvimento. No console do navegador:
+ *   localStorage.setItem('mm.dev.atrasos', '{"me":1500,"name":2500,"status":4000,"requests":3000}')
+ * e recarregar. Pra desligar, removeItem('mm.dev.atrasos').
+ */
+const devDelays = (): DemoDelays => (isDevMode() ? storage.get<DemoDelays>('mm.dev.atrasos', {}) : {});
+
+/** O que a tela recebe enquanto a parte não chega: o mesmo vazio do Firestore. */
+function asSeen(p: StoredPerson, late: ReadonlySet<string>): Person {
+  if (p.pending || !late.size) return { ...p, ready: ALL_READY };
+  const open = intimateOpen(p);
+  const ready: PersonReady = {
+    name: !late.has('name'), status: !late.has('status'), wants: !late.has('wants'),
+    facts: !open || !late.has('facts'), mural: !open || !late.has('mural'),
+  };
+  return {
+    ...p,
+    ...(ready.name ? {} : { name: '…' }),
+    ...(ready.status ? {} : { mood: null, topic: null, when: null }),
+    ...(ready.wants ? {} : { theirWants: {}, myWants: {} }),
+    ...(ready.facts ? {} : { theirFacts: {}, myFacts: {} }),
+    changes: p.changes.filter((c) => (c.kind === 'coisinhas' ? ready.facts : ready.wants)),
+    ready,
+  };
+}
+
 /** Modo demo: tudo no navegador. Simula a outra pessoa confirmando depois de 2 s. */
 export class LocalBackend implements Backend {
   readonly kind = 'demo' as const;
   private readonly state = signal<State>(load());
   private readonly currentUser = signal<AuthUser | null>(null);
 
+  private readonly late = signal<ReadonlySet<string>>(new Set());
+  private lateTimers: ReturnType<typeof setTimeout>[] = [];
+
+  constructor(private readonly delays: DemoDelays = devDelays()) {}
+
   readonly me = computed(() => this.state().me);
-  readonly people = computed(() => this.state().people);
+  readonly people = computed(() => (this.late().has('me') ? [] : this.state().people.map((p) => asSeen(p, this.late()))));
   readonly blocked = computed(() => this.state().blocked);
   readonly moodPrefs = computed(() => this.state().moods);
   private readonly requestList = computed(() => {
     const me = this.currentUser();
-    if (!me) return { incoming: [] as ConnectionRequest[], outgoing: [] as ConnectionRequest[] };
+    if (!me || this.late().has('requests')) return { incoming: [] as ConnectionRequest[], outgoing: [] as ConnectionRequest[] };
     const toView = (r: LocalRequest, incoming: boolean): ConnectionRequest => ({
       id: localPairId(r.from, r.to),
       fromUid: r.from, fromName: r.fromName, fromUsername: r.fromUsername,
@@ -122,18 +158,27 @@ export class LocalBackend implements Backend {
   readonly outgoingRequests = computed(() => this.requestList().outgoing);
   /** Como no Firestore: o mural só aparece enquanto o namoro está confirmado pelos dois. */
   readonly murals = computed(() => {
+    if (this.late().has('mural')) return {};
     const { murals, people } = this.state();
     return Object.fromEntries(people.filter(intimateOpen).map((p) => [p.id, murals[p.id] ?? []]));
   });
   readonly canCustomizeMoods = true;
-  readonly loading = signal(false).asReadonly();
+  readonly loading = computed(() => this.late().has('me'));
+  readonly meReady = computed(() => !this.late().has('me'));
+  readonly requestsReady = computed(() => !this.late().has('requests'));
   readonly error = signal<string | null>(null).asReadonly();
 
   async start(user: AuthUser): Promise<void> {
     this.currentUser.set(user);
+    this.lateTimers.forEach(clearTimeout);
+    this.late.set(new Set(Object.keys(this.delays)));
+    this.lateTimers = Object.entries(this.delays).map(([part, ms]) =>
+      setTimeout(() => this.late.update((l) => new Set([...l].filter((k) => k !== part))), ms),
+    );
   }
 
   stop(): void {
+    this.lateTimers.forEach(clearTimeout);
     this.currentUser.set(null);
   }
 
@@ -142,7 +187,7 @@ export class LocalBackend implements Backend {
     storage.set(KEY, this.state());
   }
 
-  private patchPerson(id: string, patch: Partial<Person>): void {
+  private patchPerson(id: string, patch: Partial<StoredPerson>): void {
     this.set((s) => ({ ...s, people: s.people.map((p) => (p.id === id ? { ...p, ...patch } : p)) }));
   }
 
@@ -247,7 +292,7 @@ export class LocalBackend implements Backend {
 
   async createInvite(label: string, relation: Relation): Promise<string> {
     const code = newInviteCode();
-    const p: Person = {
+    const p: StoredPerson = {
       id: code, inviteCode: code, name: label, relation, pending: true,
       confirmedByMe: true, confirmedByThem: false,
       mood: null, topic: null, when: null, theirWants: {}, myWants: defaults(relation), ...NO_FACTS,

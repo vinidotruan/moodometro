@@ -5,7 +5,7 @@ import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { eraseLocalFirestore, firestore } from '../firebase';
 import { storage } from '../storage';
 import {
-  Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
+  ALL_READY, Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -63,6 +63,20 @@ interface RequestDoc {
 type Unsub = () => void;
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const RETRY_MS = 60_000;
+
+/** Quanto o esqueleto espera uma resposta antes de a tela seguir com o que tem. */
+const ANSWER_WAIT_MS = 6000;
+const ANSWER_WAIT_OFFLINE_MS = 1500;
+/**
+ * O que está sendo esperado: false até responder. Sem chave, ninguém pediu, então não há o que esperar.
+ * As chaves de cada conexão começam com o id dela.
+ */
+type Answers = Record<string, boolean>;
+const START_ANSWERS: Answers = { status: false, connections: false, requestsIn: false, requestsOut: false };
+/** Vazio que veio só do cache quer dizer "ainda não sei", não "não existe". */
+const isAnswer = (s: FS.DocumentSnapshot | FS.QuerySnapshot) => !s.metadata.fromCache || ('docs' in s ? !s.empty : s.exists());
+/** Com isto o Firestore avisa também quando o servidor só confirma o vazio do cache. Não gera leitura nova. */
+const WITH_METADATA = { includeMetadataChanges: true };
 /** Um rascunho por conta: quem entra depois no mesmo aparelho não pode ver o recado não enviado do outro. */
 const draftKey = (uid: string) => `mm.draft.${uid}`;
 /** Chave antiga, sem dono. Só é apagada. */
@@ -88,8 +102,10 @@ export class FirestoreBackend implements Backend {
   private connSubs = new Map<string, Unsub[]>();
   private intimateSubs = new Map<string, Unsub[]>();
   private retryTimers: ReturnType<typeof setTimeout>[] = [];
+  private answerTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // ---------- estado cru ----------
+  private readonly answers = signal<Answers>(START_ANSWERS);
   private readonly draft = signal<MyDay>(EMPTY_DRAFT);
   private readonly myStatus = signal<StatusDoc | null>(null);
   private readonly connections = signal<Record<string, ConnDoc>>({});
@@ -114,7 +130,9 @@ export class FirestoreBackend implements Backend {
   /** No Firestore, por enquanto, só os nomes dos 6 humores padrão. */
   readonly moodPrefs = computed<MoodPrefs>(() => ({ ...EMPTY_MOOD_PREFS, labels: this.labels() }));
   readonly canCustomizeMoods = false;
-  readonly loading = signal(true);
+  readonly loading = computed(() => !this.answers()['connections']);
+  readonly meReady = computed(() => this.answers()['status'] && this.answers()['connections']);
+  readonly requestsReady = computed(() => this.answers()['requestsIn'] && this.answers()['requestsOut']);
   readonly error = signal<string | null>(null);
 
   // ---------- estado derivado ----------
@@ -126,6 +144,7 @@ export class FirestoreBackend implements Backend {
     const names = this.names();
     const statuses = this.statuses();
     const parts = this.partDocs();
+    const answers = this.answers();
     const wantsOf = (id: string, who: string) =>
       ({ ...parts[`${id}/${who}/wants`]?.values, ...parts[`${id}/${who}/intimate`]?.values }) as Record<string, number>;
     const factsOf = (id: string, who: string) => ({ ...parts[`${id}/${who}/facts`]?.values }) as Record<string, string>;
@@ -135,9 +154,12 @@ export class FirestoreBackend implements Backend {
     const connected = Object.entries(conns).map(([id, c]): Person => {
       const other = c.members.find((m) => m !== uid) ?? '';
       const st = statuses[other];
+      const answered = (...keys: string[]) => keys.every((k) => answers[`${id}/${k}`] !== false);
+      const both = (part: Part) => answered(`${other}/${part}`, `${uid}/${part}`);
+      const ready = { name: answered('name'), status: answered('status'), wants: both('wants') && both('intimate'), facts: both('facts'), mural: answered('mural') };
       return {
         id: other,
-        name: names[other] ?? '…',
+        name: names[other] ?? (ready.name ? 'Alguém' : '…'),
         relation: c.relation,
         confirmedByMe: !!c.confirmedBy[uid],
         confirmedByThem: !!c.confirmedBy[other],
@@ -153,6 +175,7 @@ export class FirestoreBackend implements Backend {
           ...change('intimo', parts[`${id}/${other}/intimate`]),
           ...change('coisinhas', parts[`${id}/${other}/facts`]),
         ],
+        ready,
       };
     });
 
@@ -172,6 +195,7 @@ export class FirestoreBackend implements Backend {
       theirFacts: {},
       myFacts: {},
       changes: [],
+      ready: ALL_READY,
     }));
 
     return [...connected.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')), ...pending];
@@ -185,12 +209,80 @@ export class FirestoreBackend implements Backend {
     this.uid = user.uid;
     storage.remove(OLD_DRAFT_KEY);
     this.draft.set(storage.get(draftKey(this.uid), EMPTY_DRAFT));
-    this.loading.set(true);
+    Object.keys(START_ANSWERS).forEach((k) => this.waitFor(k));
 
     const [sdk, db] = await Promise.all([import('firebase/firestore'), firestore()]);
+    // Saiu da conta enquanto o banco abria.
+    if (this.uid !== user.uid) return;
     this.sdk = sdk;
     this.db = db;
     const { doc, collection, query, where, orderBy, onSnapshot, getDoc, setDoc, serverTimestamp } = sdk;
+
+    // Escuta antes de conferir o perfil: essa conferência espera a rede, e o que está no cache já pode aparecer.
+    this.globalSubs.push(
+      onSnapshot(doc(db, 'users', this.uid), (s) => this.labels.set((s.data()?.['moodLabels'] as Partial<Record<Mood, string>>) ?? {}), (e) => this.fail('perfil', e)),
+
+      onSnapshot(doc(db, 'statuses', this.uid), WITH_METADATA, (s) => {
+        const st = (s.data() as StatusDoc | undefined) ?? null;
+        this.myStatus.set(st);
+        // Primeira carga num aparelho novo: começa o rascunho a partir do que já foi compartilhado.
+        if (st && this.draft().mood === null) {
+          this.setDraft({ mood: st.mood, note: st.note, topics: st.topics, viewers: st.viewers, sharedAt: null });
+        }
+        if (isAnswer(s)) this.answer('status');
+      }, (e) => this.fail('status', e, 'status')),
+
+      // WITH_METADATA: avisa de novo quando o servidor confirma uma escrita local.
+      onSnapshot(query(collection(db, 'connections'), where('members', 'array-contains', this.uid)), WITH_METADATA, (snap) => {
+        const next: Record<string, ConnDoc> = {};
+        const unconfirmed = new Set<string>();
+        snap.forEach((d) => {
+          if (d.metadata.hasPendingWrites) {
+            // Conexão que acabei de criar: até o servidor confirmar, as regras negam ler os dados da outra pessoa.
+            if (!this.connSubs.has(d.id)) return;
+            unconfirmed.add(d.id);
+          }
+          next[d.id] = d.data() as ConnDoc;
+        });
+        this.syncConnectionListeners(next, unconfirmed);
+        this.connections.set(next);
+        if (isAnswer(snap)) this.answer('connections');
+      }, (e) => this.fail('conexões', e, 'connections')),
+
+      onSnapshot(
+        query(collection(db, 'invites'), where('from', '==', this.uid), where('usedBy', '==', null), orderBy('createdAt', 'desc')),
+        (snap) => this.invites.set(snap.docs.map((d) => ({ code: d.id, data: d.data() as InviteDoc }))),
+        (e) => this.fail('convites', e),
+      ),
+
+      onSnapshot(
+        query(collection(db, 'requests'), where('to', '==', this.uid)),
+        WITH_METADATA,
+        (snap) => {
+          this.incomingRequestDocs.set(snap.docs.map((d) => ({ id: d.id, data: d.data() as RequestDoc })));
+          if (isAnswer(snap)) this.answer('requestsIn');
+        },
+        (e) => this.fail('pedidos recebidos', e, 'requestsIn'),
+      ),
+
+      onSnapshot(
+        query(collection(db, 'requests'), where('from', '==', this.uid)),
+        WITH_METADATA,
+        (snap) => {
+          this.outgoingRequestDocs.set(snap.docs.map((d) => ({ id: d.id, data: d.data() as RequestDoc })));
+          if (isAnswer(snap)) this.answer('requestsOut');
+        },
+        (e) => this.fail('pedidos enviados', e, 'requestsOut'),
+      ),
+
+      onSnapshot(
+        collection(db, 'users', this.uid, 'blocks'),
+        (snap) => this.blocked.set(
+          snap.docs.map((d) => ({ id: d.id, name: (d.data()['name'] as string) || 'Alguém' })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+        ),
+        (e) => this.fail('bloqueios', e),
+      ),
+    );
 
     try {
       // Cria o perfil só no primeiro login, com o nome que a pessoa digitou no cadastro.
@@ -206,62 +298,6 @@ export class FirestoreBackend implements Backend {
     } catch (e) {
       console.warn('[firestore] nome de usuário', e);
     }
-
-    this.globalSubs.push(
-      onSnapshot(doc(db, 'users', this.uid), (s) => this.labels.set((s.data()?.['moodLabels'] as Partial<Record<Mood, string>>) ?? {}), (e) => this.fail('perfil', e)),
-
-      onSnapshot(doc(db, 'statuses', this.uid), (s) => {
-        const st = (s.data() as StatusDoc | undefined) ?? null;
-        this.myStatus.set(st);
-        // Primeira carga num aparelho novo: começa o rascunho a partir do que já foi compartilhado.
-        if (st && this.draft().mood === null) {
-          this.setDraft({ mood: st.mood, note: st.note, topics: st.topics, viewers: st.viewers, sharedAt: null });
-        }
-      }, (e) => this.fail('status', e)),
-
-      // includeMetadataChanges: avisa de novo quando o servidor confirma uma escrita local.
-      onSnapshot(query(collection(db, 'connections'), where('members', 'array-contains', this.uid)), { includeMetadataChanges: true }, (snap) => {
-        const next: Record<string, ConnDoc> = {};
-        const unconfirmed = new Set<string>();
-        snap.forEach((d) => {
-          if (d.metadata.hasPendingWrites) {
-            // Conexão que acabei de criar: até o servidor confirmar, as regras negam ler os dados da outra pessoa.
-            if (!this.connSubs.has(d.id)) return;
-            unconfirmed.add(d.id);
-          }
-          next[d.id] = d.data() as ConnDoc;
-        });
-        this.syncConnectionListeners(next, unconfirmed);
-        this.connections.set(next);
-        this.loading.set(false);
-      }, (e) => this.fail('conexões', e)),
-
-      onSnapshot(
-        query(collection(db, 'invites'), where('from', '==', this.uid), where('usedBy', '==', null), orderBy('createdAt', 'desc')),
-        (snap) => this.invites.set(snap.docs.map((d) => ({ code: d.id, data: d.data() as InviteDoc }))),
-        (e) => this.fail('convites', e),
-      ),
-
-      onSnapshot(
-        query(collection(db, 'requests'), where('to', '==', this.uid)),
-        (snap) => this.incomingRequestDocs.set(snap.docs.map((d) => ({ id: d.id, data: d.data() as RequestDoc }))),
-        (e) => this.fail('pedidos recebidos', e),
-      ),
-
-      onSnapshot(
-        query(collection(db, 'requests'), where('from', '==', this.uid)),
-        (snap) => this.outgoingRequestDocs.set(snap.docs.map((d) => ({ id: d.id, data: d.data() as RequestDoc }))),
-        (e) => this.fail('pedidos enviados', e),
-      ),
-
-      onSnapshot(
-        collection(db, 'users', this.uid, 'blocks'),
-        (snap) => this.blocked.set(
-          snap.docs.map((d) => ({ id: d.id, name: (d.data()['name'] as string) || 'Alguém' })).sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
-        ),
-        (e) => this.fail('bloqueios', e),
-      ),
-    );
   }
 
   /** Garante o mapa público `usernames/{@} → uid` do usuário logado. */
@@ -297,6 +333,9 @@ export class FirestoreBackend implements Backend {
     this.connSubs.forEach((l) => l.forEach((u) => u()));
     this.intimateSubs.forEach((l) => l.forEach((u) => u()));
     this.retryTimers.forEach(clearTimeout);
+    this.answerTimers.forEach(clearTimeout);
+    this.answerTimers.clear();
+    this.answers.set(START_ANSWERS);
     this.globalSubs = [];
     this.connSubs.clear();
     this.intimateSubs.clear();
@@ -315,7 +354,31 @@ export class FirestoreBackend implements Backend {
     this.blocked.set([]);
     this.murals.set({});
     this.labels.set({});
-    this.loading.set(true);
+  }
+
+  // ---------- o que já respondeu ----------
+  /** Passa a esperar uma resposta, por tempo limitado: sem internet ela pode não vir, e o esqueleto não pode ficar preso. */
+  private waitFor(key: string): void {
+    this.answers.update((a) => ({ ...a, [key]: false }));
+    const wait = navigator.onLine === false ? ANSWER_WAIT_OFFLINE_MS : ANSWER_WAIT_MS;
+    clearTimeout(this.answerTimers.get(key));
+    this.answerTimers.set(key, setTimeout(() => this.answer(key), wait));
+  }
+
+  private answer(key: string): void {
+    clearTimeout(this.answerTimers.get(key));
+    this.answerTimers.delete(key);
+    // Chave que já saiu (conexão desfeita) não volta.
+    if (this.answers()[key] === false) this.answers.update((a) => ({ ...a, [key]: true }));
+  }
+
+  private forgetAnswers(match: (key: string) => boolean): void {
+    for (const [key, timer] of this.answerTimers) {
+      if (!match(key)) continue;
+      clearTimeout(timer);
+      this.answerTimers.delete(key);
+    }
+    this.answers.update((a) => Object.fromEntries(Object.entries(a).filter(([k]) => !match(k))));
   }
 
   // ---------- listeners por conexão ----------
@@ -325,6 +388,7 @@ export class FirestoreBackend implements Backend {
         subs.forEach((u) => u());
         this.connSubs.delete(id);
         this.closeIntimate(id);
+        this.forgetAnswers((k) => k.startsWith(`${id}/`));
       }
     }
     for (const [id, c] of Object.entries(next)) {
@@ -339,32 +403,43 @@ export class FirestoreBackend implements Backend {
 
   private openConnection(id: string, other: string): Unsub[] {
     const { doc, onSnapshot } = this.sdk;
+    const nameKey = `${id}/name`;
+    this.waitFor(nameKey);
     return [
-      onSnapshot(doc(this.db, 'users', other), (s) => {
-        const name = (s.data()?.['name'] as string | undefined) ?? 'Alguém';
-        this.names.update((n) => ({ ...n, [other]: name }));
-      }, () => {}),
-      this.watchStatus(other),
+      onSnapshot(doc(this.db, 'users', other), WITH_METADATA, (s) => {
+        const name = s.data()?.['name'] as string | undefined;
+        if (name) this.names.update((n) => ({ ...n, [other]: name }));
+        if (isAnswer(s)) this.answer(nameKey);
+      }, () => this.answer(nameKey)),
+      this.watchStatus(id, other),
       this.watchPart(id, other, 'wants'),
       this.watchPart(id, this.uid, 'wants'),
     ];
   }
 
   /** Status do outro: se negar acesso (não sou viewer), esconde e tenta de novo depois. */
-  private watchStatus(other: string): Unsub {
+  private watchStatus(id: string, other: string): Unsub {
     const { doc, onSnapshot } = this.sdk;
+    const key = `${id}/status`;
     let unsub: Unsub = () => {};
     let alive = true;
     const listen = () => {
       unsub = onSnapshot(
         doc(this.db, 'statuses', other),
-        (s) => this.statuses.update((m) => ({ ...m, [other]: (s.data() as StatusDoc | undefined) ?? null })),
+        WITH_METADATA,
+        (s) => {
+          this.statuses.update((m) => ({ ...m, [other]: (s.data() as StatusDoc | undefined) ?? null }));
+          if (isAnswer(s)) this.answer(key);
+        },
         () => {
           this.statuses.update((m) => ({ ...m, [other]: null }));
+          // Igual a quem não marcou: a tela não pode mostrar que não tenho acesso.
+          this.answer(key);
           if (alive) this.retryTimers.push(setTimeout(() => alive && listen(), RETRY_MS));
         },
       );
     };
+    this.waitFor(key);
     listen();
     return () => {
       alive = false;
@@ -375,10 +450,18 @@ export class FirestoreBackend implements Backend {
   private watchPart(connId: string, uid: string, part: Part): Unsub {
     const { doc, onSnapshot } = this.sdk;
     const key = `${connId}/${uid}/${part}`;
+    this.waitFor(key);
     return onSnapshot(
       doc(this.db, 'connections', connId, part, uid),
-      (s) => this.partDocs.update((w) => ({ ...w, [key]: (s.data() as PartDoc | undefined) ?? null })),
-      () => this.partDocs.update((w) => ({ ...w, [key]: null })),
+      WITH_METADATA,
+      (s) => {
+        this.partDocs.update((w) => ({ ...w, [key]: (s.data() as PartDoc | undefined) ?? null }));
+        if (isAnswer(s)) this.answer(key);
+      },
+      () => {
+        this.partDocs.update((w) => ({ ...w, [key]: null }));
+        this.answer(key);
+      },
     );
   }
 
@@ -393,8 +476,11 @@ export class FirestoreBackend implements Backend {
   /** Mural do casal: os recados mais novos, em tempo real. Abre e fecha junto com a parte íntima. */
   private watchMural(connId: string, other: string): Unsub {
     const { collection, query, orderBy, limit, onSnapshot } = this.sdk;
+    const key = `${connId}/mural`;
+    this.waitFor(key);
     return onSnapshot(
       query(collection(this.db, 'connections', connId, 'mural'), orderBy('createdAt', 'desc'), limit(MURAL_PAGE)),
+      WITH_METADATA,
       (snap) => {
         const posts = snap.docs.map((d): MuralPost => {
           // Recado recém-postado ainda sem a hora do servidor: usa a estimativa local.
@@ -404,8 +490,12 @@ export class FirestoreBackend implements Backend {
           };
         });
         this.murals.update((m) => ({ ...m, [other]: posts }));
+        if (isAnswer(snap)) this.answer(key);
       },
-      () => this.dropMural(other),
+      () => {
+        this.dropMural(other);
+        this.answer(key);
+      },
     );
   }
 
@@ -420,6 +510,7 @@ export class FirestoreBackend implements Backend {
     if (other) this.dropMural(other);
     // Some da memória também, não só da tela.
     this.partDocs.update((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith(`${id}/`) || k.endsWith('/wants'))));
+    this.forgetAnswers((k) => k.startsWith(`${id}/`) && /\/(intimate|facts|mural)$/.test(k));
   }
 
   // ---------- escrita ----------
@@ -815,7 +906,9 @@ export class FirestoreBackend implements Backend {
     await eraseLocalFirestore();
   }
 
-  private fail(what: string, e: unknown): void {
+  /** Erro também é resposta (`key`): a tela segue em vez de ficar no esqueleto. */
+  private fail(what: string, e: unknown, key?: string): void {
+    if (key) this.answer(key);
     console.warn(`[firestore] ${what}`, e);
     this.error.set(what);
   }

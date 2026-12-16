@@ -58,6 +58,22 @@ export interface PersonChanges {
   facts: Record<string, string>;
 }
 
+/**
+ * O que já chegou de cada pessoa. `false`: ainda não sei, a tela mostra o esqueleto. `true`: já
+ * respondeu, com dado, vazio ou erro. Sem acesso ao humor também é `true`, igual a quem não marcou:
+ * a tela não pode mostrar a diferença.
+ */
+export interface PersonReady {
+  name: boolean;
+  status: boolean;
+  /** As minhas barrinhas e as dela, com as íntimas quando o namoro está confirmado. */
+  wants: boolean;
+  facts: boolean;
+  mural: boolean;
+}
+
+export const ALL_READY: PersonReady = { name: true, status: true, wants: true, facts: true, mural: true };
+
 export interface Person {
   /** uid da outra pessoa (ou código do convite, se ainda pendente). */
   id: string;
@@ -77,10 +93,12 @@ export interface Person {
   myFacts: Record<string, string>;
   /** Últimas mudanças que ESSA pessoa salvou. */
   changes: SavedChange[];
+  ready: PersonReady;
 }
 
-export const bothConfirmed = (p: Person) => p.confirmedByMe && p.confirmedByThem;
-export const intimateOpen = (p: Person) => p.relation === 'namoro' && bothConfirmed(p);
+type Confirmations = Pick<Person, 'confirmedByMe' | 'confirmedByThem'>;
+export const bothConfirmed = (p: Confirmations) => p.confirmedByMe && p.confirmedByThem;
+export const intimateOpen = (p: Confirmations & Pick<Person, 'relation'>) => p.relation === 'namoro' && bothConfirmed(p);
 
 /** Recado no mural do casal (só existe em namoro confirmado pelos dois). */
 export interface MuralPost {
@@ -199,7 +217,12 @@ export interface Backend {
   readonly murals: Signal<Record<string, MuralPost[]>>;
   /** Fotos e humores novos (por enquanto só no modo demo). */
   readonly canCustomizeMoods: boolean;
+  /** true até eu saber quem são as minhas conexões. */
   readonly loading: Signal<boolean>;
+  /** O meu humor e as minhas conexões já responderam (com dado, vazio ou erro). */
+  readonly meReady: Signal<boolean>;
+  /** Os pedidos recebidos e os enviados já responderam. */
+  readonly requestsReady: Signal<boolean>;
   readonly error: Signal<string | null>;
 
   start(user: AuthUser): Promise<void>;

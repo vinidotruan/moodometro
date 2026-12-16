@@ -22,6 +22,8 @@ export class DataService {
   readonly me = this.backend.me;
   readonly people = this.backend.people;
   readonly loading = this.backend.loading;
+  readonly meReady = this.backend.meReady;
+  readonly requestsReady = this.backend.requestsReady;
   readonly error = this.backend.error;
   readonly connectedPeople = computed(() => this.people().filter((p) => !p.pending));
   readonly canCustomizeMoods = this.backend.canCustomizeMoods;

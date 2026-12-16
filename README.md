@@ -28,7 +28,7 @@ Rotas (hash routing, `#/hoje` etc.):
 
 As telas só falam com `src/app/core/data.service.ts`, que escolhe o backend:
 
-- `backend/local-backend.ts`: modo demo, dados no localStorage. Simula a outra pessoa confirmando a relação depois de 2 s.
+- `backend/local-backend.ts`: modo demo, dados no localStorage. Simula a outra pessoa confirmando a relação depois de 2 s. Em desenvolvimento dá pra fingir rede lenta, parte por parte, com a chave `mm.dev.atrasos` (o exemplo está no arquivo).
 - `backend/firestore-backend.ts`: modo firebase, tempo real com `onSnapshot`.
 
 ## Ambientes
