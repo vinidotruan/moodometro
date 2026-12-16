@@ -44,7 +44,7 @@ import { ToastService } from '../core/toast.service';
   `,
   styles: `
     .wrap {
-      min-height: 100dvh; box-sizing: border-box; max-width: 420px; margin: 0 auto; padding: var(--mm-space-8) var(--mm-space-6);
+      min-height: var(--mm-screen-h); box-sizing: border-box; max-width: 420px; margin: 0 auto; padding: var(--mm-space-8) var(--mm-space-6);
       display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: var(--mm-space-4);
     }
     mm-button { align-self: stretch; }

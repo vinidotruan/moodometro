@@ -50,7 +50,7 @@ export interface ReportTarget {
   `,
   styles: `
     dialog {
-      box-sizing: border-box; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+      box-sizing: border-box; width: min(440px, calc(100vw - 32px)); max-height: calc(var(--mm-screen-h) - 32px); overflow: auto;
       padding: var(--mm-space-5); border: var(--mm-border-width) solid var(--mm-card-border); border-radius: var(--mm-radius-md);
       background: var(--mm-surface); color: var(--mm-text); box-shadow: var(--mm-shadow-md);
     }

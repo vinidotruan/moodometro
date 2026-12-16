@@ -78,9 +78,9 @@ import { MoodIconComponent } from '../../lib/ui';
     </main>
   `,
   styles: `
-    :host { display: block; min-height: 100dvh; }
+    :host { display: block; min-height: var(--mm-screen-h); }
     .wrap {
-      min-height: 100dvh; box-sizing: border-box; max-width: 420px; margin: 0 auto;
+      min-height: var(--mm-screen-h); box-sizing: border-box; max-width: 420px; margin: 0 auto;
       padding: var(--mm-space-8) var(--mm-space-6) var(--mm-space-6);
       display: flex; flex-direction: column; gap: var(--mm-space-8);
     }

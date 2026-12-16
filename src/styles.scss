@@ -35,6 +35,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+// iPhone: nada fica embaixo do relógio. Nos outros aparelhos o espaço é zero.
+:root { --mm-screen-h: calc(100dvh - env(safe-area-inset-top, 0px)); }
+body { padding-top: env(safe-area-inset-top, 0px); }
+
 :focus-visible {
   outline: 2px solid var(--mm-focus);
   outline-offset: 2px;

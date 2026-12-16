@@ -95,9 +95,9 @@ const NOTES = 3;
   styles: `
     :host { display: block; }
     .win {
-      max-width: 480px; margin: 0 auto; min-height: 100dvh;
+      max-width: 480px; margin: 0 auto; min-height: var(--mm-screen-h);
       display: flex; flex-direction: column; gap: var(--mm-space-6);
-      padding: calc(var(--mm-space-8) + env(safe-area-inset-top)) var(--mm-page-pad) calc(var(--mm-space-6) + env(safe-area-inset-bottom));
+      padding: var(--mm-space-8) var(--mm-page-pad) calc(var(--mm-space-6) + env(safe-area-inset-bottom));
     }
     .center { margin: auto; }
 

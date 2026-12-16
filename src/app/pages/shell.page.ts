@@ -20,7 +20,7 @@ import { ToastService } from '../core/toast.service';
     </div>
   `,
   styles: `
-    .app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; position: relative; --mm-tabs-h: calc(72px + env(safe-area-inset-bottom)); }
+    .app { max-width: 480px; margin: 0 auto; min-height: var(--mm-screen-h); display: flex; flex-direction: column; position: relative; --mm-tabs-h: calc(72px + env(safe-area-inset-bottom)); }
     .app.typing { --mm-tabs-h: 0px; }
     .content { flex: 1; }
     .tabs { position: sticky; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); }

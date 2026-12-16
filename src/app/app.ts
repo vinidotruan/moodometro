@@ -22,7 +22,7 @@ import { UpdateService } from './core/update.service';
   styles: `
     .test {
       margin: 0;
-      padding: calc(var(--mm-space-1) + env(safe-area-inset-top)) var(--mm-space-4) var(--mm-space-1);
+      padding: var(--mm-space-1) var(--mm-space-4);
       background: var(--mm-text);
       color: var(--mm-bg);
       font-size: var(--mm-text-xs);

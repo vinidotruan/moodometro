@@ -10,6 +10,8 @@
     // Roda antes da primeira pintura: aplica o tema com as mesmas regras do ThemeService
     // (salvo em mm.theme; valor desconhecido cai na lavanda; sem nada salvo, segue o sistema).
     (function (d, w) {
+      // No app de iPhone a página ocupa a tela toda; o espaço do relógio vem de env(safe-area-inset-*).
+      if (location.protocol == 'capacitor:') d.querySelector('meta[name="viewport"]').content += ', viewport-fit=cover';
       var bg = { lavanda: '#f8f5ff', algodao: '#fff8f2', brisa: '#f3faf8', mocha: '#1e1e2e' }, t;
       try { t = JSON.parse(localStorage.getItem('mm.theme') || 'null'); } catch (e) { t = null; }
       if (t) t = typeof t == 'string' && bg.hasOwnProperty(t) ? t : 'lavanda';
