@@ -103,30 +103,30 @@ const all: Demo[] = [];
 for (const a of DEMO_ACCOUNTS) all.push(await enter(a));
 for (const d of all) await clean(d);
 const who = (u: string) => all.find((d) => d.username === u)!;
-const [duda, lucas, ana, pedro, caio] = ['duda.demo', 'lucas.demo', 'ana.demo', 'pedro.demo', 'caio.demo'].map(who);
+const [mari, lucas, ana, pedro, caio] = ['mari.demo', 'lucas.demo', 'ana.demo', 'pedro.demo', 'caio.demo'].map(who);
 
-await connect(lucas, duda, 'namoro');
-await connect(ana, duda, 'amizade');
-await connect(pedro, duda, 'amizade');
-await ask(caio, duda, 'amizade');
+await connect(lucas, mari, 'namoro');
+await connect(ana, mari, 'amizade');
+await connect(pedro, mari, 'amizade');
+await ask(caio, mari, 'amizade');
 
-await save(lucas, duda, 'wants', { carinho: 90, atencao: 75, comida: 50 });
-await save(lucas, duda, 'intimate', { sexo: 60, intensidade: 35 });
-await save(duda, lucas, 'wants', { carinho: 70, atencao: 50, comida: 50 });
-await save(ana, duda, 'wants', { carinho: 40, conversa: 85, presente: 30, role: 80 }, ['conversa', 'role']);
-await save(lucas, duda, 'facts', { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' }, ['serie']);
-await save(duda, lucas, 'facts', { cor: 'Lilás' });
+await save(lucas, mari, 'wants', { carinho: 90, atencao: 75, comida: 50 });
+await save(lucas, mari, 'intimate', { sexo: 60, intensidade: 35 });
+await save(mari, lucas, 'wants', { carinho: 70, atencao: 50, comida: 50 });
+await save(ana, mari, 'wants', { carinho: 40, conversa: 85, presente: 30, role: 80 }, ['conversa', 'role']);
+await save(lucas, mari, 'facts', { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' }, ['serie']);
+await save(mari, lucas, 'facts', { cor: 'Lilás' });
 
 // Na ordem em que aconteceram: a hora é sempre a do servidor.
-await share(pedro, 'cansado', '', [duda]);
-await post(lucas, duda, 'Saudade de você');
-await share(ana, 'alegre', 'trabalho novo', [duda]);
-const tea = await post(duda, lucas, 'Comprei aquele chá que você gosta', '🍵');
+await share(pedro, 'cansado', '', [mari]);
+await post(lucas, mari, 'Saudade de você');
+await share(ana, 'alegre', 'trabalho novo', [mari]);
+const tea = await post(mari, lucas, 'Comprei aquele chá que você gosta', '🍵');
 await updateDoc(doc(lucas.db, tea.path), { reaction: '🥰' });
-await post(lucas, duda, 'Boa sorte na reunião hoje. Vai dar tudo certo!', '🍀');
+await post(lucas, mari, 'Boa sorte na reunião hoje. Vai dar tudo certo!', '🍀');
 await setDoc(doc(lucas.db, 'users', lucas.uid, 'moodPhotos', 'carente'), { photo: DEMO_PHOTO_CACHORRO, updatedAt: now() });
-await share(lucas, 'carente', 'nós dois', [duda], DEMO_PHOTO_CACHORRO);
-await share(duda, 'animado', 'a viagem', [lucas, ana]);
+await share(lucas, 'carente', 'nós dois', [mari], DEMO_PHOTO_CACHORRO);
+await share(mari, 'animado', 'a viagem', [lucas, ana]);
 
 await Promise.all(all.map((d) => terminate(d.db)));
 console.log(`Pronto em ${config.projectId}: ${all.map((d) => `@${d.username}`).join(', ')}`);

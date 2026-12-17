@@ -306,6 +306,18 @@ img[data-tela]:not([src]) { display: none; }
 .tela figcaption { padding: 18px 4px 0; text-align: center; }
 .tela figcaption p { margin-top: 6px; color: var(--mm-text-muted); font-size: 1rem; }
 
+/* Emoji virando foto: a cor do humor fica em volta da foto, como no app. */
+.trocas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 760px; margin-inline: auto; }
+.troca {
+  padding: 24px 16px 20px; border-radius: var(--radius-md); text-align: center;
+  background: var(--mm-surface); border: 1.5px solid var(--mm-card-border); box-shadow: var(--mm-shadow-md);
+}
+.troca__par { display: flex; align-items: center; justify-content: center; gap: 14px; color: var(--mm-text-muted); }
+.troca__emoji { display: grid; place-items: center; width: 64px; height: 64px; flex: none; border-radius: 50%; background: var(--c); font-size: 2.1rem; line-height: 1; }
+.troca img { width: 148px; height: 148px; border-radius: 50%; border: 8px solid var(--c); object-fit: cover; }
+.troca figcaption { margin-top: 14px; color: var(--mm-text-muted); }
+.troca figcaption b { color: var(--mm-text); }
+
 .fatos { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .fato,
 .opcao {
@@ -347,7 +359,7 @@ img[data-tela]:not([src]) { display: none; }
 /* Entrada ao rolar (só liga quando o app.js confirma que consegue revelar) */
 .reveal-on .reveal { opacity: 0; translate: 0 18px; transition: opacity 520ms var(--ease), translate 520ms var(--ease); }
 .reveal-on .reveal.is-in { opacity: 1; translate: 0 0; }
-.reveal-on .tela:nth-child(2), .reveal-on .fato:nth-child(2), .reveal-on .opcao:nth-child(2) { transition-delay: 70ms; }
+.reveal-on .tela:nth-child(2), .reveal-on .troca:nth-child(2), .reveal-on .fato:nth-child(2), .reveal-on .opcao:nth-child(2) { transition-delay: 70ms; }
 .reveal-on .tela:nth-child(3), .reveal-on .fato:nth-child(3), .reveal-on .opcao:nth-child(3) { transition-delay: 140ms; }
 .reveal-on .tela:nth-child(4) { transition-delay: 210ms; }
 
@@ -366,6 +378,7 @@ img[data-tela]:not([src]) { display: none; }
   .cta { display: flex; flex-wrap: wrap; justify-content: center; }
   .btn { padding-inline: 22px; gap: 4px 9px; }
   .fato, .opcao { padding: 24px; }
+  .trocas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fatos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .opcao .btn { align-self: flex-start; }
 }

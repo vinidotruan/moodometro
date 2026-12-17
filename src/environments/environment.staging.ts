@@ -9,11 +9,11 @@ import keys from './keys.staging.json' with { type: 'json' };
 const password = keys.demoPassword;
 
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  { username: 'duda.demo', name: 'Duda', password, hint: 'a conta completa: namoro, amizades e um pedido' },
-  { username: 'lucas.demo', name: 'Lucas', password, hint: 'namoro com Duda' },
-  { username: 'ana.demo', name: 'Ana', password, hint: 'amizade com Duda' },
-  { username: 'pedro.demo', name: 'Pedro', password, hint: 'amizade com Duda' },
-  { username: 'caio.demo', name: 'Caio', password, hint: 'pediu pra se conectar com Duda' },
+  { username: 'mari.demo', name: 'Mari', password, hint: 'a conta completa: namoro, amizades e um pedido' },
+  { username: 'lucas.demo', name: 'Lucas', password, hint: 'namoro com Mari' },
+  { username: 'ana.demo', name: 'Ana', password, hint: 'amizade com Mari' },
+  { username: 'pedro.demo', name: 'Pedro', password, hint: 'amizade com Mari' },
+  { username: 'caio.demo', name: 'Caio', password, hint: 'pediu pra se conectar com Mari' },
 ];
 
 /** Staging: projeto separado do Firebase, só com contas demo. */

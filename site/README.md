@@ -42,8 +42,9 @@ Se a hospedagem mudar, troque só essas 3.
 - Ficam em `img/telas/`, com o nome `{tema}-{tela}.webp`.
 - Temas: `lavanda`, `algodao`, `brisa`, `mocha`. Telas: `hoje`, `pessoas`, `quero`, `mural`, `perfil`.
 - Tamanho: 786×1704 (2x de 393×852).
-- Foram tiradas no modo demo do app (conta Duda, pessoas de mentira). Para refazer, use só o modo demo.
+- Foram tiradas no modo demo do app (conta Mari, pessoas de mentira). Para refazer, use só o modo demo.
 - `img/og.png` (1200×630) é a imagem de compartilhamento.
+- `img/humor/`: as fotos de exemplo da seção "Troca o emoji pela sua foto". As mesmas aparecem na tela `perfil`.
 
 ## Arquivos
 

@@ -41,7 +41,7 @@ As telas só falam com `src/app/core/data.service.ts`, que escolhe o backend:
 
 - `npm run seed:staging` ou `npm run seed:emulators` cria as contas demo, ou devolve todas ao estado inicial depois
   de um teste. Precisa do Node 22.18 ou mais novo.
-- As contas (`duda.demo`, `lucas.demo`, `ana.demo`, `pedro.demo`, `caio.demo`) aparecem na tela de entrar, e um toque entra.
+- As contas (`mari.demo`, `lucas.demo`, `ana.demo`, `pedro.demo`, `caio.demo`) aparecem na tela de entrar, e um toque entra.
   A senha vai dentro do app de propósito: **nunca** ponha dado real no staging.
 - **Chaves fora do git:** `src/environments/keys.alpha.json` e `keys.staging.json` são ignorados. Num clone novo, copie os
   modelos e preencha (a chave web está no console do Firebase, em Configurações do projeto):
