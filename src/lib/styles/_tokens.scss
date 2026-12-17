@@ -31,6 +31,13 @@
   --mm-shadow-sm: 0 1px 2px color-mix(in srgb, var(--mm-text) 6%, transparent);
   --mm-shadow-md: 0 8px 24px color-mix(in srgb, var(--mm-text) 8%, transparent);
   --mm-shadow-up: 0 -6px 20px color-mix(in srgb, var(--mm-text) 6%, transparent);
+  // A mesma sombra de cima, desenhada como degradê de 26px (de baixo pra cima). É pra quem tem nome
+  // próprio na transição de tela (a barra de abas): no iPhone, sombra pra fora da caixa corta a imagem.
+  --mm-shadow-up-fade: linear-gradient(to top,
+    color-mix(in srgb, var(--mm-text) 4.4%, transparent), color-mix(in srgb, var(--mm-text) 3%, transparent) 6px,
+    color-mix(in srgb, var(--mm-text) 1.9%, transparent) 11px, color-mix(in srgb, var(--mm-text) 1%, transparent) 16px,
+    color-mix(in srgb, var(--mm-text) 0.4%, transparent) 21px, transparent 26px);
+  --mm-skeleton-shine: color-mix(in srgb, var(--mm-surface) 70%, transparent);
   @include mm-moods-pastel;
 }
 
@@ -111,6 +118,8 @@
   --mm-shadow-sm: none;
   --mm-shadow-md: none;
   --mm-shadow-up: none;
+  --mm-shadow-up-fade: none;
+  --mm-skeleton-shine: color-mix(in srgb, var(--mm-text) 8%, transparent);
 
   // Os pastéis do Mocha já funcionam como fundo, com texto escuro por cima
   --mm-mood-alegre: var(--ctp-yellow);
@@ -158,6 +167,10 @@
   // peça da largura da tela (cartão, botão inteiro) encolhe menos, senão parece que afunda.
   --mm-press: 0.96;
   --mm-press-wide: 0.98;
+  // Esqueleto: o bloco no lugar do que ainda não chegou. O brilho que passa (--mm-skeleton-shine) é do tema.
+  --mm-skeleton: color-mix(in srgb, var(--mm-text) 9%, transparent);
   // Sombra na borda da tela que desliza por cima da outra (transição de tela).
   --mm-screen-edge: -12px 0 32px rgba(0, 0, 0, 0.14);
+  // A mesma sombra do outro lado, pra tela que entra vinda da esquerda (aba à esquerda).
+  --mm-screen-edge-left: 12px 0 32px rgba(0, 0, 0, 0.14);
 }

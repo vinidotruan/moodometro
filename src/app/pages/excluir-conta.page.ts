@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ButtonComponent } from '../../lib/ui';
+import { ButtonComponent, SkeletonComponent, SkeletonGroupComponent } from '../../lib/ui';
 import { AuthService } from '../core/auth/auth.service';
 import { AuthError } from '../core/auth/auth.types';
 import { DataService } from '../core/data.service';
@@ -11,7 +11,7 @@ import { DataService } from '../core/data.service';
  */
 @Component({
   selector: 'mm-excluir-conta-page',
-  imports: [ButtonComponent, RouterLink],
+  imports: [ButtonComponent, RouterLink, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="mm-page wrap">
@@ -46,7 +46,15 @@ import { DataService } from '../core/data.service';
         </section>
 
         @if (!auth.ready()) {
-          <p class="mm-muted">Carregando…</p>
+          <!-- Ainda não sei se tem alguém na conta: o desenho do formulário em bloco. -->
+          <div class="wait" aria-busy="true">
+            <mm-skeleton-group label="Carregando">
+              <p><mm-skeleton width="90%" /></p>
+              <p class="field"><mm-skeleton width="13em" /></p>
+              <mm-skeleton shape="block" height="48px" />
+              <mm-skeleton shape="pill" height="52px" />
+            </mm-skeleton-group>
+          </div>
         } @else if (auth.user()) {
           <form (submit)="$event.preventDefault(); remove(senha.value)">
             <p>Você está na conta <strong>{{ '@' + auth.user()!.username }}</strong>. <strong>Não tem como desfazer.</strong></p>
@@ -70,7 +78,7 @@ import { DataService } from '../core/data.service';
     ul { margin: var(--mm-space-2) 0 var(--mm-space-4); padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--mm-space-2); font-size: var(--mm-text-sm); }
     p { margin: 0; }
     a:not(.mm-back) { display: inline-flex; align-items: center; min-height: var(--mm-touch); font-weight: 700; color: var(--mm-primary-strong); }
-    form { display: flex; flex-direction: column; gap: var(--mm-space-3); }
+    form, .wait { display: flex; flex-direction: column; gap: var(--mm-space-3); }
     .field { display: flex; flex-direction: column; gap: var(--mm-space-2); font-weight: var(--mm-weight-label); font-size: var(--mm-text-sm); }
     .err { color: var(--mm-danger); font-size: var(--mm-text-sm); }
     .err:empty { display: none; }

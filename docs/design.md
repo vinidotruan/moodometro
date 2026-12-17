@@ -231,9 +231,28 @@ Regras do visual:
 - Toque: peça pequena (botão, chip, carinha, reação) encolhe pra `--mm-press` (0,96); peça da largura da tela (cartão, botão inteiro) pra `--mm-press-wide` (0,98). Exceção: o ícone da aba encolhe pra 0,88, porque só ele se mexe.
 - O que entra animado também sai animado, e a saída é mais curta (`--mm-duration`) que a entrada (200 ms): aviso, barra de salvar, campo "Seu nome", diálogo de denúncia.
 - Botão principal preso acima das abas usa `.mm-action-bar`. Enquanto ele está na tela, o aviso sobe (`--mm-toast-lift`) e nunca cobre o botão.
-- Abrir uma tela de dentro (Pessoas → Pessoa, Pessoa → modo janela, Perfil → Excluir conta) desliza ela inteira por cima, da direita, em 320 ms; a tela de fora recua 25% e esmaece. Voltar é o contrário, em 260 ms. É a única exceção ao teto de 200 ms: atravessa a tela toda. Trocar de aba não tem movimento, como nos apps nativos. As abas ficam paradas; só quando um dos lados não tem barra (modo janela, Excluir conta) ela desliza junto com a tela dela (lista `NO_TABS`). O sentido é decidido em `core/nav-transition.ts` (lista `PARENT`).
-- O movimento é o mesmo no Android e no iPhone porque é feito em CSS (View Transitions), não pela animação do sistema. Onde o WebView não tem View Transitions (iPhone abaixo do iOS 18), a tela troca seca.
+- Abrir uma tela de dentro (Pessoas → Pessoa, Pessoa → modo janela, Perfil → Excluir conta) desliza ela inteira por cima, da direita, em 320 ms; a tela de fora recua 25% e esmaece. Voltar é o contrário, em 260 ms. As telas que deslizam (esta e a troca de aba) são a exceção ao teto de 200 ms: atravessam a tela toda. As abas ficam paradas; só quando um dos lados não tem barra (modo janela, Excluir conta) ela desliza junto com a tela dela (lista `NO_TABS`). O sentido é decidido em `core/nav-transition.ts` (lista `PARENT`).
+- Trocar de aba desliza a tela nova por cima da atual, que fica parada embaixo, em 280 ms: mais curto que abrir uma tela de dentro, porque se troca de aba o tempo todo, mas dá pra ver a tela chegando. Ela vem do lado em que a aba está na barra: Hoje → Pessoas entra da direita, Pessoas → Hoje entra da esquerda. A página de uma pessoa conta como aba Pessoas. A barra de abas não desliza nem pisca, e aceita toque durante o movimento: tocar em outra aba no meio troca na hora pra ela. A ordem das abas está em `core/nav-transition.ts` (lista `TABS`) e tem que ser a mesma de `shell.page.ts`. Pedido do Ruan em 16/12/2026; antes a troca de aba era seca.
+- O movimento é o mesmo no site, no Android e no iPhone porque é feito em CSS (View Transitions), não pela animação do sistema. O gesto de voltar do Safari já anima sozinho, e aí o app não anima por cima. Onde o WebView não tem View Transitions (iPhone abaixo do iOS 18), a tela troca seca.
+- Quem tem nome próprio na transição (`view-transition-name`, hoje a barra de abas e o aviso) não pode ter sombra saindo da própria caixa: no WebKit do iPhone a imagem dele sai cortada durante o deslize (a barra ficava uns 28 px mais curta à direita e embaixo). Por isso a sombra de cima da barra de abas é o degradê `--mm-shadow-up-fade`, desenhado dentro da caixa `.tabs` do `shell.page.ts` (26 px a mais no topo, sem pegar toque), e o `box-shadow` do `mm-tab-bar` fica desligado ali. Visualmente é a mesma sombra. Conferido no Safari do simulador (iOS 27.3) em 16/12/2026.
 - Confirmação acontece onde a pessoa tocou: "Compartilhado" aparece no próprio botão, o coração do "Amei" pula uma vez. Aviso solto fica pra erro e pra o que não tem botão por perto.
+
+## Carregando: blocos no lugar do conteúdo (implementado em 2026-12-16)
+
+Pedido do Ruan: as coisas "apareciam" na tela. Agora o que depende do banco tem um bloco cinza no lugar, do mesmo tamanho, até chegar.
+
+- Peça: `mm-skeleton` (`src/lib/ui/skeleton`), formas `line` (linha de texto, ocupa a altura da linha em volta), `pill`, `block`, `circle`. Cor `--mm-skeleton`, brilho `--mm-skeleton-shine` (os 4 temas). `mm-skeleton-group` avisa o leitor de tela uma vez só ("Carregando…"); os blocos ficam escondidos dele.
+- Só aparece se demorar: o bloco fica invisível por 150 ms (`SKELETON_DELAY_MS`) e aí surge em 120 ms. O espaço já está guardado desde o primeiro quadro. O que chega antes disso entra direto, sem animação nenhuma.
+- Quando o bloco chegou a aparecer, o conteúdo entra em 180 ms (`.mm-arrive`, só opacidade). Quem cuida disso é `pending()`.
+- Chegadas próximas entram juntas: depois que a lista chega, a tela espera até 400 ms (`ARRIVE_TOGETHER_MS`) por nomes, humor e novidades, pra mostrar tudo de uma vez em vez de um pedaço por vez empurrando o resto. Passou disso, mostra o que tem e o resto fica em bloco. Quem cuida é `together()`. Os dois tempos foram ajustados só na rede lenta de mentira; falta medir com rede de verdade.
+- O que não depende do banco aparece na hora: título, opções de humor, campo do recado, barra de abas, botão de voltar, campo de escrever no mural.
+- Seção que pode nem existir (pedidos, Novidades, "O que fulano quer hoje", o aviso de pedido em Hoje) não guarda lugar. Se chega depois de a tela já estar à vista, abre o espaço em 240 ms (`.mm-grow-in`) em vez de pular.
+- Tamanhos: o cartão de pessoa em bloco tem 104 px, igual ao cartão com humor e hora. Cartão com assunto tem 125 px e sem humor 94 px: esse resto de diferença fica.
+- Privacidade: enquanto o humor não chega, o cartão não diz "Ainda não marcou". E "não marcou" e "não me deixou ver" são idênticos na tela, em bloco e depois dele.
+- Barrinhas e coisinhas não dão pra editar enquanto não chegam (escolha de clareza; o salvamento já é seguro sem isso).
+- Num deslize de tela o bloco aparece na hora, sem a espera: a tela nunca entra vazia pra encher no meio.
+- Movimento reduzido: o bloco fica parado, sem o brilho; a espera de 150 ms continua.
+- Pra ver: no modo demo em desenvolvimento, `localStorage.setItem('mm.dev.atrasos', '{"me":1500,"name":2500,"status":4000,"wants":3000,"facts":3500,"mural":5000,"requests":3000}')` e recarregar; `removeItem` pra desligar. Histórias em "UI/Skeleton" no Storybook.
 
 ## Vibração (implementada em 2026-12-16)
 

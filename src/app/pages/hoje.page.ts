@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ButtonComponent, ChipComponent, Mood, MoodPickerComponent } from '../../lib/ui';
+import { ButtonComponent, ChipComponent, Mood, MoodPickerComponent, pending, SkeletonComponent, SkeletonGroupComponent, together } from '../../lib/ui';
 import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
 import { HapticsService } from '../core/haptics.service';
@@ -26,7 +26,7 @@ function peopleText(n: number): string {
 
 @Component({
   selector: 'mm-hoje-page',
-  imports: [MoodPickerComponent, ChipComponent, ButtonComponent, RouterLink],
+  imports: [MoodPickerComponent, ChipComponent, ButtonComponent, RouterLink, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
@@ -35,28 +35,43 @@ function peopleText(n: number): string {
         <h1 class="mm-h1">Oi, {{ firstName() }}! Como você tá hoje?</h1>
       </header>
 
+      <!-- Pode nem existir: não guarda lugar. Chegando atrasado, abre o espaço aos poucos. -->
       @if (incoming().length) {
-        <a class="req-banner" routerLink="/pessoas">
-          <strong>{{ incoming().length === 1 ? 'Você tem 1 pedido de conexão' : 'Você tem ' + incoming().length + ' pedidos de conexão' }}</strong>
-          <span>Ver e responder</span>
-        </a>
+        <div [class.mm-grow-in]="banner.late()">
+          <a class="req-banner" routerLink="/pessoas">
+            <strong>{{ incoming().length === 1 ? 'Você tem 1 pedido de conexão' : 'Você tem ' + incoming().length + ' pedidos de conexão' }}</strong>
+            <span>Ver e responder</span>
+          </a>
+        </div>
       }
 
       <mm-mood-picker [moods]="data.moods()" [value]="me().mood" (valueChange)="setMood($event)" />
 
       <!-- "Quem vê" vem antes do recado: os nomes têm que estar à vista, acima do botão, na hora de compartilhar. -->
-      <div class="mm-field viewers">
+      <div class="mm-field viewers" [attr.aria-busy]="peopleState.waiting() ? true : null">
         <div class="viewers-head">
           <span class="mm-label" id="quem">Quem vê</span>
-          @if (people().length) {
-            <button type="button" class="toggle-all" (click)="toggleAllViewers()">
+          @if (peopleState.waiting()) {
+            <span class="toggle-all wait"><mm-skeleton width="6.5em" /></span>
+          } @else if (people().length) {
+            <button type="button" class="toggle-all" [class.mm-arrive]="peopleState.late()" (click)="toggleAllViewers()">
               {{ allSelected() ? 'Desmarcar todos' : 'Marcar todos' }}
             </button>
           }
         </div>
         <div class="mm-row" role="group" aria-labelledby="quem">
-          @for (p of people(); track p.id) {
-            <mm-chip [selected]="me().viewers.includes(p.id)" (selectedChange)="toggleViewer(p.id, $event)">{{ p.name }}</mm-chip>
+          @if (peopleState.waiting()) {
+            <mm-skeleton-group label="Carregando quem vê">
+              <mm-skeleton shape="pill" width="76px" height="44px" />
+              <mm-skeleton shape="pill" width="98px" height="44px" />
+              <mm-skeleton shape="pill" width="66px" height="44px" />
+            </mm-skeleton-group>
+          } @else {
+            @for (p of people(); track p.id) {
+              <mm-chip [class.mm-arrive]="peopleState.late()" [selected]="me().viewers.includes(p.id)" (selectedChange)="toggleViewer(p.id, $event)">
+                @if (p.ready.name) { {{ p.name }} } @else { <mm-skeleton width="2.5em" /> }
+              </mm-chip>
+            }
           }
         </div>
       </div>
@@ -74,8 +89,11 @@ function peopleText(n: number): string {
 
       <!-- Preso acima das abas: o botão principal aparece sem precisar rolar. -->
       <div class="cta mm-action-bar">
-        <mm-button size="lg" [block]="true" [disabled]="!me().mood" [loading]="sharing()" (click)="share()">
-          @if (justShared()) {
+        <mm-button size="lg" [block]="true" [disabled]="!me().mood || meState.waiting()" [loading]="sharing()" (click)="share()">
+          @if (meState.waiting()) {
+            <!-- O botão já está no lugar; o texto depende do que eu já compartilhei e de quem vê. -->
+            <mm-skeleton width="10em" />
+          } @else if (justShared()) {
             <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
             Compartilhado
           } @else {
@@ -85,10 +103,12 @@ function peopleText(n: number): string {
       </div>
       <!-- Quem usa leitor de tela ouve a confirmação que os outros veem no botão. -->
       <span class="mm-sr-only" role="status">{{ justShared() ? sharedAnnouncement() : '' }}</span>
-      @if (sharedLabel(); as s) {
-        <p class="mm-muted" style="text-align:center">{{ s }}</p>
+      @if (meState.waiting()) {
+        <p class="mm-muted" style="text-align:center" aria-hidden="true"><mm-skeleton width="15em" style="margin-inline:auto" /></p>
+      } @else if (sharedLabel(); as s) {
+        <p class="mm-muted" style="text-align:center" [class.mm-arrive]="meState.late()">{{ s }}</p>
       } @else if (!me().mood) {
-        <p class="mm-muted" style="text-align:center">Escolhe um humor pra compartilhar</p>
+        <p class="mm-muted" style="text-align:center" [class.mm-arrive]="meState.late()">Escolhe um humor pra compartilhar</p>
       }
     </div>
   `,
@@ -108,6 +128,7 @@ function peopleText(n: number): string {
       background: transparent; color: var(--mm-primary-strong); font: inherit; font-size: var(--mm-text-sm);
       font-weight: var(--mm-weight-label); cursor: pointer;
     }
+    .toggle-all.wait { display: inline-flex; align-items: center; cursor: default; }
     @media (hover: hover) {
       .toggle-all:hover { background: var(--mm-surface-raised); }
     }
@@ -132,6 +153,12 @@ export class HojePage {
   protected readonly me = this.data.me;
   protected readonly people = this.data.connectedPeople;
   protected readonly incoming = this.data.incomingRequests;
+  // O que chega depois de a tela já estar aberta entra suave; o que já estava, entra direto.
+  protected readonly meState = pending(() => this.data.meReady());
+  /** Os nomes chegam logo depois da lista: espera um instante pra as pílulas entrarem já com nome. */
+  private readonly peopleShown = together(() => !this.data.loading(), () => this.people().every((p) => p.ready.name));
+  protected readonly peopleState = pending(this.peopleShown);
+  protected readonly banner = pending(() => this.incoming().length > 0);
   protected readonly firstName = computed(() => this.auth.user()?.name.split(' ')[0] ?? 'você');
   protected readonly allSelected = computed(() => {
     const people = this.people();

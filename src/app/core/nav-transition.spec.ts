@@ -1,5 +1,5 @@
 import type { ActivatedRouteSnapshot, ViewTransitionInfo } from '@angular/router';
-import { direction, drillTransition, routePath, tabsSlideAlong } from './nav-transition';
+import { direction, routePath, screenTransition, tabsSlideAlong } from './nav-transition';
 
 /** Monta a cadeia de rotas do jeito que o roteador entrega: raiz sem caminho, depois os filhos. */
 function snapshot(...paths: string[]): ActivatedRouteSnapshot {
@@ -39,16 +39,33 @@ describe('nav-transition', () => {
     expect(direction('excluir-conta', 'perfil')).toBe('voltar');
   });
 
-  it('troca de aba e atalhos entre telas sem relação não têm sentido', () => {
-    expect(direction('hoje', 'pessoas')).toBeNull();
-    expect(direction('pessoas', 'perfil')).toBeNull();
+  it('trocar de aba entra do lado em que a aba está na barra', () => {
+    expect(direction('hoje', 'pessoas')).toBe('aba-direita');
+    expect(direction('pessoas', 'perfil')).toBe('aba-direita');
+    expect(direction('hoje', 'perfil')).toBe('aba-direita');
+    expect(direction('pessoas', 'hoje')).toBe('aba-esquerda');
+    expect(direction('perfil', 'convidar')).toBe('aba-esquerda');
+  });
+
+  it('a página de uma pessoa conta como aba Pessoas', () => {
+    expect(direction('pessoas/:id', 'hoje')).toBe('aba-esquerda');
+    expect(direction('pessoas/:id', 'perfil')).toBe('aba-direita');
+    // Pra lista da própria aba é voltar, não troca de aba.
+    expect(direction('pessoas/:id', 'pessoas')).toBe('voltar');
+  });
+
+  it('mesma aba e telas fora das abas não têm sentido', () => {
+    expect(direction('hoje', 'hoje')).toBeNull();
     expect(direction('pessoas/:id', 'pessoas/:id')).toBeNull();
     expect(direction('janela', 'hoje')).toBeNull();
-    expect(direction('pessoas/:id', 'hoje')).toBeNull();
+    expect(direction('entrar', 'hoje')).toBeNull();
+    expect(direction('convite/:code', 'pessoas')).toBeNull();
+    expect(direction('', 'hoje')).toBeNull();
   });
 
   it('a barra de abas só desliza junto quando um dos lados não tem barra', () => {
     expect(tabsSlideAlong('pessoas', 'pessoas/:id')).toBe(false);
+    expect(tabsSlideAlong('hoje', 'pessoas')).toBe(false);
     expect(tabsSlideAlong('pessoas/:id', 'janela')).toBe(true);
     expect(tabsSlideAlong('janela', 'pessoas/:id')).toBe(true);
     expect(tabsSlideAlong('excluir-conta', 'perfil')).toBe(true);
@@ -57,7 +74,7 @@ describe('nav-transition', () => {
   it('marca no <html> que a barra vai junto e tira a marca no fim', async () => {
     reducedMotion(false);
     const t = fakeTransition();
-    drillTransition(info(t.transition, ['', 'pessoas/:id'], ['janela']));
+    screenTransition(info(t.transition, ['', 'pessoas/:id'], ['janela']));
     expect(document.documentElement.dataset['mmNavTabs']).toBe('junto');
     t.finish();
     await t.transition.finished;
@@ -65,7 +82,7 @@ describe('nav-transition', () => {
     expect(document.documentElement.dataset['mmNavTabs']).toBeUndefined();
 
     const inside = fakeTransition();
-    drillTransition(info(inside.transition, ['', 'pessoas'], ['', 'pessoas/:id']));
+    screenTransition(info(inside.transition, ['', 'pessoas'], ['', 'pessoas/:id']));
     expect(document.documentElement.dataset['mmNavTabs']).toBeUndefined();
   });
 
@@ -78,7 +95,7 @@ describe('nav-transition', () => {
   it('marca o sentido no <html> e tira a marca quando o movimento acaba', async () => {
     reducedMotion(false);
     const t = fakeTransition();
-    drillTransition(info(t.transition, ['', 'pessoas'], ['', 'pessoas/:id']));
+    screenTransition(info(t.transition, ['', 'pessoas'], ['', 'pessoas/:id']));
     expect(document.documentElement.dataset['mmNav']).toBe('abrir');
     expect(t.skip).not.toHaveBeenCalled();
     t.finish();
@@ -87,19 +104,41 @@ describe('nav-transition', () => {
     expect(document.documentElement.dataset['mmNav']).toBeUndefined();
   });
 
-  it('troca de aba pula o movimento', () => {
+  it('troca de aba marca o lado no <html>, deixa a barra parada e tira a marca no fim', async () => {
     reducedMotion(false);
     const t = fakeTransition();
-    drillTransition(info(t.transition, ['', 'hoje'], ['', 'pessoas']));
+    screenTransition(info(t.transition, ['', 'hoje'], ['', 'pessoas']));
+    expect(t.skip).not.toHaveBeenCalled();
+    expect(document.documentElement.dataset['mmNav']).toBe('aba-direita');
+    expect(document.documentElement.dataset['mmNavTabs']).toBeUndefined();
+    t.finish();
+    await t.transition.finished;
+    await Promise.resolve();
+    expect(document.documentElement.dataset['mmNav']).toBeUndefined();
+
+    const back = fakeTransition();
+    screenTransition(info(back.transition, ['', 'pessoas'], ['', 'hoje']));
+    expect(document.documentElement.dataset['mmNav']).toBe('aba-esquerda');
+  });
+
+  it('tela sem relação com a anterior pula o movimento', () => {
+    reducedMotion(false);
+    const t = fakeTransition();
+    screenTransition(info(t.transition, ['entrar'], ['', 'hoje']));
     expect(t.skip).toHaveBeenCalledOnce();
     expect(document.documentElement.dataset['mmNav']).toBeUndefined();
   });
 
-  it('movimento reduzido pula até a ida e a volta', () => {
+  it('movimento reduzido pula a ida, a volta e a troca de aba', () => {
     reducedMotion(true);
     const t = fakeTransition();
-    drillTransition(info(t.transition, ['', 'pessoas/:id'], ['', 'pessoas']));
+    screenTransition(info(t.transition, ['', 'pessoas/:id'], ['', 'pessoas']));
     expect(t.skip).toHaveBeenCalledOnce();
+    expect(document.documentElement.dataset['mmNav']).toBeUndefined();
+
+    const tab = fakeTransition();
+    screenTransition(info(tab.transition, ['', 'hoje'], ['', 'pessoas']));
+    expect(tab.skip).toHaveBeenCalledOnce();
     expect(document.documentElement.dataset['mmNav']).toBeUndefined();
   });
 
@@ -107,11 +146,31 @@ describe('nav-transition', () => {
     reducedMotion(false);
     const first = fakeTransition();
     const second = fakeTransition();
-    drillTransition(info(first.transition, ['', 'pessoas'], ['', 'pessoas/:id']));
-    drillTransition(info(second.transition, ['', 'pessoas/:id'], ['', 'pessoas']));
+    screenTransition(info(first.transition, ['', 'pessoas'], ['', 'pessoas/:id']));
+    screenTransition(info(second.transition, ['', 'pessoas/:id'], ['', 'pessoas']));
     first.finish();
     await first.transition.finished;
     await Promise.resolve();
     expect(document.documentElement.dataset['mmNav']).toBe('voltar');
+  });
+
+  it('toques seguidos em várias abas: vale a última, e a marca só sai quando ela acaba', async () => {
+    reducedMotion(false);
+    const a = fakeTransition();
+    const b = fakeTransition();
+    const c = fakeTransition();
+    screenTransition(info(a.transition, ['', 'hoje'], ['', 'pessoas']));
+    screenTransition(info(b.transition, ['', 'pessoas'], ['', 'perfil']));
+    screenTransition(info(c.transition, ['', 'perfil'], ['', 'hoje']));
+    expect(document.documentElement.dataset['mmNav']).toBe('aba-esquerda');
+    a.finish();
+    b.finish();
+    await b.transition.finished;
+    await Promise.resolve();
+    expect(document.documentElement.dataset['mmNav']).toBe('aba-esquerda');
+    c.finish();
+    await c.transition.finished;
+    await Promise.resolve();
+    expect(document.documentElement.dataset['mmNav']).toBeUndefined();
   });
 });

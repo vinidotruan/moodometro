@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
-import { ButtonComponent, moodColor, moodDef, MoodIconComponent } from '../../lib/ui';
+import { ButtonComponent, moodColor, moodDef, MoodIconComponent, pending, SkeletonComponent, SkeletonGroupComponent } from '../../lib/ui';
 import { DataService, intimateOpen, relativeTime } from '../core/data.service';
 
 /** Quantos recados cabem na janela sem rolar. */
@@ -12,7 +12,7 @@ const NOTES = 3;
  */
 @Component({
   selector: 'mm-janela-page',
-  imports: [ButtonComponent, MoodIconComponent],
+  imports: [ButtonComponent, MoodIconComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
@@ -26,31 +26,47 @@ const NOTES = 3;
           </nav>
         }
 
-        <section class="hero" aria-live="polite">
-          <p class="eyebrow">{{ p.name }} hoje</p>
-          <span class="bubble" [class.empty]="!p.mood">
-            @if (p.mood; as m) {
-              <mm-mood-icon [mood]="m" [size]="104" />
-            } @else {
-              <span class="dots" aria-hidden="true">…</span>
-            }
-          </span>
-          @if (p.mood) {
-            <h1 class="mood">{{ moodLabel() }}</h1>
-            @if (p.topic) {
-              <p class="topic">Quer falar sobre: {{ p.topic }}</p>
-            }
-            @if (when()) {
-              <p class="when">{{ when() }}</p>
-            }
+        <section class="hero" aria-live="polite" [class.mm-arrive]="found.late()" [attr.aria-busy]="p.ready.status ? null : true">
+          <p class="eyebrow">@if (p.ready.name) { {{ p.name }} hoje } @else { <mm-skeleton width="7em" /> }</p>
+          @if (!p.ready.status) {
+            <!-- Ainda não sei o humor: nada de "não marcou" antes da hora. -->
+            <mm-skeleton-group label="Carregando o humor">
+              <mm-skeleton class="bubble-wait" shape="circle" width="168px" height="168px" />
+              <div class="mood none"><mm-skeleton width="9em" /></div>
+            </mm-skeleton-group>
           } @else {
-            <h1 class="mood none">Ainda não marcou o humor hoje</h1>
+            <span class="bubble" [class.empty]="!p.mood" [class.mm-arrive]="status.late()">
+              @if (p.mood; as m) {
+                <mm-mood-icon [mood]="m" [size]="104" />
+              } @else {
+                <span class="dots" aria-hidden="true">…</span>
+              }
+            </span>
+            @if (p.mood) {
+              <h1 class="mood" [class.mm-arrive]="status.late()">{{ moodLabel() }}</h1>
+              @if (p.topic) {
+                <p class="topic">Quer falar sobre: {{ p.topic }}</p>
+              }
+              @if (when()) {
+                <p class="when">{{ when() }}</p>
+              }
+            } @else {
+              <h1 class="mood none" [class.mm-arrive]="status.late()">Ainda não marcou o humor hoje</h1>
+            }
           }
         </section>
 
         <section class="notes" aria-labelledby="mm-janela-recados">
           <h2 id="mm-janela-recados" class="label">Últimos recados</h2>
-          @if (notes().length === 0) {
+          @if (!p.ready.mural) {
+            <mm-skeleton-group label="Carregando recados">
+              <div class="list-wait">
+                @for (i of [1, 2]; track i) {
+                  <div class="note"><span class="body"><span class="text"><mm-skeleton [width]="i === 1 ? '11em' : '8em'" /></span><span class="meta"><mm-skeleton width="5em" /></span></span></div>
+                }
+              </div>
+            </mm-skeleton-group>
+          } @else if (notes().length === 0) {
             <p class="none-yet">Nenhum recado no mural ainda.</p>
           } @else {
             <ul>
@@ -79,9 +95,27 @@ const NOTES = 3;
           <mm-button variant="ghost" [block]="true" (click)="router.navigate(['/hoje'])">Abrir o app</mm-button>
         </footer>
       } @else if (data.loading()) {
-        <p class="mm-muted center">Carregando…</p>
+        <!-- Ainda não sei quem é o par: o desenho da janela em bloco, e o botão do app já funciona. -->
+        <mm-skeleton-group label="Carregando">
+          <section class="hero">
+            <p class="eyebrow"><mm-skeleton width="7em" /></p>
+            <mm-skeleton class="bubble-wait" shape="circle" width="168px" height="168px" />
+            <div class="mood none"><mm-skeleton width="9em" /></div>
+          </section>
+          <section class="notes">
+            <div class="label"><mm-skeleton width="8em" /></div>
+            <div class="list-wait">
+              @for (i of [1, 2]; track i) {
+                <div class="note"><span class="body"><span class="text"><mm-skeleton [width]="i === 1 ? '11em' : '8em'" /></span><span class="meta"><mm-skeleton width="5em" /></span></span></div>
+              }
+            </div>
+          </section>
+        </mm-skeleton-group>
+        <footer class="actions">
+          <mm-button variant="ghost" [block]="true" (click)="router.navigate(['/hoje'])">Abrir o app</mm-button>
+        </footer>
       } @else {
-        <section class="hero">
+        <section class="hero" [class.mm-arrive]="found.late()">
           <span class="bubble empty"><span class="dots" aria-hidden="true">♡</span></span>
           <h1 class="mood none">A janela abre com um namoro confirmado</h1>
           <p class="topic">Ela mostra o humor do seu par e os últimos recados do mural de vocês.</p>
@@ -99,7 +133,9 @@ const NOTES = 3;
       display: flex; flex-direction: column; gap: var(--mm-space-6);
       padding: var(--mm-space-8) var(--mm-page-pad) calc(var(--mm-space-6) + env(safe-area-inset-bottom));
     }
-    .center { margin: auto; }
+    .bubble-wait { margin-bottom: var(--mm-space-3); }
+    .list-wait { display: flex; flex-direction: column; gap: var(--mm-space-2); }
+    .list-wait .text { display: block; }
 
     .who { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mm-space-2); }
     .chip {
@@ -158,6 +194,9 @@ export class JanelaPage {
     const all = this.partners();
     return all.find((p) => p.id === this.com()) ?? all[0];
   });
+  // O que chega depois de a tela já estar aberta entra suave; o que já estava, entra direto.
+  protected readonly found = pending(() => !!this.partner() || !this.data.loading());
+  protected readonly status = pending(() => this.partner()?.ready.status ?? true);
   protected readonly moodLabel = computed(() => {
     const m = this.partner()?.mood;
     return m ? moodDef(m).label : '';

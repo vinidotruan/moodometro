@@ -11,3 +11,4 @@ export * from './tab-bar/tab-bar.component';
 export * from './mural/mural.component';
 export * from './feed/feed.component';
 export * from './couple-facts/couple-facts.component';
+export * from './skeleton/skeleton.component';
