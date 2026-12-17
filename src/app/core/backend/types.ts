@@ -33,7 +33,7 @@ export const FACTS: readonly CoupleFact[] = [
   { id: 'cor', label: 'Cor favorita', emoji: '🎨', example: 'Verde-água' },
   { id: 'serie', label: 'Série', emoji: '📺', example: 'A que eu sempre revejo' },
   { id: 'filme', label: 'Filme', emoji: '🎬', example: 'O que eu sei de cor' },
-  { id: 'musica', label: 'Música', emoji: '🎵', example: 'A que me lembra você' },
+  { id: 'musica', label: 'Música', emoji: '🎵', example: 'Nome ou link do Spotify', spotify: true },
   { id: 'comida', label: 'Comida', emoji: '🍝', example: 'Lasanha da minha vó' },
   { id: 'doce', label: 'Doce', emoji: '🍫', example: 'Brigadeiro de colher' },
   { id: 'tamanho', label: 'Roupa e calçado', emoji: '👟', example: 'Camiseta M, tênis 38' },
@@ -70,9 +70,10 @@ export interface PersonReady {
   wants: boolean;
   facts: boolean;
   mural: boolean;
+  bell: boolean;
 }
 
-export const ALL_READY: PersonReady = { name: true, status: true, wants: true, facts: true, mural: true };
+export const ALL_READY: PersonReady = { name: true, status: true, wants: true, facts: true, mural: true, bell: true };
 
 export interface Person {
   /** uid da outra pessoa (ou código do convite, se ainda pendente). */
@@ -95,7 +96,19 @@ export interface Person {
   myFacts: Record<string, string>;
   /** Últimas mudanças que ESSA pessoa salvou. */
   changes: SavedChange[];
+  /** O meu sininho com essa pessoa, que só existe no celular. `null`: não tem. */
+  bell?: Bell | null;
   ready: PersonReady;
+}
+
+/**
+ * Sininho: um documento com a hora da última novidade que a pessoa me mandou, e nada mais. O widget lê `url`
+ * sem login e sem abrir o app; quem sabe o endereço descobre a hora, então ele não sai do aparelho nem vai pra log.
+ */
+export interface Bell {
+  url: string;
+  /** Hora que o app já viu. */
+  at: string | null;
 }
 
 type Confirmations = Pick<Person, 'confirmedByMe' | 'confirmedByThem'>;
@@ -110,6 +123,8 @@ export interface MuralPost {
   photo?: string;
   /** Emoji em destaque, opcional: aparece grande no recado. */
   emoji?: string;
+  /** Desenho em traços (lib/ui/drawing), opcional. Vem sozinho, sem texto nem foto. */
+  drawing?: string;
   /** Reação de quem recebeu o recado (um emoji). Só a outra pessoa põe ou tira. */
   reaction?: string;
   /** Fui eu que escrevi. */
@@ -131,6 +146,9 @@ export const isMoodPhoto = isMuralPhoto;
 /** Emoji em destaque e reação: um emoji só. O limite é em caracteres porque um emoji composto ocupa vários. */
 export const MURAL_EMOJI_MAX = 16;
 export const isMuralEmoji = (e: unknown): e is string => typeof e === 'string' && e.length > 0 && e.length <= MURAL_EMOJI_MAX;
+/** O desenho some depois disto, dos dois lados. O mesmo prazo está nas regras do Firestore. */
+export const DRAWING_LIFE_MS = 30 * 24 * 60 * 60 * 1000;
+export const drawingExpired = (createdAt: string | null, now = Date.now()) => !!createdAt && Date.parse(createdAt) < now - DRAWING_LIFE_MS;
 /** Quantos recados o app carrega (os mais novos). Mantém a leitura barata no plano Spark. */
 export const MURAL_PAGE = 30;
 
@@ -247,7 +265,7 @@ export interface Backend {
   removeMood(id: Mood): Promise<void>;
 
   /** Recado com texto, foto, emoji em destaque, ou qualquer combinação. */
-  postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null): Promise<void>;
+  postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null): Promise<void>;
   /** Reage a um recado da OUTRA pessoa. null tira a reação. */
   reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void>;
   deleteMuralPost(personId: string, postId: string): Promise<void>;
@@ -296,6 +314,11 @@ export function relativeTime(iso: string | null): string | null {
   if (h < 24) return `há ${h} h`;
   const d = Math.round(h / 24);
   return d === 1 ? 'ontem' : `há ${d} dias`;
+}
+
+/** 128 bits ao acaso, no formato que as regras aceitam (bellAddress, em firestore.rules). */
+export function newBellAddress(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function newInviteCode(): string {

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
-import { ButtonComponent, moodColor, moodDef, MoodIconComponent, pending, SkeletonComponent, SkeletonGroupComponent } from '../../lib/ui';
+import { ButtonComponent, DrawingComponent, moodColor, moodDef, MoodIconComponent, pending, SkeletonComponent, SkeletonGroupComponent } from '../../lib/ui';
+import { APP_CONFIG } from '../core/config';
 import { DataService, intimateOpen, personMood, relativeTime } from '../core/data.service';
 
 /** Quantos recados cabem na janela sem rolar. */
@@ -12,7 +13,7 @@ const NOTES = 3;
  */
 @Component({
   selector: 'mm-janela-page',
-  imports: [ButtonComponent, MoodIconComponent, SkeletonComponent, SkeletonGroupComponent],
+  imports: [ButtonComponent, DrawingComponent, MoodIconComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
@@ -75,6 +76,9 @@ const NOTES = 3;
                   @if (n.photo; as src) {
                     <img [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : p.name)" />
                   }
+                  @if (n.drawing; as d) {
+                    <mm-drawing [value]="d" [label]="'Desenho de ' + (n.mine ? 'você' : p.name)" />
+                  }
                   @if (n.emoji; as e) {
                     <span class="emo" role="img" [attr.aria-label]="'Emoji em destaque: ' + e">{{ e }}</span>
                   }
@@ -92,6 +96,9 @@ const NOTES = 3;
 
         <footer class="actions">
           <mm-button size="lg" [block]="true" (click)="router.navigate(['/pessoas', p.id])">Deixar um recado</mm-button>
+          @if (canDraw) {
+            <mm-button variant="secondary" size="lg" [block]="true" (click)="router.navigate(['/desenho', p.id])">Mandar um desenho</mm-button>
+          }
           <mm-button variant="ghost" [block]="true" (click)="router.navigate(['/hoje'])">Abrir o app</mm-button>
         </footer>
       } @else if (data.loading()) {
@@ -169,6 +176,7 @@ const NOTES = 3;
       background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border); box-shadow: var(--mm-shadow-sm);
     }
     .note img { width: 56px; height: 56px; flex-shrink: 0; border-radius: var(--mm-radius-sm); object-fit: cover; display: block; }
+    .note mm-drawing { width: 132px; flex-shrink: 0; }
     .emo {
       flex-shrink: 0; font-size: 2rem; line-height: 1;
       font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
@@ -189,6 +197,7 @@ export class JanelaPage {
   protected readonly data = inject(DataService);
   protected readonly router = inject(Router);
 
+  protected readonly canDraw = !!APP_CONFIG.drawing;
   protected readonly partners = computed(() => this.data.people().filter((p) => !p.pending && intimateOpen(p)));
   protected readonly partner = computed(() => {
     const all = this.partners();
@@ -216,7 +225,7 @@ export class JanelaPage {
     if (!p) return [];
     return (this.data.murals()[p.id] ?? [])
       .slice(0, NOTES)
-      .map((m) => ({ id: m.id, text: m.text, photo: m.photo, emoji: m.emoji, mine: m.mine, when: relativeTime(m.createdAt) }));
+      .map((m) => ({ id: m.id, text: m.text, photo: m.photo, drawing: m.drawing, emoji: m.emoji, mine: m.mine, when: relativeTime(m.createdAt) }));
   });
 
   protected show(id: string): void {

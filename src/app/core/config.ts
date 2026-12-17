@@ -25,6 +25,9 @@
  */
 import { environment } from '../../environments/environment';
 
+/** Página pública que explica o que o app guarda e quem consegue ver. */
+export const PRIVACY_URL = 'https://vinidotruan.github.io/moodometro/privacidade.html';
+
 export interface FirebaseWebConfig {
   apiKey: string;
   authDomain: string;
@@ -36,6 +39,17 @@ export interface AppConfig {
   mode: 'demo' | 'firebase';
   firebase: FirebaseWebConfig | null;
   useEmulators: boolean;
+  /**
+   * Client ID do app no painel do Spotify (developer.spotify.com). É público: o login usa PKCE, sem segredo,
+   * e nenhum segredo do Spotify deve entrar aqui. Vazio: o botão "Escolher do meu Spotify" não aparece.
+   * Os endereços de volta cadastrados lá são <site>/spotify e com.moodometro.app://spotify, sem barra no fim.
+   */
+  spotifyClientId?: string;
+  /**
+   * Mandar desenho pelo mural. Só liga onde não existe dado real, até o mural ser cifrado de ponta a ponta:
+   * o desenho é íntimo e não vai em aberto pro banco de verdade (as regras de lá também recusam).
+   */
+  drawing?: boolean;
   /** Nome do ambiente de teste. Aparece na tela, pra ninguém confundir com o app de verdade. */
   testLabel?: string;
   /** Contas demo com entrada em um toque. NUNCA no ambiente de verdade: a senha vai dentro do app. */
@@ -51,5 +65,9 @@ export interface DemoAccount {
 }
 
 export const APP_CONFIG: AppConfig = environment;
+
+/** Endereço de um documento do banco pra quem lê sem o SDK (o widget). */
+export const documentUrl = (path: string) =>
+  `${APP_CONFIG.useEmulators ? 'http://localhost:8080' : 'https://firestore.googleapis.com'}/v1/projects/${APP_CONFIG.firebase?.projectId}/databases/(default)/documents/${path}`;
 
 export const isFirebaseMode = APP_CONFIG.mode === 'firebase' && APP_CONFIG.firebase !== null;

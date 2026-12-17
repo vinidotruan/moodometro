@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/cor
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { AuthError } from '../core/auth/auth.types';
-import { APP_CONFIG, DemoAccount } from '../core/config';
+import { APP_CONFIG, DemoAccount, PRIVACY_URL } from '../core/config';
 import { ThemeService } from '../core/theme.service';
 import { MoodIconComponent } from '../../lib/ui';
 
@@ -47,12 +47,24 @@ import { MoodIconComponent } from '../../lib/ui';
             [attr.autocomplete]="mode() === 'criar' ? 'new-password' : 'current-password'" />
         </label>
 
+        @if (mode() === 'criar') {
+          <div class="reveal" animate.enter="opening" animate.leave="closing">
+            <div class="age-wrap">
+              <label class="age">
+                <input type="checkbox" name="maior" [checked]="maior()" (change)="setMaior($any($event.target).checked)"
+                  [attr.aria-invalid]="faltaIdade() ? 'true' : null" [attr.aria-describedby]="faltaIdade() ? 'login-erro' : null" />
+                <span>Tenho 18 anos ou mais</span>
+              </label>
+            </div>
+          </div>
+        }
+
         <button type="submit" class="btn primary" [disabled]="busy()">
           @if (busy()) { <span class="spinner" aria-hidden="true"></span> }
           {{ mode() === 'criar' ? 'Criar conta' : 'Entrar' }}
         </button>
 
-        <p class="error" role="alert" aria-live="assertive">{{ error() }}</p>
+        <p id="login-erro" class="error" role="alert" aria-live="assertive">{{ error() }}</p>
 
         @if (demoAccounts.length) {
           <div class="demo" role="group" aria-label="Contas demo">
@@ -76,6 +88,7 @@ import { MoodIconComponent } from '../../lib/ui';
         <button type="button" class="theme" (click)="theme.toggle()">
           Tema: {{ theme.label() }}
         </button>
+        <a class="theme" [href]="privacyUrl" target="_blank" rel="noopener">Segurança e privacidade</a>
       </footer>
     </main>
   `,
@@ -127,12 +140,20 @@ import { MoodIconComponent } from '../../lib/ui';
     .seg button[aria-pressed='true'] { color: var(--mm-text); font-weight: 700; }
     /* "Seu nome" abre empurrando o resto pra baixo, em vez de aparecer de estalo. O recorte vale só durante o movimento. */
     .reveal { display: grid; grid-template-rows: 1fr; }
-    .reveal > .field { min-height: 0; }
+    .reveal > .field, .reveal > .age-wrap { min-height: 0; }
     .reveal.opening { animation: reveal 200ms var(--mm-ease); }
     .reveal.closing { animation: conceal var(--mm-duration) var(--mm-ease) forwards; }
-    .reveal.opening > .field, .reveal.closing > .field { clip-path: inset(0 -8px); }
+    .reveal.opening > .field, .reveal.closing > .field, .reveal.opening > .age-wrap, .reveal.closing > .age-wrap { clip-path: inset(0 -8px); }
     @keyframes reveal { from { grid-template-rows: 0fr; margin-top: calc(-1 * var(--mm-space-3)); opacity: 0; } }
     @keyframes conceal { to { grid-template-rows: 0fr; margin-top: calc(-1 * var(--mm-space-3)); opacity: 0; } }
+    /* Caixa dos 18 anos: a linha toda é o alvo de toque; o texto quebra e a caixa não encolhe. */
+    .age {
+      display: flex; align-items: center; gap: var(--mm-space-3); min-height: var(--mm-touch); cursor: pointer;
+      font-size: var(--mm-text-md); color: var(--mm-text); overflow-wrap: anywhere;
+    }
+    .age input { width: 24px; height: 24px; flex-shrink: 0; margin: 0; cursor: pointer; accent-color: var(--mm-primary-strong); }
+    .age input[aria-invalid='true'] { outline: 2px solid var(--mm-danger); outline-offset: 2px; }
+    .age input:focus-visible { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
     .error { min-height: 1.2em; margin: 0; color: var(--mm-danger); font-size: var(--mm-text-sm); text-align: center; }
     .demo {
       margin: 0; padding: var(--mm-space-3); border-radius: var(--mm-radius-md);
@@ -144,9 +165,9 @@ import { MoodIconComponent } from '../../lib/ui';
       display: block; width: 100%; min-height: var(--mm-touch); padding: var(--mm-space-2) 0; border: 0; background: transparent;
       color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
-    .foot { display: flex; justify-content: center; margin-top: auto; }
+    .foot { display: flex; flex-direction: column; align-items: center; margin-top: auto; }
     .theme {
-      min-height: var(--mm-touch); padding: 0 var(--mm-space-4); border-radius: var(--mm-radius-pill);
+      display: inline-flex; align-items: center; min-height: var(--mm-touch); padding: 0 var(--mm-space-4); border-radius: var(--mm-radius-pill);
       background: transparent; border: 0; color: var(--mm-text-muted); font: inherit; font-size: var(--mm-text-sm); cursor: pointer;
     }
     .spinner {
@@ -160,19 +181,39 @@ export class LoginPage {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
+  protected readonly privacyUrl = PRIVACY_URL;
 
   protected readonly mode = signal<'entrar' | 'criar'>('entrar');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
+  // Só a trava na tela: nada do aceite é guardado nem enviado.
+  protected readonly maior = signal(false);
+  protected readonly faltaIdade = signal(false);
 
   protected readonly demoAccounts = APP_CONFIG.demoAccounts ?? [];
 
   protected setMode(m: 'entrar' | 'criar'): void {
     this.mode.set(m);
     this.error.set('');
+    this.maior.set(false);
+    this.faltaIdade.set(false);
+  }
+
+  protected setMaior(v: boolean): void {
+    this.maior.set(v);
+    if (v && this.faltaIdade()) {
+      this.faltaIdade.set(false);
+      this.error.set('');
+    }
   }
 
   protected async submit(form: HTMLFormElement): Promise<void> {
+    if (this.mode() === 'criar' && !this.maior()) {
+      this.faltaIdade.set(true);
+      this.error.set('Pra criar a conta, marque que você tem 18 anos ou mais.');
+      (form.elements.namedItem('maior') as HTMLInputElement | null)?.focus();
+      return;
+    }
     const f = new FormData(form);
     const [username, password, name] = ['username', 'password', 'name'].map((k) => String(f.get(k) ?? ''));
     await this.enter(() => (this.mode() === 'criar' ? this.auth.signUp(username, name, password) : this.auth.signIn(username, password)));

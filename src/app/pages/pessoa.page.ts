@@ -1,20 +1,24 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, pending, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL,
-  SkeletonComponent, SkeletonGroupComponent, together, WantSliderComponent,
+  SkeletonComponent, SkeletonGroupComponent, spotifyTrackUrl, together, WantSliderComponent, WantsTodayComponent,
 } from '../../lib/ui';
 import {
-  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, personMood, relativeTime, wantArrow, WANTS,
+  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, personMood, relativeTime, WANTS,
 } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
+import { SpotifyPickerComponent } from '../components/spotify-picker.component';
+import { AskService } from '../core/ask.service';
+import { APP_CONFIG } from '../core/config';
 import { HapticsService } from '../core/haptics.service';
 import { fileToPhoto } from '../core/photo';
+import { SpotifyLoginService } from '../core/spotify/spotify-login.service';
 import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SkeletonComponent, SkeletonGroupComponent],
+  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SpotifyPickerComponent, SkeletonComponent, SkeletonGroupComponent, WantsTodayComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visible(); as p) {
@@ -66,30 +70,20 @@ import { ToastService } from '../core/toast.service';
             </div>
           }
 
+          <mm-wants-today [name]="p.name" [wants]="wantList()" [values]="p.theirWants" [personId]="p.id" [intimateOpen]="open()"
+            [changes]="p.changes" [loading]="!p.ready.wants" />
+
           @if (p.relation === 'namoro') {
             @if (open()) {
-              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural"
+              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural" [canDraw]="canDraw" (draw)="router.navigate(['/desenho', p.id])"
                 (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
               <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
               <mm-couple-facts [facts]="facts" [maxLength]="factMax" [partnerName]="p.name" [theirs]="p.theirFacts" [mine]="myFacts()"
-                [(editing)]="editingFacts" [disabled]="saving()" [loading]="!p.ready.facts" (edit)="editFact($event)" (save)="save()" />
+                [(editing)]="editingFacts" [disabled]="saving()" [loading]="!p.ready.facts" (edit)="editFact($event)" (save)="save()"
+                [spotifyPick]="spotify.available" (pickSpotify)="openSpotify()" />
             } @else {
               <p class="mural-locked" role="note">O mural e as coisinhas de vocês abrem quando os dois confirmarem o namoro.</p>
             }
-          }
-
-          <!-- Pode nem existir (a pessoa nunca salvou as barrinhas): não guarda lugar; chegando atrasado, abre aos poucos. -->
-          @if (theirSummary().length) {
-            <div [class.mm-grow-in]="summary.late()">
-              <section class="mm-field">
-                <h2 class="mm-h2" style="font-size:var(--mm-text-md)">O que {{ p.name }} quer hoje</h2>
-                <div class="mm-row">
-                  @for (w of theirSummary(); track w.id) {
-                    <span class="want-pill">{{ w.arrow }} {{ w.label }}</span>
-                  }
-                </div>
-              </section>
-            </div>
           }
 
           <h2 class="mm-h2">O que eu quero hoje</h2>
@@ -167,6 +161,9 @@ import { ToastService } from '../core/toast.service';
     }
     <!-- Fora do @if: ao bloquear, a pessoa some da lista e a janela precisa terminar de fechar. -->
     <mm-report-dialog [target]="reporting()" (closed)="reporting.set(null)" (sent)="reported($event.blocked)" />
+    @if (spotify.available) {
+      <mm-spotify-picker (picked)="pickSong($event)" (retry)="openSpotify()" (write)="writeSong()" />
+    }
   `,
   styles: `
     .title { flex: 1; min-width: 0; }
@@ -176,10 +173,6 @@ import { ToastService } from '../core/toast.service';
     .slider-wait .trk { height: var(--mm-touch); display: flex; align-items: center; }
     .slider-wait .trk mm-skeleton { width: 100%; }
     .slider-wait .ends { display: flex; justify-content: space-between; font-size: var(--mm-text-xs); }
-    .want-pill {
-      font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label); padding: 6px 12px; border-radius: var(--mm-radius-pill);
-      background: var(--mm-surface-raised);
-    }
     .box {
       display: flex; flex-direction: column; gap: var(--mm-space-2); padding: var(--mm-space-4);
       border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border);
@@ -215,7 +208,8 @@ export class PessoaPage {
   readonly id = input.required<string>();
   protected readonly data = inject(DataService);
   private readonly toast = inject(ToastService);
-  private readonly router = inject(Router);
+  private readonly ask = inject(AskService);
+  protected readonly router = inject(Router);
   private readonly haptics = inject(HapticsService);
   protected readonly busy = signal(false);
 
@@ -231,7 +225,6 @@ export class PessoaPage {
   );
   protected readonly visible = computed(() => (this.shown() ? this.person() : undefined));
   protected readonly found = pending(() => !!this.visible() || !(this.person() || this.data.loading()));
-  protected readonly summary = pending(() => !this.visible() || this.theirSummary().length > 0);
   /** Nome, humor ou barrinhas ainda chegando (mural e coisinhas avisam por conta própria). */
   protected readonly partsLoading = computed(() => {
     const r = this.person()?.ready;
@@ -251,27 +244,18 @@ export class PessoaPage {
     const p = this.person();
     return p ? personMood(p) : null;
   });
+  protected readonly canDraw = !!APP_CONFIG.drawing;
   protected readonly posting = signal(false);
   protected readonly notePhoto = signal<string | null>(null);
   protected readonly mural = computed<MuralNote[]>(() =>
     (this.data.murals()[this.id()] ?? []).map((m) => ({
-      id: m.id, text: m.text, photo: m.photo, emoji: m.emoji, reaction: m.reaction, mine: m.mine, when: relativeTime(m.createdAt),
+      id: m.id, text: m.text, photo: m.photo, drawing: m.drawing, emoji: m.emoji, reaction: m.reaction, mine: m.mine, when: relativeTime(m.createdAt),
     })),
   );
   protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? ''));
+  protected readonly wantList = computed(() => WANTS[this.person()?.relation ?? 'amizade']);
   protected readonly basic = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => !w.intimate));
   protected readonly intimate = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => w.intimate));
-
-  protected readonly theirSummary = computed(() => {
-    const p = this.person();
-    if (!p) return [];
-    return WANTS[p.relation]
-      .filter((w) => p.theirWants[w.id] !== undefined && (!w.intimate || this.open()))
-      .map((w) => {
-        const v = p.theirWants[w.id];
-        return { id: w.id, label: w.label, arrow: wantArrow(v) };
-      });
-  });
 
   // ---------- o que eu mudei e ainda não salvei (zera ao trocar de pessoa) ----------
   protected readonly facts = FACTS;
@@ -310,6 +294,39 @@ export class PessoaPage {
     this.factDraft.update((d) => ({ ...d, [id]: value }));
   }
 
+  // ---------- música escolhida no Spotify ----------
+  protected readonly spotify = inject(SpotifyLoginService);
+  private readonly coupleFacts = viewChild(CoupleFactsComponent);
+
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => {
+        const draft = this.spotify.resume(id);
+        if (!draft) return;
+        this.wantDraft.set(draft.wants);
+        this.factDraft.set(draft.facts);
+        this.editingFacts.set(true);
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.spotify.close());
+  }
+
+  protected openSpotify(): void {
+    void this.spotify.start({ personId: this.id(), wants: this.wantDraft(), facts: this.factDraft() });
+  }
+
+  /** Entra no rascunho como se a pessoa tivesse colado o link: quem guarda é o Salvar. */
+  protected pickSong(trackId: string): void {
+    this.editFact({ id: 'musica', value: spotifyTrackUrl(trackId) });
+    this.coupleFacts()?.focusSpotify();
+  }
+
+  protected writeSong(): void {
+    this.editingFacts.set(true);
+    this.coupleFacts()?.focusSpotify();
+  }
+
   protected discard(): void {
     this.wantDraft.set({});
     this.factDraft.set({});
@@ -338,8 +355,8 @@ export class PessoaPage {
   }
 
   /** Antes salvava sozinho: avisa pra ninguém sair achando que já foi. */
-  canLeave(): boolean {
-    return !this.dirty() || this.saving() || confirm('Você mudou coisas e não salvou. Sair mesmo assim?');
+  canLeave(): boolean | Promise<boolean> {
+    return !this.dirty() || this.saving() || this.ask.confirm('Você mudou coisas e não salvou. Sair mesmo assim?', 'Sair');
   }
 
   protected relationLabel = (r: Relation) => RELATION_LABEL[r];
@@ -410,7 +427,7 @@ export class PessoaPage {
   }
 
   protected async block(name: string): Promise<void> {
-    if (!confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural e suas coisinhas são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`)) return;
+    if (!(await this.ask.confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural e suas coisinhas são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`, 'Bloquear'))) return;
     this.busy.set(true);
     try {
       await this.data.blockPerson(this.id(), name);

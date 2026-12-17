@@ -1,16 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/ui';
+import { AskService } from '../core/ask.service';
 import { AuthService } from '../core/auth/auth.service';
+import { PRIVACY_URL } from '../core/config';
 import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE } from '../core/data.service';
 import { fileToPhoto } from '../core/photo';
 import { HapticsService } from '../core/haptics.service';
 import { ThemeService } from '../core/theme.service';
 import { ToastService } from '../core/toast.service';
+import { WidgetService } from '../core/widget.service';
+import { LockSettingsComponent } from '../components/lock-settings.component';
 
 @Component({
   selector: 'mm-perfil-page',
-  imports: [ButtonComponent, MoodIconComponent, RouterLink],
+  imports: [ButtonComponent, LockSettingsComponent, MoodIconComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
@@ -44,6 +48,13 @@ import { ToastService } from '../core/toast.service';
           <span>Vibrar ao tocar</span>
           <span class="track" aria-hidden="true"></span>
         </button>
+      }
+      @if (widget.supported) {
+        <button type="button" class="switch" role="switch" data-haptic [attr.aria-checked]="widget.showNote()" (click)="widget.showNote.set(!widget.showNote())">
+          <span>Mostrar recado e assunto no widget<small>O widget fica na tela inicial: quem pegar o celular consegue ler.</small></span>
+          <span class="track" aria-hidden="true"></span>
+        </button>
+        <mm-lock-settings />
       }
 
       <h2 class="mm-h2">Meus humores</h2>
@@ -97,6 +108,7 @@ import { ToastService } from '../core/toast.service';
           <mm-button variant="ghost" [block]="true" (click)="reset()">Resetar dados da demo</mm-button>
         }
         <mm-button variant="secondary" size="lg" [block]="true" (click)="signOut()">Sair</mm-button>
+        <a class="delete calm" [href]="privacyUrl" target="_blank" rel="noopener">Segurança e privacidade</a>
         <a class="delete" routerLink="/excluir-conta">Excluir conta</a>
       </div>
     </div>
@@ -144,6 +156,7 @@ import { ToastService } from '../core/toast.service';
       content: ''; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%;
       background: var(--mm-surface); transition: transform 220ms var(--mm-ease);
     }
+    .switch small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--mm-text-muted); text-align: left; }
     .switch[aria-checked='true'] .track { background: var(--mm-primary-strong); }
     .switch[aria-checked='true'] .track::after { transform: translateX(18px); }
     .mood-row { display: flex; align-items: center; gap: var(--mm-space-3); }
@@ -173,6 +186,7 @@ import { ToastService } from '../core/toast.service';
       align-self: center; min-height: var(--mm-touch); display: inline-flex; align-items: center;
       font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-danger);
     }
+    .calm { color: var(--mm-primary-strong); }
     .add { display: flex; align-items: center; gap: var(--mm-space-2); }
     .add .mm-input.emoji { flex: 0 0 3.5rem; text-align: center; }
   `,
@@ -182,11 +196,14 @@ export class PerfilPage {
   protected readonly data = inject(DataService);
   protected readonly theme = inject(ThemeService);
   protected readonly haptics = inject(HapticsService);
+  protected readonly widget = inject(WidgetService);
   private readonly toast = inject(ToastService);
+  private readonly ask = inject(AskService);
   private readonly router = inject(Router);
 
   protected readonly initial = computed(() => (this.auth.user()?.name ?? '?').charAt(0).toUpperCase());
   protected readonly moodColor = moodColor;
+  protected readonly privacyUrl = PRIVACY_URL;
 
   protected async pickPhoto(id: Mood, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -219,7 +236,7 @@ export class PerfilPage {
   }
 
   protected async remove(id: Mood, label: string): Promise<void> {
-    if (!confirm(`Apagar o humor "${label}"?`)) return;
+    if (!(await this.ask.confirm(`Apagar o humor "${label}"?`, 'Apagar'))) return;
     await this.data.removeMood(id);
   }
 

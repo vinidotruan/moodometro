@@ -1,5 +1,5 @@
 import { ApplicationConfig, inject, isDevMode, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withHashLocation, withInMemoryScrolling, withViewTransitions } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withHashLocation, withInMemoryScrolling, withRouterConfig, withViewTransitions } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { HapticsService } from './core/haptics.service';
@@ -15,6 +15,8 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       withHashLocation(),
+      // Desistiu de sair na pergunta "não salvou": o voltar seguinte não pula uma tela.
+      withRouterConfig({ canceledNavigationResolution: 'computed' }),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
       withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: screenTransition }),
     ),

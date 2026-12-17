@@ -1,5 +1,7 @@
-import { Routes } from '@angular/router';
+import { Routes, UrlSegment } from '@angular/router';
+import type { DesenhoPage } from './pages/desenho.page';
 import type { PessoaPage } from './pages/pessoa.page';
+import { APP_CONFIG } from './core/config';
 import { redirectIfSignedIn, requireAuth } from './core/auth/auth.guard';
 
 export const routes: Routes = [
@@ -27,6 +29,20 @@ export const routes: Routes = [
     canActivate: [requireAuth],
     title: 'Janela · Moodômetro',
     loadComponent: () => import('./pages/janela.page').then((m) => m.JanelaPage),
+  },
+  {
+    // Papel na tela toda, fora do shell: a barra de abas ficaria debaixo do dedo.
+    // Sem id (toque no widget do desenho), vale o par.
+    matcher: (parts) => {
+      if (parts[0]?.path !== 'desenho' || parts.length > 2) return null;
+      const posParams: Record<string, UrlSegment> = parts[1] ? { id: parts[1] } : {};
+      return { consumed: parts, posParams };
+    },
+    canMatch: [() => !!APP_CONFIG.drawing],
+    canActivate: [requireAuth],
+    canDeactivate: [(page: DesenhoPage) => page.canLeave()],
+    title: 'Desenho · Moodômetro',
+    loadComponent: () => import('./pages/desenho.page').then((m) => m.DesenhoPage),
   },
   {
     path: '',

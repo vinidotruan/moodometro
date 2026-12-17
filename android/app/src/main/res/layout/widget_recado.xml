@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    tools:ignore="ContentDescription">
+
+    <ImageView
+        android:id="@+id/widget_fundo"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_fundo" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:weightSum="100">
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="37">
+
+            <ImageView
+                android:id="@+id/widget_lado_fundo"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_lado" />
+
+            <include layout="@layout/widget_lado" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_nota"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="63"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:id="@+id/widget_mural"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_texto"
+                android:textSize="13sp"
+                tools:text="Mural" />
+
+            <TextView
+                android:id="@+id/widget_recado"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="3"
+                android:textColor="@color/widget_texto"
+                android:textSize="16sp"
+                tools:text="Guardei o último pedaço de bolo pra você" />
+
+            <TextView
+                android:id="@+id/widget_recado_hora"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="@color/widget_texto"
+                android:textSize="13sp"
+                tools:text="hoje, 13:02" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

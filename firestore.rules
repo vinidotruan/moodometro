@@ -21,6 +21,9 @@ rules_version = '2';
 //                                       as suas; mesma trava da parte íntima
 //   connections/{a_b}/mural/{postId}    mural do casal: recados curtos; mesma trava da
 //                                       parte íntima (namoro confirmado pelos dois)
+//   connections/{a_b}/bell/{uid}        onde fica o sininho do widget desta pessoa
+//   bells/{endereço}                    o sininho: só a hora da última novidade. O widget lê sem login,
+//                                       então o endereço (128 bits ao acaso) é o segredo
 //
 // Princípio: o app esconde, mas quem decide é daqui. Rebaixar a relação pra amizade,
 // ou qualquer um retirar a confirmação, fecha a parte íntima na hora.
@@ -371,6 +374,30 @@ service cloud.firestore {
         // Apagar o próprio recado é sempre permitido, mesmo com o mural fechado.
         allow delete: if signedIn() && resource.data.author == me();
       }
+
+      // Endereço do sininho de cada um. O dono cria, com o namoro confirmado; a outra pessoa lê, pra poder tocar.
+      match /bell/{uid} {
+        // Ler e apagar valem pros dois, mesmo com o namoro desfeito: é assim que quem encerra limpa tudo.
+        allow read, delete: if signedIn() && isMember(get(connPath(id)).data);
+        allow create, update: if signedIn() && me() == uid
+          && isMember(get(connPath(id)).data)
+          && intimateOpen(get(connPath(id)).data)
+          && onlyKeys(['address'])
+          && bellAddress(incoming().address);
+      }
+    }
+
+    // ---------- sininho do widget ----------
+    // O widget não tem login: quem sabe o endereço lê a hora, e mais nada. Ninguém consegue listar.
+    // Só a hora do servidor entra, então não dá pra guardar conteúdo nem id aqui.
+    function bellAddress(a) { return a is string && a.matches('^[0-9a-f]{32}$'); }
+    match /bells/{address} {
+      allow get: if bellAddress(address);
+      allow create, update: if signedIn()
+        && bellAddress(address)
+        && onlyKeys(['at'])
+        && incoming().at == request.time;
+      allow delete: if signedIn() && bellAddress(address);
     }
 
     // Achar todos os MEUS recados, até de conexões já desfeitas, pra excluir a conta por inteiro.
