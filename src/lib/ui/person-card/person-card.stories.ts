@@ -11,7 +11,7 @@ const meta: Meta<PersonCardComponent> = {
     relation: { control: 'inline-radio', options: ['namoro', 'amizade'] },
     open: { action: 'open' },
   },
-  args: { name: 'Lucas', relation: 'namoro', mood: 'carente', topic: 'nós dois', when: 'há 20 min' },
+  args: { name: 'Dany', relation: 'namoro', mood: 'carente', topic: 'nós dois', when: 'há 20 min' },
   render: (args) => ({
     props: args,
     template: `<div style="max-width:350px"><mm-person-card [name]="name" [relation]="relation" [mood]="mood" [topic]="topic" [when]="when" (open)="open()" /></div>`,

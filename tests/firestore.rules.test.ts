@@ -170,6 +170,60 @@ describe('statuses', () => {
 });
 
 // ------------------------------------------------------------------
+describe('foto de perfil', () => {
+  const ref = (who: string, owner = 'alice') => doc(as(who), 'users', owner, 'moodPhotos', 'perfil');
+  const photo = (p: unknown = jpeg(2000)) => ({ photo: p, updatedAt: serverTimestamp() });
+
+  it('quem está conectado vê, estranho não; só o dono troca e tira', async () => {
+    await assertSucceeds(setDoc(ref('alice'), photo()));
+    for (const who of ['alice', 'bob', 'carol']) await assertSucceeds(getDoc(ref(who)));
+    await assertFails(getDoc(ref('eve')));
+    await assertFails(getDoc(ref('eve', 'bob'))); // nem descobre que não existe
+    await assertFails(getDoc(doc(anon(), 'users', 'alice', 'moodPhotos', 'perfil')));
+    for (const who of ['bob', 'eve']) {
+      await assertFails(setDoc(ref(who), photo()));
+      await assertFails(deleteDoc(ref(who)));
+    }
+    await assertFails(getDocs(collection(as('bob'), 'users', 'alice', 'moodPhotos'))); // a foto de perfil não abre as de humor
+    await assertSucceeds(setDoc(ref('alice'), photo(jpeg(3000))));
+    await assertSucceeds(deleteDoc(ref('alice')));
+  });
+  it('grande demais, outro formato, campo a mais ou hora inventada: recusa', async () => {
+    await assertSucceeds(setDoc(ref('alice'), photo(jpeg(32000))));
+    for (const p of [jpeg(32001), 'data:image/png;base64,AAAA', 'https://exemplo.com/foto.jpg', 123, '']) await assertFails(setDoc(ref('alice'), photo(p)));
+    await assertFails(setDoc(ref('alice'), { ...photo(), nome: 'x' }));
+    await assertFails(setDoc(ref('alice'), { photo: jpeg(2000), updatedAt: Timestamp.fromMillis(0) }));
+  });
+  it('bloquear, ou desfazer a conexão, fecha na hora pros dois', async () => {
+    await assertSucceeds(setDoc(ref('alice'), photo()));
+    await assertSucceeds(setDoc(ref('carol', 'carol'), photo()));
+    const db = as('alice');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', 'alice', 'blocks', 'carol'), { name: 'Carol', createdAt: serverTimestamp() });
+    for (const part of ['wants', 'intimate', 'facts', 'bell']) for (const uid of ['alice', 'carol']) batch.delete(doc(db, 'connections', AC, part, uid));
+    batch.delete(doc(db, 'connections', AC));
+    await assertSucceeds(batch.commit());
+    await assertFails(getDoc(ref('carol')));
+    await assertFails(getDoc(ref('alice', 'carol')));
+    await assertSucceeds(getDoc(ref('bob')));
+  });
+  it('só com pedido ou convite pendente, ainda não vê', async () => {
+    await assertSucceeds(setDoc(ref('alice'), photo()));
+    await assertSucceeds(setDoc(doc(as('eve'), 'requests', pairId('alice', 'eve')), {
+      from: 'eve', fromName: 'Eve', fromUsername: 'eve', to: 'alice', toUsername: 'alice', relation: 'amizade', createdAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(ref('eve')));
+  });
+  it('trocar a foto muda a hora do perfil no mesmo envio, sem mexer nos outros campos', async () => {
+    const db = as('alice');
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'users', 'alice', 'moodPhotos', 'perfil'), photo());
+    batch.update(doc(db, 'users', 'alice'), { updatedAt: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+  });
+});
+
+// ------------------------------------------------------------------
 describe('convites', () => {
   const invite = (from = 'alice', relation = 'amizade') => ({
     from, fromName: 'Alice', label: 'Dani', relation,
@@ -577,7 +631,7 @@ describe('mural (recados do casal)', () => {
     await assertFails(addDoc(col(as('carol')), note('carol')));
   });
 
-  it('amizade não tem mural', async () => {
+  it('amizade não abre o mural do casal', async () => {
     await assertFails(latest(as('alice'), AC));
     await assertFails(addDoc(col(as('alice'), AC), note('alice')));
     await assertFails(addDoc(col(as('carol'), AC), note('carol')));
@@ -689,6 +743,131 @@ describe('mural (recados do casal)', () => {
   it('com o mural fechado ninguém lista os recados do outro', async () => {
     await closeAB();
     await assertFails(getDocs(query(col(as('alice')), where('author', '==', 'bob'))));
+  });
+});
+
+// ------------------------------------------------------------------
+describe('mural da amizade', () => {
+  const note = (author: string, text = 'oi') => ({ author, text, createdAt: serverTimestamp() });
+  const col = (db: Firestore, conn = AC) => collection(db, 'connections', conn, 'friendship', 'wall', 'mural');
+  const ref = (db: Firestore, id: string, conn = AC) => doc(db, 'connections', conn, 'friendship', 'wall', 'mural', id);
+  const couple = (db: Firestore, conn: string) => collection(db, 'connections', conn, 'mural');
+  const latest = (c: ReturnType<typeof col>) => getDocs(query(c, orderBy('createdAt', 'desc'), limit(30)));
+  const lastWeek = (db: Firestore) => getDocs(query(col(db), where('createdAt', '>=', Timestamp.fromMillis(Date.now() - 7 * 24 * 3600 * 1000)), orderBy('createdAt', 'desc'), limit(30)));
+  const propose = (uid: string, conn: string, relation: string) => updateDoc(doc(as(uid), 'connections', conn), { relation, confirmedBy: { [uid]: true }, updatedAt: serverTimestamp() });
+  const confirm = (uid: string, conn: string) => updateDoc(doc(as(uid), 'connections', conn), { [`confirmedBy.${uid}`]: true, updatedAt: serverTimestamp() });
+  const old = (days: number) => Timestamp.fromMillis(Date.now() - days * 24 * 3600 * 1000);
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      await setDoc(ref(db, 'de-carol'), { author: 'carol', text: 'bora?', createdAt: Timestamp.now() });
+      await setDoc(ref(db, 'de-alice'), { author: 'alice', text: 'bora', createdAt: Timestamp.now() });
+      await setDoc(doc(db, 'connections', AB, 'mural', 'de-bob'), { author: 'bob', text: 'segredo do namoro', createdAt: Timestamp.now() });
+    });
+  });
+
+  it('amizade confirmada pelos dois: cada um lê, posta, reage e apaga o seu', async () => {
+    await assertSucceeds(latest(col(as('alice'))));
+    await assertSucceeds(lastWeek(as('carol')));
+    await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(2000), emoji: '💜' }));
+    await assertSucceeds(addDoc(col(as('carol')), { ...note('carol', ''), drawing: '1;10,500,330' }));
+    await assertSucceeds(updateDoc(ref(as('alice'), 'de-carol'), { reaction: '💜' }));
+    await assertFails(updateDoc(ref(as('alice'), 'de-alice'), { reaction: '💜' }));
+    await assertFails(updateDoc(ref(as('carol'), 'de-alice'), { text: 'mudei' }));
+    await assertFails(deleteDoc(ref(as('alice'), 'de-carol')));
+    await assertSucceeds(deleteDoc(ref(as('alice'), 'de-alice')));
+  });
+
+  it('vale o mesmo limite de conteúdo do mural do casal', async () => {
+    await assertFails(addDoc(col(as('alice')), note('carol')));
+    await assertFails(addDoc(col(as('alice')), note('alice', '')));
+    await assertFails(addDoc(col(as('alice')), note('alice', 'x'.repeat(281))));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(32001) }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice', ''), drawing: '<svg>' }));
+    await assertFails(addDoc(col(as('alice')), { ...note('alice'), createdAt: old(1) }));
+    await assertFails(setDoc(doc(as('alice'), 'connections', AC, 'friendship', 'outro'), { x: 1 }));
+    await assertFails(addDoc(collection(as('alice'), 'connections', AC, 'friendship', 'outro', 'mural'), note('alice')));
+  });
+
+  it('estranho, sem login e o namorado de um deles ficam de fora', async () => {
+    for (const db of [as('eve'), as('bob'), anon()]) {
+      await assertFails(latest(col(db)));
+      await assertFails(getDoc(ref(db, 'de-carol')));
+      await assertFails(addDoc(col(db), note('eve')));
+      await assertFails(updateDoc(ref(db, 'de-carol'), { reaction: '💜' }));
+      await assertFails(deleteDoc(ref(db, 'de-carol')));
+    }
+  });
+
+  it('amizade não confirmada pelos dois fica fechada', async () => {
+    await updateDoc(doc(as('carol'), 'connections', AC), { 'confirmedBy.carol': deleteField(), updatedAt: serverTimestamp() });
+    for (const [me, theirs] of [['alice', 'de-carol'], ['carol', 'de-alice']]) {
+      await assertFails(latest(col(as(me))));
+      await assertFails(getDoc(ref(as(me), theirs)));
+      await assertFails(addDoc(col(as(me)), note(me)));
+      await assertFails(updateDoc(ref(as(me), theirs), { reaction: '💜' }));
+    }
+    // Apagar o que é seu continua valendo.
+    await assertSucceeds(getDocs(query(col(as('carol')), where('author', '==', 'carol'))));
+    await assertSucceeds(deleteDoc(ref(as('carol'), 'de-carol')));
+  });
+
+  it('namoro rebaixado pra amizade: os recados do namoro ficam fechados, e só o namoro confirmado de novo os traz de volta', async () => {
+    await propose('bob', AB, 'amizade');
+    await confirm('alice', AB);
+    await assertSucceeds(latest(col(as('alice'), AB)));
+    await assertFails(latest(couple(as('alice'), AB)));
+    await assertFails(getDoc(doc(as('alice'), 'connections', AB, 'mural', 'de-bob')));
+    await assertFails(addDoc(couple(as('alice'), AB), note('alice')));
+    await assertSucceeds(addDoc(col(as('alice'), AB), note('alice')));
+    await propose('alice', AB, 'namoro');
+    await assertFails(latest(couple(as('alice'), AB)));
+    await confirm('bob', AB);
+    await assertSucceeds(latest(couple(as('alice'), AB)));
+  });
+
+  it('amizade que vira namoro: o que já estava continua à vista, e recado novo vai pro mural do casal', async () => {
+    await propose('alice', AC, 'namoro');
+    await assertFails(latest(col(as('carol'))));
+    await confirm('carol', AC);
+    await assertSucceeds(latest(col(as('carol'))));
+    await assertSucceeds(updateDoc(ref(as('carol'), 'de-alice'), { reaction: '💜' }));
+    await assertFails(addDoc(col(as('carol')), note('carol')));
+    await assertSucceeds(addDoc(couple(as('carol'), AC), note('carol')));
+  });
+
+  it('desenho com mais de 30 dias: qualquer um dos dois apaga, nos dois murais; recado e desenho novo, só o autor', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore;
+      const art = (author: string, days: number) => ({ author, text: '', drawing: '1;10,500,330', createdAt: old(days) });
+      await setDoc(ref(db, 'velho'), art('carol', 31));
+      await setDoc(ref(db, 'novo'), art('carol', 29));
+      await setDoc(ref(db, 'texto-velho'), { author: 'carol', text: 'oi', createdAt: old(31) });
+      await setDoc(doc(db, 'connections', AB, 'mural', 'velho'), art('bob', 31));
+    });
+    await assertFails(deleteDoc(ref(as('eve'), 'velho')));
+    await assertFails(deleteDoc(ref(as('alice'), 'novo')));
+    await assertFails(deleteDoc(ref(as('alice'), 'texto-velho')));
+    await assertSucceeds(deleteDoc(ref(as('alice'), 'velho')));
+    await assertSucceeds(deleteDoc(doc(as('alice'), 'connections', AB, 'mural', 'velho')));
+  });
+
+  it('denúncia de recado da amizade leva a cópia fiel', async () => {
+    const post = { author: 'carol', text: 'ofensa', createdAt: Timestamp.fromMillis(1_700_000_000_000) };
+    await env.withSecurityRulesDisabled(async (ctx) => setDoc(ref(ctx.firestore() as unknown as Firestore, 'p1'), post));
+    const send = (data: object) => addDoc(collection(as('alice'), 'reports'), {
+      from: 'alice', against: 'carol', againstName: 'Carol', reason: 'assedio', details: '', postId: 'p1', createdAt: serverTimestamp(), ...data,
+    });
+    await assertSucceeds(send({ post }));
+    await assertFails(send({ post: { ...post, text: 'inventado' } }));
+    await assertFails(send({ post, postId: 'nao-existe' }));
+  });
+
+  it('excluir a conta acha também os recados da amizade, na mesma busca de antes', async () => {
+    const mine = await assertSucceeds(getDocs(query(collectionGroup(as('carol'), 'mural'), where('author', '==', 'carol'))));
+    if (mine.size !== 1) throw new Error(`esperava 1 recado, veio ${mine.size}`);
+    await assertSucceeds(deleteDoc(mine.docs[0].ref));
   });
 });
 
@@ -832,6 +1011,16 @@ describe('denúncias', () => {
     await assertFails(send('bob', { ...report('bob', 'alice'), moodPhoto: jpeg(2001) }));
     await assertFails(send('carol', { ...report('carol', 'alice'), moodPhoto: jpeg(2000) })); // conectada, mas não vê o humor
     await assertFails(send('alice', { ...report('alice', 'bob'), moodPhoto: jpeg(2000) })); // ele não mostrou nada
+  });
+
+  it('foto de perfil denunciada: só igual à do banco, e só por quem está conectado', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'users', 'alice', 'moodPhotos', 'perfil'), { photo: jpeg(2000) });
+    });
+    await assertSucceeds(send('carol', { ...report('carol', 'alice'), profilePhoto: jpeg(2000) }));
+    await assertFails(send('carol', { ...report('carol', 'alice'), profilePhoto: jpeg(2001) }));
+    await assertFails(send('eve', { ...report('eve', 'alice'), profilePhoto: jpeg(2000) }));
+    await assertFails(send('alice', { ...report('alice', 'bob'), profilePhoto: jpeg(2000) })); // ele não tem foto
   });
 
   it('ninguém lê, muda ou apaga denúncia pelo app', async () => {

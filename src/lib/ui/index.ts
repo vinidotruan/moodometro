@@ -1,6 +1,7 @@
 export * from './mood';
 export * from './button/button.component';
 export * from './chip/chip.component';
+export * from './avatar/avatar.component';
 export * from './mood-icon/mood-icon.component';
 export * from './mood-card/mood-card.component';
 export * from './mood-picker/mood-picker.component';

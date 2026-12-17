@@ -13,6 +13,8 @@ const fake = vi.hoisted(() => {
     where: (field: string) => field,
     orderBy: () => '',
     limit: () => '',
+    Timestamp: { fromMillis: (n: number) => n },
+    deleteDoc: async () => undefined,
     onSnapshot: (ref: { path: string }, ...args: unknown[]) => {
       if (typeof args[0] !== 'function') args.shift();
       const l = { path: ref.path, next: args[0] as Fn, error: args[1] as Fn, on: true };

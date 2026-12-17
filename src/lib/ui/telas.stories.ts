@@ -57,7 +57,7 @@ export const Pessoas: Story = {
       <div style="flex:1;padding:28px 20px 16px;display:flex;flex-direction:column;gap:12px;overflow:auto">
         <h1 style="${h1}">Pessoas</h1>
         <p style="margin:0 0 4px;color:var(--mm-text-muted);font-size:14px">Como tá todo mundo hoje</p>
-        <mm-person-card name="Lucas" relation="namoro" mood="carente" topic="nós dois" when="há 20 min" />
+        <mm-person-card name="Dany" relation="namoro" mood="carente" topic="nós dois" when="há 20 min" />
         <mm-person-card name="Ana" relation="amizade" mood="alegre" topic="trabalho novo" when="há 2 h" />
         <mm-person-card name="Pedro" relation="amizade" mood="cansado" when="há 5 h" />
         <mm-person-card name="Bia" relation="amizade" />
@@ -73,7 +73,7 @@ export const Namoro: Story = {
     props: { carinho: 85, atencao: 60, comida: 50, sexo: 70, intensidade: 40 },
     template: phone(`
       <div style="flex:1;padding:28px 20px 20px;display:flex;flex-direction:column;gap:14px;overflow:auto">
-        <mm-person-card name="Lucas" relation="namoro" mood="carente" topic="nós dois" when="há 20 min" />
+        <mm-person-card name="Dany" relation="namoro" mood="carente" topic="nós dois" when="há 20 min" />
         <h2 style="${h2}">O que eu quero hoje</h2>
         <mm-want-slider label="Carinho" [(value)]="carinho" />
         <mm-want-slider label="Atenção / conversa" low="Quero espaço" high="Quero grude" [(value)]="atencao" />
@@ -82,7 +82,7 @@ export const Namoro: Story = {
           <mm-want-slider label="Sexo" [(value)]="sexo" />
           <mm-want-slider label="Intensidade" low="Mais suave" high="Mais intenso" [(value)]="intensidade" />
         </mm-private-section>
-        <mm-button size="lg" [block]="true">Enviar pro Lucas</mm-button>
+        <mm-button size="lg" [block]="true">Enviar pra Dany</mm-button>
       </div>`),
   }),
 };

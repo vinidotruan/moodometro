@@ -45,7 +45,7 @@ export const LinhaDoTamanhoDoTexto: Story = {
   render: () => ({
     template: `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;max-width:420px;align-items:start">
-        <h2 style="margin:0;font-size:var(--mm-text-lg);outline:1px dashed var(--mm-border-strong)">Lucas</h2>
+        <h2 style="margin:0;font-size:var(--mm-text-lg);outline:1px dashed var(--mm-border-strong)">Dany</h2>
         <h2 style="margin:0;font-size:var(--mm-text-lg);outline:1px dashed var(--mm-border-strong)"><mm-skeleton width="4em" /></h2>
         <p style="margin:0;font-size:var(--mm-text-sm);outline:1px dashed var(--mm-border-strong)">Hoje: Carente</p>
         <p style="margin:0;font-size:var(--mm-text-sm);outline:1px dashed var(--mm-border-strong)"><mm-skeleton width="8em" /></p>
@@ -59,8 +59,8 @@ export const CartaoDePessoa: Story = {
     template: `
       <div style="display:flex;flex-direction:column;gap:16px;max-width:350px">
         <mm-person-card name="" [nameLoading]="true" [relationLoading]="true" [statusLoading]="true" />
-        <mm-person-card name="Lucas" relation="namoro" [statusLoading]="true" />
-        <mm-person-card name="Lucas" relation="namoro" mood="carente" when="há 20 min" />
+        <mm-person-card name="Dany" relation="namoro" [statusLoading]="true" />
+        <mm-person-card name="Dany" relation="namoro" mood="carente" when="há 20 min" />
       </div>`,
   }),
 };
@@ -81,8 +81,8 @@ export const MuralECoisinhas: Story = {
     props: { facts: [{ id: 'cor', label: 'Cor favorita', emoji: '🎨', example: 'Verde-água' }] },
     template: `
       <div style="display:flex;flex-direction:column;gap:16px;max-width:350px">
-        <mm-mural partnerName="Lucas" [loading]="true" />
-        <mm-couple-facts [facts]="facts" partnerName="Lucas" [loading]="true" />
+        <mm-mural partnerName="Dany" [loading]="true" />
+        <mm-couple-facts [facts]="facts" partnerName="Dany" [loading]="true" />
       </div>`,
   }),
 };

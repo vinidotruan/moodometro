@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/ui';
+import { AvatarComponent, ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/ui';
 import { AskService } from '../core/ask.service';
 import { AuthService } from '../core/auth/auth.service';
 import { PRIVACY_URL } from '../core/config';
-import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE } from '../core/data.service';
+import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE, PROFILE_PHOTO_MAX_CHARS, PROFILE_PHOTO_SIZE } from '../core/data.service';
 import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
 import { HapticsService } from '../core/haptics.service';
@@ -15,7 +15,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
 
 @Component({
   selector: 'mm-perfil-page',
-  imports: [ButtonComponent, LockSettingsComponent, MoodIconComponent, RouterLink],
+  imports: [AvatarComponent, ButtonComponent, LockSettingsComponent, MoodIconComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
@@ -23,12 +23,24 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
 
       @if (auth.user(); as u) {
         <section class="card">
-          <div class="avatar" aria-hidden="true">{{ initial() }}</div>
+          <label class="photo-btn me" [attr.aria-busy]="savingPhoto() ? true : null">
+            <mm-avatar aria-hidden="true" [name]="u.name" [photo]="data.myPhoto()" [size]="64" [class.saving]="savingPhoto()" />
+            <span class="cam" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            </span>
+            <span class="mm-sr-only">{{ data.myPhoto() ? 'Trocar a foto de perfil' : 'Escolher uma foto de perfil' }}</span>
+            <input type="file" accept="image/*" class="mm-sr-only" [disabled]="savingPhoto()" (change)="pickMyPhoto($event)" />
+          </label>
           <div style="min-width:0">
             <div class="uname">{{ u.name }}</div>
             <div class="mm-muted" style="overflow:hidden;text-overflow:ellipsis">{{ '@' + u.username }}</div>
             @if (auth.isDemo) {
               <div class="mm-muted" style="font-size:var(--mm-text-xs)">Conta da demo (só neste navegador)</div>
+            }
+            @if (data.myPhoto()) {
+              <button type="button" class="mini" [disabled]="savingPhoto()" aria-label="Remover a foto de perfil" (click)="clearMyPhoto()">Remover foto</button>
+            } @else {
+              <div class="mm-muted" style="font-size:var(--mm-text-xs)">Toque no círculo pra pôr uma foto. Só quem está conectado com você vê.</div>
             }
           </div>
         </section>
@@ -75,7 +87,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
           <label class="mm-sr-only" [attr.for]="'mood-' + m.id">Nome do humor {{ m.label }}</label>
           <input class="mm-input" [id]="'mood-' + m.id" [value]="m.label" maxlength="30" (change)="rename(m.id, m.label, $any($event.target))" />
           @if (m.photo) {
-            <button type="button" class="mini" (click)="clearPhoto(m.id)">Tirar foto</button>
+            <button type="button" class="mini" (click)="clearPhoto(m.id)">Remover foto</button>
           }
           @if (m.custom) {
             <button type="button" class="mini" (click)="remove(m.id, m.label)">Apagar</button>
@@ -121,10 +133,6 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
       box-shadow: var(--mm-shadow-md);
     }
     .uname { font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 1.0625rem; }
-    .avatar {
-      width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center;
-      background: var(--mm-primary); color: var(--mm-on-primary); font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 1.4rem;
-    }
     .themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mm-space-3); }
     .themes button {
       display: flex; align-items: center; gap: var(--mm-space-3); min-height: 56px; padding: var(--mm-space-2) var(--mm-space-3);
@@ -168,6 +176,10 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
       border-radius: 50%; cursor: pointer; flex-shrink: 0;
       transition: transform var(--mm-duration) var(--mm-ease);
     }
+    .photo-btn.me { width: 64px; height: 64px; }
+    .photo-btn.me .mm-sr-only { pointer-events: none; }
+    .saving { opacity: 0.5; }
+    .card .mini { padding: 10px 0; margin-bottom: -10px; }
     .photo-btn:active { transform: scale(var(--mm-press)); }
     .cam {
       position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
@@ -202,9 +214,33 @@ export class PerfilPage {
   private readonly ask = inject(AskService);
   private readonly router = inject(Router);
 
-  protected readonly initial = computed(() => (this.auth.user()?.name ?? '?').charAt(0).toUpperCase());
+  protected readonly savingPhoto = signal(false);
   protected readonly moodColor = moodColor;
   protected readonly privacyUrl = PRIVACY_URL;
+
+  protected async pickMyPhoto(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) await this.saveMyPhoto(() => fileToPhoto(file, PROFILE_PHOTO_SIZE, PROFILE_PHOTO_MAX_CHARS), 'Não deu pra usar essa foto');
+  }
+
+  protected clearMyPhoto(): Promise<void> {
+    return this.saveMyPhoto(async () => null, 'Não deu pra remover a foto agora. Tenta de novo?');
+  }
+
+  private async saveMyPhoto(photo: () => Promise<string | null>, problem: string): Promise<void> {
+    if (this.savingPhoto()) return;
+    this.savingPhoto.set(true);
+    try {
+      await this.data.setMyPhoto(await photo());
+    } catch (e) {
+      // Só as minhas mensagens são pra pessoa ler; as do banco, não.
+      this.toast.show(e instanceof Error && !('code' in e) && e.message ? e.message : problem);
+    } finally {
+      this.savingPhoto.set(false);
+    }
+  }
 
   protected async pickPhoto(id: Mood, event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -222,7 +258,7 @@ export class PerfilPage {
     try {
       await this.data.setMoodPhoto(id, null);
     } catch {
-      this.toast.show('Não deu pra tirar a foto agora. Tenta de novo?');
+      this.toast.show('Não deu pra remover a foto agora. Tenta de novo?');
     }
   }
 

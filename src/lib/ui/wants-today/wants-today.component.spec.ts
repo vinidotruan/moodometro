@@ -9,7 +9,7 @@ const WANTS: WantItem[] = [
 
 function criar(inputs: Record<string, unknown>) {
   const f = TestBed.createComponent(WantsTodayComponent);
-  f.componentRef.setInput('name', 'Lucas');
+  f.componentRef.setInput('name', 'Dany');
   f.componentRef.setInput('wants', WANTS);
   for (const [k, v] of Object.entries(inputs)) f.componentRef.setInput(k, v);
   f.detectChanges();
@@ -19,8 +19,8 @@ function criar(inputs: Record<string, unknown>) {
 describe('mm-wants-today', () => {
   it('nada salvo: avisa que ainda não marcou', () => {
     const { el } = criar({ values: {} });
-    expect(el.querySelector('h2')?.textContent).toBe('O que Lucas quer');
-    expect(el.textContent).toContain('Lucas ainda não marcou as barrinhas. Quando marcar, aparece aqui.');
+    expect(el.querySelector('h2')?.textContent).toBe('O que Dany quer');
+    expect(el.textContent).toContain('Dany ainda não marcou as barrinhas. Quando marcar, aparece aqui.');
   });
 
   it('carregando: esqueleto, nunca a frase de vazio', () => {
@@ -33,9 +33,9 @@ describe('mm-wants-today', () => {
   it('mostra a frase, a lista semântica e a hora da mudança', () => {
     const at = new Date().toISOString();
     const { el } = criar({ values: { carinho: 90 }, changes: [{ kind: 'quero', at }] });
-    expect(el.querySelector('.frase')?.textContent?.replace(/\s+/g, ' ').trim()).toContain('Lucas tá querendo bem mais carinho hoje.');
-    expect(el.querySelector('.quando')?.textContent).toContain('Lucas mudou hoje, ');
-    expect(el.querySelector('h2')?.textContent).toBe('O que Lucas quer hoje');
+    expect(el.querySelector('.frase')?.textContent?.replace(/\s+/g, ' ').trim()).toContain('Dany tá querendo bem mais carinho hoje.');
+    expect(el.querySelector('.quando')?.textContent).toContain('Dany mudou hoje, ');
+    expect(el.querySelector('h2')?.textContent).toBe('O que Dany quer hoje');
   });
 
   describe('virada de dia', () => {
@@ -46,18 +46,18 @@ describe('mm-wants-today', () => {
     it('23:59 ainda é hoje; 00:01 tira o "hoje" do título, do rótulo, da frase e do aviso', () => {
       vi.setSystemTime(new Date(2026, 11, 17, 23, 59));
       const a = criar({ values: { carinho: 10 }, changes }).el.textContent!.replace(/\s+/g, ' ');
-      expect(a).toContain('O que Lucas quer hoje');
+      expect(a).toContain('O que Dany quer hoje');
       expect(a).toContain('O mais forte de hoje');
       expect(a).toContain('bem menos carinho hoje.');
       expect(a).toContain('Vale pra hoje.');
-      expect(a).toContain('Lucas mudou hoje, 23:58');
+      expect(a).toContain('Dany mudou hoje, 23:58');
 
       vi.setSystemTime(new Date(2026, 11, 18, 0, 1));
       const b = criar({ values: { carinho: 10 }, changes }).el.textContent!.replace(/\s+/g, ' ');
       expect(b).not.toContain('hoje');
       expect(b).toContain('O mais forte');
       expect(b).toContain('bem menos carinho.');
-      expect(b).toContain('Lucas mudou ontem, 23:58');
+      expect(b).toContain('Dany mudou ontem, 23:58');
     });
 
     it('app aberto de um dia pro outro: corrige ao voltar pra tela', () => {
@@ -68,7 +68,7 @@ describe('mm-wants-today', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       f.detectChanges();
       expect(el.textContent).not.toContain('hoje');
-      expect(el.textContent).toContain('Lucas mudou ontem, 23:58');
+      expect(el.textContent).toContain('Dany mudou ontem, 23:58');
     });
   });
 

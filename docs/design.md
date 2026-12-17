@@ -63,7 +63,7 @@ e a barra inferior é a "Android / Barra de navegação" (104 de altura).
 | Chip | `3:77` | padrão `3:73`, selecionado `3:75` | `src/lib/ui/chip/` |
 | Campo | `3:91` | padrão `3:78`, foco `3:82`, erro `3:86` | classe `.mm-input` em `src/styles.scss` |
 | Card de humor | `5:16` | padrão `5:2`, selecionado `5:9` | `src/lib/ui/mood-card/` e `mood-picker/` |
-| Card de pessoa | `5:47` | com humor `5:17`, sem humor `5:33`, convite pendente `5:40` | `src/lib/ui/person-card/` |
+| Card de pessoa | `5:47` | com humor `5:17`, sem humor `5:33`, convite pendente `5:40`; foto de perfil ao lado do nome quando tem | `src/lib/ui/person-card/` |
 | Barrinha | `5:48` | | `src/lib/ui/want-slider/` |
 | Pílula de vontade | `5:55` | | `.want-pill` em `pessoa.page.ts` |
 | Seção íntima | (frame `9:899` na tela Pessoa) | | `src/lib/ui/private-section/` |
@@ -180,11 +180,31 @@ Regras do visual:
   com o mural aberto. O protótipo guardava as reações num mapa à parte; aqui o recado é um documento
   por recado, então a reação mora nele.
 
+## Mural da amizade (implementado em 2026-12-17)
+
+- Cada amizade confirmada pelos dois tem o seu mural, só entre aquelas duas pessoas, com o mesmo que o do casal: texto, foto,
+  emoji, desenho, reação, apagar o seu e denunciar. Mesmo componente (`mm-mural`) e mesma tela.
+- Dados: `connections/{a_b}/friendship/wall/mural/{postId}`, separado do mural do casal. Recado antigo é do casal sem precisar
+  de marca, e a busca por autor que apaga a conta (`collectionGroup('mural')`) já acha os dois.
+- Quem garante é a regra do banco, não a tela:
+
+| Relação | Recados do namoro | Recados da amizade |
+| --- | --- | --- |
+| Amizade confirmada | fechados | lê, escreve, reage |
+| Namoro confirmado | lê, escreve, reage | lê e reage; recado novo vai pro do casal |
+| Mudança esperando o outro confirmar | fechados | fechados |
+
+- Widget, tela de bloqueio, sininho e modo janela continuam só do casal. Recado da amizade (`friend`) nunca vai pra lá, nem
+  depois de virar namoro.
+- Leituras: um listener a mais por pessoa confirmada. Até a tela da pessoa abrir, ele traz só os recados da última semana (o que as
+  Novidades mostram). Abriu a tela, troca pelos 30 mais novos (`Backend.openMural`).
+- Desenho vence em 30 dias nos dois murais: some da tela, e o primeiro app dos dois que o encontrar apaga do banco.
+
 ## Novidades na tela Pessoas (implementado em 2026-12-16)
 
 - `mm-feed` (`src/lib/ui/feed/`): cards de 232px lado a lado, que rolam na horizontal até as bordas da tela. Fica
   depois dos pedidos recebidos. Tocar num card abre a pessoa.
-- Conteúdo: o último humor de cada pessoa e os recados que o par deixou no mural, do mais novo pro mais antigo.
+- Conteúdo: o último humor de cada pessoa e os recados que o par e os amigos deixaram no mural, do mais novo pro mais antigo.
   Entra só o que tem até 7 dias, no máximo 12 cards. Os meus recados não aparecem.
 - Sai de `DataService.feed`, com o que já está carregado: nenhuma leitura nova no banco e nenhuma regra nova.
 - Reação não entra: o banco não guarda a hora dela.
@@ -258,7 +278,7 @@ Pedido do Ruan: as coisas "apareciam" na tela. Agora o que depende do banco tem 
 
 Pedido do Ruan: usar uma foto minha em cada humor, e a outra pessoa ver essa foto.
 
-- Onde escolhe: Perfil, "Meus humores". Tocar na carinha abre a galeria; "Tirar foto" abre a câmera. A carinha tem 44 px de toque e um selinho de câmera no canto pra mostrar que dá pra tocar.
+- Onde escolhe: Perfil, "Meus humores". Tocar na carinha abre a galeria (ou a câmera, no celular); "Remover foto" volta pro emoji. A carinha tem 44 px de toque e um selinho de câmera no canto pra mostrar que dá pra tocar.
 - Onde aparece: opções de humor em Hoje, cartão da pessoa (Pessoas e Pessoa), Novidades, modo janela e Perfil. Sempre a mesma peça, `mm-mood-icon`, que mostra a foto de `def.photo` quando tem e o emoji quando não tem.
 - Forma: a foto é sempre redonda, com um contorno interno de 1 px (texto a 12%) pra foto clara não sumir em fundo claro.
 - Onde o emoji fica num círculo da cor do humor, a foto é maior que o emoji (`photoSize`) e a cor vira um anel em volta: cartão 52 em 60 px (anel de 4), Novidades 34 em 40 (anel de 3), janela 148 em 168 (anel de 10). Em Hoje a opção não tem círculo, então o anel da cor do humor é desenhado em volta da foto (2 px de respiro + 2 px de cor; só os 2 px de cor quando a opção está escolhida).
@@ -267,7 +287,27 @@ Pedido do Ruan: usar uma foto minha em cada humor, e a outra pessoa ver essa fot
 - Privacidade: sem humor não tem foto. "Não marcou" e "não me deixou ver" continuam idênticos na tela.
 - Novidades: quando um cartão mais novo entra na frente e a pessoa está no começo da faixa, a faixa volta pro começo (o navegador segurava no cartão antigo e o mais novo nascia fora da tela). Se a pessoa já rolou pro lado, não mexe.
 - Movimento reduzido: a troca é instantânea (regra geral do `styles.scss`).
-- Pra ver: no modo demo, Lucas (cachorrinho) e Ana (girassol) já têm foto. Foto atrasada: `localStorage.setItem('mm.dev.atrasos', '{"status":4000,"photos":3000}')` e recarregar (`status` = humor e foto dos outros, `photos` = as minhas).
+- Pra ver: no modo demo, Dany (cachorrinho) e Ana (girassol) já têm foto de humor, e Dany tem foto de perfil (gato). Foto atrasada: `localStorage.setItem('mm.dev.atrasos', '{"status":4000,"photos":3000}')` e recarregar (`status` = humor e foto dos outros, `photos` = as minhas).
+
+## Foto de perfil (implementada em 2026-12-17)
+
+Pedido do Ruan: poder pôr uma foto minha no perfil. Não é a foto do humor: aquela troca o emoji, esta acompanha o nome.
+
+- Onde escolhe: no topo do Perfil. Tocar no círculo abre a galeria; com foto, tocar de novo troca e "Remover foto" volta pra inicial.
+- Onde aparece: Perfil, lista de Pessoas e topo da tela da pessoa. Sempre a mesma peça, `mm-avatar`, redonda. Sem foto, mostra a inicial do nome.
+- Quem vê: só quem está conectado comigo. Desfazer a conexão ou bloquear corta na hora. Dá pra denunciar a foto.
+- A foto é cortada em quadrado e reduzida no aparelho antes de subir. Vai sem os dados da câmera (lugar, hora, modelo).
+- Guardar e ler mora num arquivo só, `src/app/core/backend/profile-photo.ts`: é o ponto que muda quando a foto passar a ser cifrada.
+
+## Convite de um toque (implementado em 2026-12-17)
+
+- Dois botões grandes em `/convidar` e na lista vazia de Pessoas: "Convidar namorado(a)" e "Convidar amigo(a)" (`mm-invite-buttons`). Um toque cria o convite e
+  abre o compartilhar do aparelho; onde não existe, copia o link e avisa. O apelido é opcional e o @ ficou embaixo.
+- O link abre no cadastro, com o aviso do convite em cima e "Já tenho conta" do lado.
+- Conta que nasceu daquele link conecta sozinha e cai na tela de quem convidou. Conta que já existia precisa de um toque em Aceitar.
+- Antes de entrar, a tela não diz quem convidou: as regras não deixam ler o convite sem login.
+- Compartilhar cancelado: o mesmo convite serve pro próximo toque. Convite mandado não se repete, porque cada link vale pra uma pessoa.
+- Código: `src/app/core/invite.service.ts`, `src/app/pages/convite.page.ts`.
 
 ## Vibração (implementada em 2026-12-16)
 
@@ -308,12 +348,12 @@ Um app web não coloca widget na tela inicial do iPhone nem do Android. No site,
 ## Desenho (site, Android e iPhone, 2026-12-17)
 
 Tela `/desenho` (ou `/desenho/:id`): papel quadrado, 6 cores, 3 traços, desfazer, limpar (dá pra desfazer o limpar) e mandar. Vira um
-recado do mural, com a mesma regra: só namoro confirmado pelos dois. Aparece no mural, no modo janela, em Novidades e no widget.
+recado do mural, do casal ou da amizade, com a mesma regra de quem vê. Aparece no mural e em Novidades; o do casal, também no modo janela e no widget.
 
 - **Formato:** um texto só, `1;<cor><traço>,x,y,…;…`, num papel de 1000 por 1000, até 32 mil letras (`src/lib/ui/drawing/drawing.ts`).
   São pontos, não imagem: fica nítido em qualquer tamanho. O papel tem a mesma cor em todos os temas, pra quem manda e quem recebe verem igual.
-- **Ligado só no teste:** `drawing: true` em staging e emuladores. Em produção fica fora até a criptografia de ponta a ponta entrar, e as
-  regras de hoje recusam o campo. Depois dela, o rodapé "No app, só vocês dois veem." passa a ser "Só vocês dois veem".
+- **Ligado em todos os ambientes** desde o alpha4, sem criptografia de ponta a ponta. Com ela, o rodapé "No app, só vocês dois veem." passa a
+  ser "Só vocês dois veem".
 - **Sem internet:** depois de 8 segundos a tela avisa e manda quando a conexão voltar. Sair antes disso pede confirmação.
 
 ## Widgets da tela inicial (Android e iPhone, 2026-12-17)
@@ -390,3 +430,7 @@ ligar passa por um aviso (Perfil, "Tela de bloqueio"). O assunto nunca aparece a
 - 2026-12-16: vibração mais sutil, só quando uma escolha muda.
 - 2026-12-17: o rosto vira o ícone inteiro em todas as plataformas e substitui o logo do Angular na aba do navegador.
 - 2026-12-17: convite pra pôr o webapp na tela de início e easter egg (F12 e F11) pra devs.
+- 2026-12-17: mural da amizade, e desenho vencido apagado do banco.
+- 2026-12-17: foto de perfil.
+- 2026-12-17: convite de um toque, que abre no cadastro e conecta a conta nova sozinho.
+- 2026-12-17: a pessoa de exemplo passa a se chamar Dany.

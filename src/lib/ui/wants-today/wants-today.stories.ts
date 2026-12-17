@@ -17,7 +17,7 @@ const meta: Meta<WantsTodayComponent> = {
   component: WantsTodayComponent,
   tags: ['autodocs'],
   args: {
-    name: 'Lucas', wants: NAMORO, personId: 'lucas', intimateOpen: true, loading: false,
+    name: 'Dany', wants: NAMORO, personId: 'dany', intimateOpen: true, loading: false,
     values: { carinho: 90, atencao: 75, comida: 50, sexo: 60, intensidade: 35 },
     changes: [{ kind: 'quero', at: hoje }],
   },

@@ -10,6 +10,8 @@ const fake = vi.hoisted(() => {
     where: (field: string) => field,
     orderBy: () => '',
     limit: () => '',
+    Timestamp: { fromMillis: (n: number) => n },
+    deleteDoc: async () => undefined,
     onSnapshot: (ref: { path: string }, ...args: unknown[]) => {
       const opts = typeof args[0] === 'function' ? undefined : args.shift();
       const l = { path: ref.path, opts, next: args[0], error: args[1], on: true } as Listener;
@@ -52,6 +54,7 @@ const list = (path: string, docs: Record<string, object>, fromCache = false) => 
 const deny = (path: string) => last(path).error({ code: 'permission-denied' });
 
 const CONNS = 'connections?members';
+const FRIEND_WALL = `connections/${ID}/friendship/wall/mural?createdAt`;
 const conn = (relation: string) => ({ [ID]: { members: ['eu', 'lu'], relation, confirmedBy: { eu: true, lu: true } } });
 
 describe('o que já chegou (Firestore)', () => {
@@ -140,12 +143,16 @@ describe('o que já chegou (Firestore)', () => {
     expect(ready().facts).toBe(true);
 
     list(`connections/${ID}/mural`, {});
+    expect(ready().mural).toBe(false);
+    list(FRIEND_WALL, {});
     expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
   });
 
   it('amizade não espera o que só existe no namoro', () => {
     list(CONNS, conn('amizade'));
-    expect(ready()).toEqual({ name: false, status: false, wants: false, facts: true, mural: true, bell: true });
+    expect(ready()).toEqual({ name: false, status: false, wants: false, facts: true, mural: false, bell: true });
+    list(FRIEND_WALL, {});
+    expect(ready().mural).toBe(true);
   });
 
   it('sem acesso ao humor fica idêntico a quem não marcou, também na nova tentativa', () => {
@@ -178,7 +185,7 @@ describe('o que já chegou (Firestore)', () => {
     expect([b.loading(), b.meReady(), b.requestsReady()]).toEqual([false, true, true]);
 
     list(CONNS, conn('namoro'));
-    for (const p of ['users/lu', 'statuses/lu', `connections/${ID}/mural`]) deny(p);
+    for (const p of ['users/lu', 'statuses/lu', `connections/${ID}/mural`, FRIEND_WALL]) deny(p);
     for (const part of ['wants', 'intimate', 'facts']) for (const who of ['eu', 'lu']) deny(`connections/${ID}/${part}/${who}`);
     expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
     expect(b.people()[0].name).toBe('Alguém');
@@ -272,31 +279,31 @@ describe('o que já chegou (demo)', () => {
     void b.start(ME as never);
     expect([b.meReady(), b.people().length]).toEqual([false, 0]);
     vi.advanceTimersByTime(100);
-    const lucas = () => b.people().find((p) => p.id === 'lucas')!;
-    expect(lucas()).toMatchObject({ name: '…', mood: null, ready: { name: false, status: false, wants: true, facts: true, mural: false, bell: true } });
+    const dany = () => b.people().find((p) => p.id === 'dany')!;
+    expect(dany()).toMatchObject({ name: '…', mood: null, ready: { name: false, status: false, wants: true, facts: true, mural: false, bell: true } });
     vi.advanceTimersByTime(100);
-    expect(lucas()).toMatchObject({ name: 'Lucas', mood: null });
+    expect(dany()).toMatchObject({ name: 'Dany', mood: null });
     vi.advanceTimersByTime(100);
-    expect(lucas().mood).toBe('carente');
+    expect(dany().mood).toBe('carente');
     expect(b.requestsReady()).toBe(false);
     vi.advanceTimersByTime(200);
-    expect([b.requestsReady(), lucas().ready.mural, b.murals()['lucas'].length]).toEqual([true, true, 3]);
+    expect([b.requestsReady(), dany().ready.mural, b.murals()['dany'].length]).toEqual([true, true, 3]);
   });
 
   it('fotos: as da outra pessoa atrasam com o humor; as minhas, com `photos`', () => {
     const b = new LocalBackend({ status: 100, photos: 200 });
     void b.setMoodPhoto('alegre', 'foto');
     void b.start(ME as never);
-    const lucas = () => b.people().find((p) => p.id === 'lucas')!;
-    expect([lucas().moodPhoto, b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([null, false, {}]);
+    const dany = () => b.people().find((p) => p.id === 'dany')!;
+    expect([dany().moodPhoto, b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([null, false, {}]);
     vi.advanceTimersByTime(100);
-    expect(lucas().moodPhoto).toMatch(/^data:image\/jpeg;base64,/);
+    expect(dany().moodPhoto).toMatch(/^data:image\/jpeg;base64,/);
     vi.advanceTimersByTime(100);
     expect([b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([true, { alegre: 'foto' }]);
   });
 
   it('estado salvo por uma versão antiga da demo abre sem foto', () => {
-    localStorage.setItem('mm.data.v2', JSON.stringify({ me: {}, people: [{ id: 'lucas', name: 'Lucas', mood: 'carente', relation: 'namoro' }] }));
+    localStorage.setItem('mm.data.v2', JSON.stringify({ me: {}, people: [{ id: 'dany', name: 'Dany', mood: 'carente', relation: 'namoro' }] }));
     expect(new LocalBackend().people()[0].moodPhoto).toBeNull();
   });
 
@@ -305,7 +312,7 @@ describe('o que já chegou (demo)', () => {
     void b.start(ME as never);
     b.updateDraft({ note: 'oi' });
     const saved = JSON.parse(localStorage.getItem('mm.data.v2')!) as { people: object[] };
-    expect(saved.people[0]).toMatchObject({ name: 'Lucas', mood: 'carente' });
+    expect(saved.people[0]).toMatchObject({ name: 'Dany', mood: 'carente' });
     expect(saved.people[0]).not.toHaveProperty('ready');
   });
 });

@@ -1,17 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
-  ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, pending, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL,
+  AvatarComponent, ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, pending, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL,
   SkeletonComponent, SkeletonGroupComponent, spotifyTrackUrl, together, WantSliderComponent, WantsTodayComponent,
 } from '../../lib/ui';
 import {
-  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, personMood, relativeTime, WANTS,
+  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, personMood, relativeTime, WANTS,
 } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { SpotifyPickerComponent } from '../components/spotify-picker.component';
 import { AskService } from '../core/ask.service';
 import { APP_CONFIG } from '../core/config';
 import { HapticsService } from '../core/haptics.service';
+import { InviteService, inviteUrl } from '../core/invite.service';
 import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
 import { SpotifyLoginService } from '../core/spotify/spotify-login.service';
@@ -19,7 +20,7 @@ import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SpotifyPickerComponent, SkeletonComponent, SkeletonGroupComponent, WantsTodayComponent],
+  imports: [AvatarComponent, RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SpotifyPickerComponent, SkeletonComponent, SkeletonGroupComponent, WantsTodayComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visible(); as p) {
@@ -31,6 +32,7 @@ import { ToastService } from '../core/toast.service';
           <a class="mm-back" routerLink="/pessoas" aria-label="Voltar pra Pessoas">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </a>
+          @if (p.ready.name) { <mm-avatar [name]="p.name" [photo]="p.photo" [size]="40" /> }
           <h1 class="mm-h1 title" style="font-size:var(--mm-text-lg)">
             @if (p.ready.name) { {{ p.name }} } @else { <mm-skeleton width="6em" /> }
           </h1>
@@ -39,13 +41,14 @@ import { ToastService } from '../core/toast.service';
         @if (p.pending) {
           <!-- Convite ainda não aceito -->
           <p class="mm-muted">
-            Convite de <strong>{{ relationLabel(p.relation) }}</strong> enviado. Quando {{ p.name }} abrir o link
-            e entrar, vocês ficam conectados. O link vale por 7 dias.
+            Convite de <strong>{{ relationLabel(p.relation).toLowerCase() }}</strong>. A pessoa abre o link, cria a conta e vocês já ficam
+            conectados. O link vale por 7 dias, pra uma pessoa só.
           </p>
           <div class="box">
             <div class="mm-muted" style="font-size:var(--mm-text-xs)">Link do convite</div>
             <div class="link">{{ link() }}</div>
             <div class="mm-row">
+              <mm-button (click)="invites.send(p.inviteCode!, p.relation)">Mandar convite</mm-button>
               <mm-button variant="secondary" (click)="copy()">Copiar link</mm-button>
               <mm-button variant="ghost" (click)="cancel(p.inviteCode!)">Cancelar convite</mm-button>
             </div>
@@ -59,7 +62,7 @@ import { ToastService } from '../core/toast.service';
             <div class="box" role="status">
               @if (p.confirmedByMe) {
                 <strong>Esperando {{ p.name }} confirmar</strong>
-                <span class="mm-muted">Você propôs {{ relationLabel(p.relation) }}. Até a outra pessoa confirmar, a parte íntima fica fechada.</span>
+                <span class="mm-muted">Você propôs {{ relationLabel(p.relation) }}. Até a outra pessoa confirmar, o mural de vocês fica fechado.</span>
               } @else {
                 <strong>{{ p.name }} propôs {{ relationLabel(p.relation) }}</strong>
                 <span class="mm-muted">Confirmando, vocês dois veem as categorias de {{ relationLabel(p.relation).toLowerCase() }}.</span>
@@ -74,10 +77,12 @@ import { ToastService } from '../core/toast.service';
           <mm-wants-today [name]="p.name" [wants]="wantList()" [values]="p.theirWants" [personId]="p.id" [intimateOpen]="open()"
             [changes]="p.changes" [loading]="!p.ready.wants" />
 
+          @if (both()) {
+            <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural" [canDraw]="canDraw" (draw)="router.navigate(['/desenho', p.id])"
+              (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
+          }
           @if (p.relation === 'namoro') {
             @if (open()) {
-              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural" [canDraw]="canDraw" (draw)="router.navigate(['/desenho', p.id])"
-                (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
               <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
               <mm-couple-facts [facts]="facts" [maxLength]="factMax" [partnerName]="p.name" [theirs]="p.theirFacts" [mine]="myFacts()"
                 [(editing)]="editingFacts" [disabled]="saving()" [loading]="!p.ready.facts" (edit)="editFact($event)" (save)="save()"
@@ -85,6 +90,8 @@ import { ToastService } from '../core/toast.service';
             } @else {
               <p class="mural-locked" role="note">O mural e as coisinhas de vocês abrem quando os dois confirmarem o namoro.</p>
             }
+          } @else if (!both()) {
+            <p class="mural-locked" role="note">O mural de vocês abre quando os dois confirmarem a amizade.</p>
           }
 
           <h2 class="mm-h2">O que eu quero hoje</h2>
@@ -113,7 +120,11 @@ import { ToastService } from '../core/toast.service';
                   Propor mudar pra {{ relationLabel(other(p.relation)).toLowerCase() }}
                 </mm-button>
                 <span class="mm-muted" style="font-size:var(--mm-text-xs)">
-                  Mudar a relação fecha a parte íntima até {{ p.name }} confirmar.
+                  @if (open()) {
+                    Mudar a relação fecha a parte íntima e o mural até {{ p.name }} confirmar. Na amizade o mural começa vazio: os recados do namoro só voltam se vocês confirmarem o namoro de novo.
+                  } @else {
+                    Mudar a relação fecha o mural de vocês até {{ p.name }} confirmar.
+                  }
                 </span>
               }
               @if (p.confirmedByMe && p.relation === 'namoro') {
@@ -206,6 +217,7 @@ import { ToastService } from '../core/toast.service';
   `,
 })
 export class PessoaPage {
+  protected readonly invites = inject(InviteService);
   readonly id = input.required<string>();
   protected readonly data = inject(DataService);
   private readonly toast = inject(ToastService);
@@ -253,7 +265,7 @@ export class PessoaPage {
       id: m.id, text: m.text, photo: m.photo, drawing: m.drawing, emoji: m.emoji, reaction: m.reaction, mine: m.mine, when: relativeTime(m.createdAt),
     })),
   );
-  protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? ''));
+  protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? '', this.person()?.relation ?? 'amizade'));
   protected readonly wantList = computed(() => WANTS[this.person()?.relation ?? 'amizade']);
   protected readonly basic = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => !w.intimate));
   protected readonly intimate = computed(() => WANTS[this.person()?.relation ?? 'amizade'].filter((w) => w.intimate));
@@ -300,6 +312,10 @@ export class PessoaPage {
   private readonly coupleFacts = viewChild(CoupleFactsComponent);
 
   constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => this.data.openMural(id));
+    });
     effect(() => {
       const id = this.id();
       untracked(() => {
@@ -431,7 +447,7 @@ export class PessoaPage {
   }
 
   protected async block(name: string): Promise<void> {
-    if (!(await this.ask.confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural e suas coisinhas são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`, 'Bloquear'))) return;
+    if (!(await this.ask.confirm(`Bloquear ${name}? A conexão acaba, seus recados no mural${this.person()?.relation === 'namoro' ? ' e suas coisinhas' : ''} são apagados e ninguém dos dois consegue adicionar o outro. ${name} não recebe aviso.`, 'Bloquear'))) return;
     this.busy.set(true);
     try {
       await this.data.blockPerson(this.id(), name);

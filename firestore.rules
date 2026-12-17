@@ -5,6 +5,7 @@ rules_version = '2';
 // Modelo:
 //   users/{uid}                         perfil mínimo (nome, nomes dos humores)
 //   users/{uid}/moodPhotos/{humor}      minhas fotos de humor; só eu leio (o perfil é lido por todo conectado)
+//   users/{uid}/moodPhotos/perfil       minha foto de perfil; lê quem está conectado comigo
 //   statuses/{uid}                      humor compartilhado, com a foto desse humor; só quem está em `viewers` lê
 //   invites/{code}                      convite por link (legado); quem tem o código lê e aceita uma vez
 //   users/{uid}/blocks/{outro}          quem eu bloqueei; só eu leio. Vale pros dois lados:
@@ -21,6 +22,9 @@ rules_version = '2';
 //                                       as suas; mesma trava da parte íntima
 //   connections/{a_b}/mural/{postId}    mural do casal: recados curtos; mesma trava da
 //                                       parte íntima (namoro confirmado pelos dois)
+//   connections/{a_b}/friendship/wall/mural/{postId}
+//                                       mural da amizade: escreve quem está em amizade confirmada pelos dois;
+//                                       se virar namoro, continua à vista. Os recados do namoro nunca passam pra cá
 //   connections/{a_b}/bell/{uid}        onde fica o sininho do widget desta pessoa
 //   bells/{endereço}                    o sininho: só a hora da última novidade. O widget lê sem login,
 //                                       então o endereço (128 bits ao acaso) é o segredo
@@ -110,10 +114,12 @@ service cloud.firestore {
       allow delete: if signedIn() && me() == uid;
 
       // Fotos de humor: só minhas. Quem vê o meu humor recebe a foto dele dentro de `statuses`.
+      // `perfil` é a foto de perfil: quem está conectado lê. Bloquear ou desfazer apaga a conexão, e o acesso acaba na hora.
       match /moodPhotos/{mood} {
-        allow read, delete: if signedIn() && me() == uid;
+        allow read: if signedIn() && (me() == uid || (mood == 'perfil' && isConnectedTo(uid)));
+        allow delete: if signedIn() && me() == uid;
         allow create, update: if signedIn() && me() == uid
-          && isMood(mood)
+          && (isMood(mood) || mood == 'perfil')
           && onlyKeys(['photo', 'updatedAt'])
           && smallJpeg(incoming().photo)
           && incoming().updatedAt == request.time;
@@ -334,19 +340,14 @@ service cloud.firestore {
         allow delete: if signedIn() && (me() == uid || closingConnection(id));
       }
 
-      // Mural do casal. Recado não se edita: posta ou apaga. A única mudança permitida é a
-      // reação, e só quem recebeu o recado põe ou tira.
-      match /mural/{postId} {
-        // Os dois leem enquanto o namoro está confirmado. O autor sempre lê os próprios
-        // recados (com where author == uid), pra conseguir apagar depois que o mural fecha.
-        allow read: if signedIn() && (
-          resource.data.author == me()
-          || (isMember(get(connPath(id)).data) && intimateOpen(get(connPath(id)).data))
-        );
-        allow create: if signedIn()
-          && isMember(get(connPath(id)).data)
-          && intimateOpen(get(connPath(id)).data)
-          && onlyKeys(['author', 'text', 'photo', 'emoji', 'drawing', 'createdAt'])
+      // Murais. Recado não se edita: posta ou apaga. A única mudança permitida é a reação, e só
+      // quem recebeu o recado põe ou tira.
+      function connection() { return get(connPath(id)).data; }
+      // O mural do casal pede namoro confirmado; o da amizade, qualquer relação confirmada pelos dois.
+      function coupleWall() { return isMember(connection()) && intimateOpen(connection()); }
+      function friendWall() { return isMember(connection()) && bothConfirmed(connection()); }
+      function validNote() {
+        return onlyKeys(['author', 'text', 'photo', 'emoji', 'drawing', 'createdAt'])
           && incoming().keys().hasAll(['author', 'text', 'createdAt'])
           && incoming().author == me()
           && shortText(incoming().text, 280)
@@ -366,19 +367,41 @@ service cloud.firestore {
           // Tem que ter texto, foto, emoji ou desenho.
           && (incoming().text.size() > 0 || 'photo' in incoming() || 'emoji' in incoming() || 'drawing' in incoming())
           && incoming().createdAt == request.time;
-        // Reação: só a outra pessoa, só o campo reaction, e só com o mural aberto.
-        allow update: if signedIn()
-          && isMember(get(connPath(id)).data)
-          && intimateOpen(get(connPath(id)).data)
-          && resource.data.author != me()
+      }
+      // Reação: só a outra pessoa e só o campo reaction.
+      function validReaction() {
+        return resource.data.author != me()
           && incoming().diff(resource.data).affectedKeys().hasOnly(['reaction'])
           && (!('reaction' in incoming()) || (
                 incoming().reaction is string
                 && incoming().reaction.size() > 0
                 && incoming().reaction.size() <= 16
              ));
-        // Apagar o próprio recado é sempre permitido, mesmo com o mural fechado.
-        allow delete: if signedIn() && resource.data.author == me();
+      }
+      // Desenho vale 30 dias. Depois disso o app de qualquer um dos dois apaga.
+      function expiredDrawing() {
+        return 'drawing' in resource.data
+          && resource.data.createdAt < request.time - duration.value(30, 'd')
+          && isMember(connection());
+      }
+
+      // Mural do casal. O autor sempre lê os próprios recados (com where author == uid) e sempre
+      // pode apagar, mesmo depois que o mural fecha.
+      match /mural/{postId} {
+        allow read: if signedIn() && (resource.data.author == me() || coupleWall());
+        allow create: if signedIn() && coupleWall() && validNote();
+        allow update: if signedIn() && coupleWall() && validReaction();
+        allow delete: if signedIn() && (resource.data.author == me() || expiredDrawing());
+      }
+
+      // Mural da amizade, numa coleção à parte: o que foi escrito no namoro nunca aparece aqui.
+      // Só recebe recado enquanto a relação é amizade. Se virar namoro, o que já estava continua à vista.
+      // A coleção também se chama `mural` pra excluir a conta achar estes recados na mesma busca.
+      match /friendship/wall/mural/{postId} {
+        allow read: if signedIn() && (resource.data.author == me() || friendWall());
+        allow create: if signedIn() && friendWall() && connection().relation == 'amizade' && validNote();
+        allow update: if signedIn() && friendWall() && validReaction();
+        allow delete: if signedIn() && (resource.data.author == me() || expiredDrawing());
       }
 
       // Endereço do sininho de cada um. O dono cria, com o namoro confirmado; a outra pessoa lê, pra poder tocar.
@@ -414,7 +437,10 @@ service cloud.firestore {
     // ---------- denúncias ----------
     // Recado denunciado vai copiado, e a cópia tem que ser igual ao original: não dá pra forjar.
     function validReportedPost(d) {
-      let post = get(/databases/$(database)/documents/connections/$(pairId(me(), d.against))/mural/$(d.postId)).data;
+      let id = pairId(me(), d.against);
+      let couple = /databases/$(database)/documents/connections/$(id)/mural/$(d.postId);
+      let friends = /databases/$(database)/documents/connections/$(id)/friendship/wall/mural/$(d.postId);
+      let post = get(exists(couple) ? couple : friends).data;
       return isConnectedTo(d.against) && post.author == d.against && d.post == post;
     }
     // Foto do humor denunciada: a mesma que a pessoa está mostrando agora, pra quem pode ver.
@@ -422,9 +448,14 @@ service cloud.firestore {
       let status = get(/databases/$(database)/documents/statuses/$(d.against)).data;
       return isConnectedTo(d.against) && me() in status.viewers && d.moodPhoto == status.photo;
     }
+    // Foto de perfil denunciada: igual à que está no banco agora, e só de quem está conectado.
+    function validReportedProfilePhoto(d) {
+      return isConnectedTo(d.against)
+        && d.profilePhoto == get(/databases/$(database)/documents/users/$(d.against)/moodPhotos/perfil).data.photo;
+    }
     match /reports/{id} {
       allow create: if signedIn()
-        && onlyKeys(['from', 'against', 'againstName', 'reason', 'details', 'postId', 'post', 'moodPhoto', 'createdAt'])
+        && onlyKeys(['from', 'against', 'againstName', 'reason', 'details', 'postId', 'post', 'moodPhoto', 'profilePhoto', 'createdAt'])
         && incoming().from == me()
         && incoming().against is string && incoming().against != me()
         && shortText(incoming().againstName, 90)
@@ -437,7 +468,8 @@ service cloud.firestore {
           (!('postId' in incoming()) && !('post' in incoming()))
           || (incoming().postId is string && validReportedPost(incoming()))
         )
-        && (!('moodPhoto' in incoming()) || validReportedMoodPhoto(incoming()));
+        && (!('moodPhoto' in incoming()) || validReportedMoodPhoto(incoming()))
+        && (!('profilePhoto' in incoming()) || validReportedProfilePhoto(incoming()));
     }
   }
 }

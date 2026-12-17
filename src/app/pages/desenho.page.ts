@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonComponent, DrawingComponent, DrawingPadComponent } from '../../lib/ui';
-import { DataService, intimateOpen } from '../core/data.service';
+import { bothConfirmed, DataService, intimateOpen } from '../core/data.service';
 import { AskService } from '../core/ask.service';
 import { HapticsService } from '../core/haptics.service';
 import { ToastService } from '../core/toast.service';
@@ -9,7 +9,7 @@ import { ToastService } from '../core/toast.service';
 /** Demorou mais que isto, é falta de internet: o banco guarda o pedido e manda quando ela voltar. */
 const SLOW_MS = 8000;
 
-/** Desenhar com o dedo e mandar pro par. O desenho vira um recado no mural, com as mesmas regras de quem vê. */
+/** Desenhar com o dedo e mandar pro par ou pra uma amizade. O desenho vira um recado no mural, com as mesmas regras de quem vê. */
 @Component({
   selector: 'mm-desenho-page',
   imports: [ButtonComponent, DrawingComponent, DrawingPadComponent],
@@ -27,20 +27,20 @@ const SLOW_MS = 8000;
         <mm-drawing class="done" [value]="d" label="Seu desenho" />
         <p class="ok" role="status">
           <strong>Desenho mandado 💜</strong>
-          Ele já está no mural. O widget do seu par pode levar um tempo para atualizar.
+          {{ friend() ? 'Ele já está no mural de vocês.' : 'Ele já está no mural. O widget do seu par pode levar um tempo para atualizar.' }}
         </p>
         <mm-button size="lg" [block]="true" (click)="sent.set(null)">Fazer outro</mm-button>
         <mm-button variant="secondary" size="lg" [block]="true" (click)="toMural()">Ver no mural</mm-button>
       } @else if (open()) {
         <mm-drawing-pad [inert]="sending()" (changed)="drawing.set($event)" />
-        <mm-button size="lg" [block]="true" [disabled]="!drawing()" [loading]="sending()" (click)="send()">Mandar para seu par</mm-button>
+        <mm-button size="lg" [block]="true" [disabled]="!drawing()" [loading]="sending()" (click)="send()">Mandar para {{ friend() ? person()!.name : 'seu par' }}</mm-button>
         <p class="foot" role="status">
           {{ slow() ? 'Sem internet agora. Deixe esta tela aberta: o desenho vai assim que ela voltar.' : 'No app, só vocês dois veem. Some em 30 dias.' }}
         </p>
       } @else if (data.loading()) {
         <p class="foot" role="status">Abrindo o papel…</p>
       } @else {
-        <p class="ok">O desenho abre quando vocês dois confirmarem o namoro.</p>
+        <p class="ok">O desenho abre quando vocês dois confirmarem {{ friend() ? 'a amizade' : 'o namoro' }}.</p>
         <mm-button variant="secondary" size="lg" [block]="true" (click)="back()">Voltar</mm-button>
       }
     </main>
@@ -67,7 +67,7 @@ const SLOW_MS = 8000;
   `,
 })
 export class DesenhoPage {
-  /** De quem é o mural. Sem ele, o primeiro namoro confirmado. */
+  /** De quem é o mural, do namoro ou da amizade. Sem ele (toque no widget), o primeiro namoro confirmado. */
   readonly id = input<string>();
   protected readonly data = inject(DataService);
   private readonly router = inject(Router);
@@ -75,7 +75,15 @@ export class DesenhoPage {
   private readonly ask = inject(AskService);
   private readonly haptics = inject(HapticsService);
 
-  private readonly partner = computed(() => this.data.people().find((p) => !p.pending && intimateOpen(p) && p.id === (this.id() ?? p.id))?.id);
+  protected readonly person = computed(() => {
+    const id = this.id();
+    return this.data.people().find((p) => !p.pending && (id ? p.id === id : intimateOpen(p)));
+  });
+  protected readonly friend = computed(() => this.person()?.relation === 'amizade');
+  private readonly partner = computed(() => {
+    const p = this.person();
+    return p && bothConfirmed(p) ? p.id : undefined;
+  });
   protected readonly open = computed(() => this.partner() !== undefined);
   protected readonly drawing = signal('');
   protected readonly sending = signal(false);

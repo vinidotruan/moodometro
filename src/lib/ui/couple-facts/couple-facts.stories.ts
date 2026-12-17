@@ -12,7 +12,7 @@ const meta: Meta<CoupleFactsComponent> = {
   component: CoupleFactsComponent,
   tags: ['autodocs'],
   argTypes: { edit: { action: 'edit' }, pickSpotify: { action: 'pickSpotify' }, save: { action: 'save' } },
-  args: { facts: FACTS, partnerName: 'Lucas', theirs: { cor: 'Verde-água', serie: 'Dark' }, mine: { cor: 'Lilás' }, editing: false },
+  args: { facts: FACTS, partnerName: 'Dany', theirs: { cor: 'Verde-água', serie: 'Dark' }, mine: { cor: 'Lilás' }, editing: false },
   render: (args) => ({
     props: args,
     template: `<div style="max-width:350px"><mm-couple-facts [facts]="facts" [partnerName]="partnerName" [theirs]="theirs" [mine]="mine" [(editing)]="editing" [spotifyPick]="spotifyPick" (pickSpotify)="pickSpotify($event)" (edit)="edit($event)" (save)="save($event)" /></div>`,
