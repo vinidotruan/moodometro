@@ -366,6 +366,16 @@ img[data-tela]:not([src]) { display: none; }
 .texto section { display: grid; gap: 12px; }
 .texto h2 { font-size: 1.5rem; }
 .texto a { color: var(--mm-accent); font-weight: 700; text-underline-offset: 3px; }
+/* Coração tremidinho: três traços quase iguais, um de cada vez. */
+.tremido path { opacity: 0; }
+.tremido path:first-child { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .tremido path { animation: tremido 0.54s step-end infinite; }
+  .tremido path:nth-child(2) { animation-delay: -0.36s; }
+  .tremido path:nth-child(3) { animation-delay: -0.18s; }
+}
+@keyframes tremido { 0% { opacity: 1; } 33.34%, 100% { opacity: 0; } }
+
 .lista { display: grid; gap: 10px; }
 .lista li { position: relative; padding-left: 22px; }
 .lista li::before { content: ''; position: absolute; left: 4px; top: 0.62em; width: 8px; height: 8px; border-radius: 50%; background: var(--mm-accent); }
