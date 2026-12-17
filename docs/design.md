@@ -300,6 +300,8 @@ Um app web não coloca widget na tela inicial do iPhone nem do Android. O que ex
 - `public/manifest.webmanifest` com `start_url: ./#/janela` e `display: standalone`: o ícone da tela inicial
   abre direto na janela, sem a barra do navegador. Ícones em `public/icons/` (192, 512, maskable e
   apple-touch-icon), gerados por script a partir das cores do Lavanda.
+- O ícone é o rosto da abertura ocupando o espaço todo, igual no site, no Android, no iPhone e na página. Redondo onde a
+  borda é nossa (aba do navegador, `icon.svg`), fundo lilás cheio onde o sistema recorta (Android, iPhone, maskable).
 - Também dá pra entrar pela tela Pessoa, no link "Abrir o modo janela" abaixo do mural.
 - Não lê nada novo do banco: usa os mesmos listeners de pessoas e mural.
 
@@ -328,3 +330,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-16: barra de abas com ícones e contador de pedidos, vibração ao tocar (desliga no Perfil).
 - 2026-12-16: botão Salvar com avisos por tipo de mudança, coisinhas do casal e abertura animada.
 - 2026-12-16: vibração mais sutil, só quando uma escolha muda.
+- 2026-12-17: o rosto vira o ícone inteiro em todas as plataformas e substitui o logo do Angular na aba do navegador.
