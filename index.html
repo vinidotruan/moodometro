@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="lavanda">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Moodômetro: conta como você tá hoje</title>
+  <meta name="description" content="Conta pra quem você gosta como você tá hoje, e o que você tá precisando. Só vê quem você escolher. Para Android e navegador.">
+  <meta name="theme-color" content="#f8f5ff">
+
+  <!-- Endereço público da página. Se a hospedagem mudar, troque as 3 linhas abaixo (og:image precisa de endereço completo). -->
+  <link rel="canonical" href="https://vinidotruan.github.io/moodometro/">
+  <meta property="og:url" content="https://vinidotruan.github.io/moodometro/">
+  <meta property="og:image" content="https://vinidotruan.github.io/moodometro/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Moodômetro: o medidor de humor ao lado de duas telas do app.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Moodômetro">
+  <meta property="og:title" content="Moodômetro: conta como você tá hoje">
+  <meta property="og:description" content="Conta pra quem você gosta como você tá hoje, e o que você tá precisando. Só vê quem você escolher.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <script>
+    // Roda antes da primeira pintura: tema salvo nesta página; sem nada salvo, segue o sistema.
+    (function (d) {
+      var bg = { lavanda: '#f8f5ff', algodao: '#fff8f2', brisa: '#f3faf8', mocha: '#1e1e2e' }, t = null;
+      try { t = localStorage.getItem('mm.site.theme'); } catch (e) {}
+      if (!bg.hasOwnProperty(t)) {
+        try { t = matchMedia('(prefers-color-scheme: dark)').matches ? 'mocha' : 'lavanda'; } catch (e) { t = 'lavanda'; }
+      }
+      d.documentElement.setAttribute('data-theme', t);
+      d.documentElement.className += ' js';
+      d.querySelector('meta[name="theme-color"]').content = bg[t];
+    })(document);
+  </script>
+
+  <link rel="icon" type="image/x-icon" href="img/favicon.ico">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="top wrap">
+    <a class="brand" href="./" aria-label="Moodômetro, início">
+      <svg class="brand__face" viewBox="0 0 128 128" width="34" height="34" aria-hidden="true">
+        <circle class="f-bg" cx="64" cy="64" r="64"/>
+        <circle class="f-ink" cx="40.8" cy="49.5" r="7.1"/>
+        <circle class="f-ink" cx="87.2" cy="49.5" r="7.1"/>
+        <path class="f-line" d="M38.2 78.9a29.9 29.9 0 0 0 51.6 0"/>
+      </svg>
+      <span>Moodômetro</span>
+    </a>
+
+    <fieldset class="temas">
+      <legend class="vh">Tema da página</legend>
+      <label class="sw" style="--sb:#f8f5ff;--sp:#dccdfb" title="Lavanda"><input type="radio" name="tema" value="lavanda"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Lavanda (claro)</span></label>
+      <label class="sw" style="--sb:#fff8f2;--sp:#ffd3c2" title="Algodão"><input type="radio" name="tema" value="algodao"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Algodão (claro)</span></label>
+      <label class="sw" style="--sb:#f3faf8;--sp:#bfe6dc" title="Brisa"><input type="radio" name="tema" value="brisa"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Brisa (claro)</span></label>
+      <label class="sw" style="--sb:#1e1e2e;--sp:#cba6f7" title="Mocha"><input type="radio" name="tema" value="mocha"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Mocha (escuro)</span></label>
+    </fieldset>
+  </header>
+
+  <main id="conteudo">
+    <section class="hero wrap" aria-labelledby="titulo">
+      <div class="hero__texto">
+        <!-- O medidor da abertura do app. Funciona sem JavaScript: são botões de opção e o CSS gira o rosto. -->
+        <div class="meter" role="radiogroup" aria-label="Experimente: como você tá hoje?">
+          <span class="meter__glow" aria-hidden="true"></span>
+          <label class="mood" style="--a:-62.5deg;--i:0;--c:var(--mm-mood-choroso)"><input type="radio" name="humor" value="choroso"><span aria-hidden="true">😢</span><span class="vh">Choroso</span></label>
+          <label class="mood" style="--a:-37.5deg;--i:1;--c:var(--mm-mood-cansado)"><input type="radio" name="humor" value="cansado"><span aria-hidden="true">😴</span><span class="vh">Cansado</span></label>
+          <label class="mood" style="--a:-12.5deg;--i:2;--c:var(--mm-mood-irritado)"><input type="radio" name="humor" value="irritado"><span aria-hidden="true">😠</span><span class="vh">Irritado</span></label>
+          <label class="mood" style="--a:12.5deg;--i:3;--c:var(--mm-mood-alegre)"><input type="radio" name="humor" value="alegre" checked><span aria-hidden="true">😊</span><span class="vh">Alegre</span></label>
+          <label class="mood" style="--a:37.5deg;--i:4;--c:var(--mm-mood-carente)"><input type="radio" name="humor" value="carente"><span aria-hidden="true">🥺</span><span class="vh">Carente</span></label>
+          <label class="mood" style="--a:62.5deg;--i:5;--c:var(--mm-mood-animado)"><input type="radio" name="humor" value="animado"><span aria-hidden="true">🤩</span><span class="vh">Animado</span></label>
+          <svg class="meter__face" viewBox="0 0 128 128" width="128" height="128" aria-hidden="true">
+            <path class="f-nub" d="M64-11l5 8H59z"/>
+            <circle class="f-bg" cx="64" cy="64" r="64"/>
+            <g class="f-eyes">
+              <circle class="f-ink" cx="40.8" cy="49.5" r="7.1"/>
+              <circle class="f-ink" cx="87.2" cy="49.5" r="7.1"/>
+            </g>
+            <path class="f-line" d="M38.2 78.9a29.9 29.9 0 0 0 51.6 0"/>
+          </svg>
+          <p class="meter__now" aria-hidden="true">Hoje: <b></b></p>
+        </div>
+
+        <h1 id="titulo">Conta pra quem você gosta como você tá hoje.</h1>
+        <p class="hero__sub">E o que você tá precisando. Só vê quem você escolher.</p>
+
+        <div class="cta">
+          <a class="btn btn--apk" data-apk-link aria-disabled="true">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Baixar APK (Android)
+            <span class="tag" data-apk-tag>em breve</span>
+          </a>
+          <a class="btn btn--web" href="https://moodometro-alpha.web.app" rel="noopener">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+            Abrir no navegador
+          </a>
+          <a class="btn btn--ghost" href="https://github.com/vinidotruan/moodometro" rel="noopener">
+            <svg class="ico ico--fill" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+            Ver no GitHub
+          </a>
+        </div>
+        <p class="cta__nota" data-apk-nota>O APK sai em breve. Por enquanto, dá pra usar no navegador.</p>
+      </div>
+
+      <div class="hero__tela">
+        <span class="hero__blob" aria-hidden="true"></span>
+        <div class="phone">
+          <span class="phone__screen">
+            <img data-tela="hoje" width="786" height="1704" alt="Tela Hoje do Moodômetro: seis humores para escolher, quem vai ver e o assunto do dia.">
+            <noscript><img src="img/telas/lavanda-hoje.webp" width="786" height="1704" alt="Tela Hoje do Moodômetro: seis humores para escolher, quem vai ver e o assunto do dia."></noscript>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <section class="bloco wrap" id="app" aria-labelledby="t-app">
+      <div class="bloco__topo reveal">
+        <h2 id="t-app">Por dentro do app</h2>
+        <p>Telas de demonstração, com pessoas de mentira.</p>
+      </div>
+
+      <div class="galeria" role="region" aria-label="Telas do app" tabindex="0">
+        <figure class="tela reveal">
+          <div class="phone"><span class="phone__screen">
+            <img data-tela="pessoas" loading="lazy" width="786" height="1704" alt="Tela Pessoas: novidades e o humor de cada pessoa conectada, com emoji ou foto.">
+            <noscript><img src="img/telas/lavanda-pessoas.webp" loading="lazy" width="786" height="1704" alt="Tela Pessoas: novidades e o humor de cada pessoa conectada, com emoji ou foto."></noscript>
+          </span></div>
+          <figcaption><h3>Como tá todo mundo</h3><p>O humor de cada pessoa, com emoji ou com a foto que ela escolheu.</p></figcaption>
+        </figure>
+
+        <figure class="tela reveal">
+          <div class="phone"><span class="phone__screen">
+            <img data-tela="quero" loading="lazy" width="786" height="1704" alt="Tela de uma amizade: o que a pessoa quer hoje e os controles do que você quer.">
+            <noscript><img src="img/telas/lavanda-quero.webp" loading="lazy" width="786" height="1704" alt="Tela de uma amizade: o que a pessoa quer hoje e os controles do que você quer."></noscript>
+          </span></div>
+          <figcaption><h3>Do que você precisa</h3><p>Carinho, conversa, um mimo, um rolê. Você ajusta o seu e vê o da pessoa.</p></figcaption>
+        </figure>
+
+        <figure class="tela reveal">
+          <div class="phone"><span class="phone__screen">
+            <img data-tela="mural" loading="lazy" width="786" height="1704" alt="Tela de um namoro: mural com recados, emojis e reações.">
+            <noscript><img src="img/telas/lavanda-mural.webp" loading="lazy" width="786" height="1704" alt="Tela de um namoro: mural com recados, emojis e reações."></noscript>
+          </span></div>
+          <figcaption><h3>Um mural só de vocês</h3><p>Recados, fotos e reações. Abre quando os dois confirmam o namoro.</p></figcaption>
+        </figure>
+
+        <figure class="tela reveal">
+          <div class="phone"><span class="phone__screen">
+            <img data-tela="perfil" loading="lazy" width="786" height="1704" alt="Tela Perfil: os quatro temas e o nome de cada humor.">
+            <noscript><img src="img/telas/lavanda-perfil.webp" loading="lazy" width="786" height="1704" alt="Tela Perfil: os quatro temas e o nome de cada humor."></noscript>
+          </span></div>
+          <figcaption><h3>Do seu jeito</h3><p>Quatro temas, e cada humor com o nome e a foto que você quiser.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="bloco wrap" id="privacidade" aria-labelledby="t-priv">
+      <div class="bloco__topo reveal">
+        <h2 id="t-priv">Você escolhe quem vê</h2>
+      </div>
+      <ul class="fatos">
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <h3>Humor com destino</h3>
+          <p>Cada humor vai só pra quem você marcar na hora.</p>
+        </li>
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.5-1.5"/></svg></span>
+          <h3>Só entra quem você aceita</h3>
+          <p>Convite por link que vale 7 dias e serve uma vez, ou pedido pelo nome de usuário.</p>
+        </li>
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/></svg></span>
+          <h3>Você no controle</h3>
+          <p>Dá pra bloquear, denunciar e excluir sua conta quando quiser.</p>
+        </li>
+      </ul>
+    </section>
+
+    <section class="bloco wrap" id="baixar" aria-labelledby="t-baixar">
+      <div class="bloco__topo reveal">
+        <h2 id="t-baixar">Baixar ou abrir</h2>
+      </div>
+
+      <div class="opcoes">
+        <article class="opcao opcao--android reveal">
+          <h3>Android <span class="tag" data-apk-tag>em breve</span></h3>
+          <a class="btn btn--apk" data-apk-link aria-disabled="true">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Baixar APK (Android)
+          </a>
+          <p class="opcao__meta" data-apk-meta>Em breve. O arquivo ainda não foi publicado.</p>
+          <ol class="passos">
+            <li>Baixe o arquivo e abra no celular.</li>
+            <li>Se o Android perguntar, permita instalar apps deste navegador.</li>
+            <li>Toque em Instalar e abra o Moodômetro.</li>
+          </ol>
+          <p class="opcao__nota">O aviso aparece porque o app ainda não está na Play Store.</p>
+        </article>
+
+        <article class="opcao reveal">
+          <h3>iPhone ou computador</h3>
+          <p>Abre direto no navegador, sem instalar.</p>
+          <a class="btn btn--web" href="https://moodometro-alpha.web.app" rel="noopener">
+            <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+            Abrir no navegador
+          </a>
+          <p class="opcao__nota">No iPhone: toque em Compartilhar e depois em Adicionar à Tela de Início.</p>
+        </article>
+
+        <article class="opcao reveal">
+          <h3>Código</h3>
+          <p>O código está público no GitHub.</p>
+          <a class="btn btn--ghost" href="https://github.com/vinidotruan/moodometro" rel="noopener">
+            <svg class="ico ico--fill" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+            Ver no GitHub
+          </a>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape wrap">
+    <p>Moodômetro, versão alpha. Pode mudar e ter falhas.</p>
+    <nav aria-label="Links do rodapé">
+      <a href="https://github.com/vinidotruan/moodometro" rel="noopener">GitHub</a>
+      <a href="https://moodometro-alpha.web.app" rel="noopener">Abrir no navegador</a>
+      <a href="https://moodometro-alpha.web.app/#/excluir-conta" rel="noopener">Excluir conta</a>
+    </nav>
+  </footer>
+
+  <script>
+    // Coloca as telas do tema atual antes da primeira pintura (sem baixar a Lavanda à toa).
+    (function (d) {
+      var t = d.documentElement.getAttribute('data-theme');
+      [].forEach.call(d.querySelectorAll('img[data-tela]'), function (img) {
+        img.src = 'img/telas/' + t + '-' + img.getAttribute('data-tela') + '.webp';
+      });
+      var r = d.querySelector('input[name="tema"][value="' + t + '"]');
+      if (r) r.checked = true;
+    })(document);
+  </script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
