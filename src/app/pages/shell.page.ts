@@ -27,8 +27,12 @@ import { ToastService } from '../core/toast.service';
     .tabs { position: sticky; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); view-transition-name: mm-tabs; }
     /* Indo pra uma tela sem abas (ou voltando dela), a barra desliza junto com a tela. Ver core/nav-transition.ts. */
     :host-context(html[data-mm-nav-tabs]) .tabs { view-transition-name: none; }
-    /* Com o teclado aberto (campo de texto focado), a barra subiria junto: fica escondida enquanto digita. */
-    .app.typing .tabs { display: none; }
+    /*
+      Com o teclado aberto (campo de texto focado), a barra presa subiria junto: enquanto digita, ela fica solta no fim da página.
+      Não dá pra usar display: none: a página encolheria na hora do foco e, rolada até o fim, a tela pulava
+      e o iPhone deixava o campo atrás do teclado.
+    */
+    .app.typing .tabs { position: relative; }
     .toast {
       position: fixed; left: 50%; transform: translateX(-50%); z-index: 10; display: grid;
       bottom: calc(80px + env(safe-area-inset-bottom)); pointer-events: none; view-transition-name: mm-toast;
