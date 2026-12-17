@@ -51,6 +51,7 @@ Se a hospedagem mudar, troque só essas 3.
 | Arquivo | Para quê |
 | --- | --- |
 | `index.html` | Conteúdo e metadados |
+| `privacidade.html` | Segurança e privacidade. Só afirme o que já está no ar; mude a data ao editar |
 | `styles.css` | Visual, 4 temas e animações |
 | `app.js` | Botão do APK, troca de tema, entrada das seções |
 | `ovo.js` | Easter egg pra devs (F11 e console), com o link do GitHub |

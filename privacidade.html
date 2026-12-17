@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="lavanda">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Segurança e privacidade · Moodômetro</title>
+  <meta name="description" content="O que acontece com as suas fotos no Moodômetro, o que fica guardado, quem vê e como apagar.">
+  <meta name="theme-color" content="#f8f5ff">
+
+  <!-- Endereço público da página. Se a hospedagem mudar, troque as linhas abaixo (og:image precisa de endereço completo). -->
+  <link rel="canonical" href="https://vinidotruan.github.io/moodometro/privacidade.html">
+  <meta property="og:url" content="https://vinidotruan.github.io/moodometro/privacidade.html">
+  <meta property="og:image" content="https://vinidotruan.github.io/moodometro/img/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Moodômetro: o medidor de humor ao lado de duas telas do app.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="Moodômetro">
+  <meta property="og:title" content="Segurança e privacidade no Moodômetro">
+  <meta property="og:description" content="O que acontece com as suas fotos, o que fica guardado, quem vê e como apagar.">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <script>
+    // Roda antes da primeira pintura: tema salvo nesta página; sem nada salvo, segue o sistema.
+    (function (d) {
+      var bg = { lavanda: '#f8f5ff', algodao: '#fff8f2', brisa: '#f3faf8', mocha: '#1e1e2e' }, t = null;
+      try { t = localStorage.getItem('mm.site.theme'); } catch (e) {}
+      if (!bg.hasOwnProperty(t)) {
+        try { t = matchMedia('(prefers-color-scheme: dark)').matches ? 'mocha' : 'lavanda'; } catch (e) { t = 'lavanda'; }
+      }
+      d.documentElement.setAttribute('data-theme', t);
+      d.documentElement.className += ' js';
+      d.querySelector('meta[name="theme-color"]').content = bg[t];
+    })(document);
+  </script>
+
+  <link rel="icon" type="image/x-icon" sizes="48x48" href="img/favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="img/icon.svg">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="top wrap">
+    <a class="brand" href="./" aria-label="Moodômetro, início">
+      <svg class="brand__face" viewBox="0 0 128 128" width="34" height="34" aria-hidden="true">
+        <circle class="f-bg" cx="64" cy="64" r="64"/>
+        <circle class="f-ink" cx="40.8" cy="49.5" r="7.1"/>
+        <circle class="f-ink" cx="87.2" cy="49.5" r="7.1"/>
+        <path class="f-line" d="M38.2 78.9a29.9 29.9 0 0 0 51.6 0"/>
+      </svg>
+      <span>Moodômetro</span>
+    </a>
+
+    <fieldset class="temas">
+      <legend class="vh">Tema da página</legend>
+      <label class="sw" style="--sb:#f8f5ff;--sp:#dccdfb" title="Lavanda"><input type="radio" name="tema" value="lavanda"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Lavanda (claro)</span></label>
+      <label class="sw" style="--sb:#fff8f2;--sp:#ffd3c2" title="Algodão"><input type="radio" name="tema" value="algodao"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Algodão (claro)</span></label>
+      <label class="sw" style="--sb:#f3faf8;--sp:#bfe6dc" title="Brisa"><input type="radio" name="tema" value="brisa"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Brisa (claro)</span></label>
+      <label class="sw" style="--sb:#1e1e2e;--sp:#cba6f7" title="Mocha"><input type="radio" name="tema" value="mocha"><span class="sw__dot" aria-hidden="true"></span><span class="vh">Mocha (escuro)</span></label>
+    </fieldset>
+  </header>
+
+  <main id="conteudo" class="politica">
+    <section class="politica__abre wrap" aria-labelledby="titulo">
+      <h1 id="titulo">Segurança e privacidade</h1>
+      <p class="hero__sub">O que acontece com as suas fotos, o que fica guardado, quem vê e como apagar.</p>
+      <p class="politica__data">Atualizada em <time datetime="2026-12-17">17 de dezembro de 2026</time></p>
+    </section>
+
+    <section class="bloco wrap" id="fotos" aria-labelledby="t-fotos">
+      <div class="bloco__topo">
+        <h2 id="t-fotos">Suas fotos vêm primeiro</h2>
+        <p>É o que mais pede cuidado aqui dentro.</p>
+      </div>
+      <ul class="fatos fatos--fotos">
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m8 12 3 3 5-6"/></svg></span>
+          <h3>Só a foto que você escolher</h3>
+          <p>O app recebe a foto que você escolhe ou tira na hora. Ele não olha o resto da sua galeria.</p>
+        </li>
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.800 12 21 12 21z"/><path d="M4 4l16 16"/></svg></span>
+          <h3>Sem o lugar onde foi tirada</h3>
+          <p>Antes de sair do aparelho, a foto vira um quadrado pequeno e é salva de novo. O local gravado no arquivo original não vai junto.</p>
+        </li>
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></span>
+          <h3>Dentro do app, vê quem você escolheu</h3>
+          <p>A foto do humor aparece só pra quem você marcou. A do mural, só pro casal, depois que os dois confirmam o namoro.</p>
+        </li>
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M5.700 5.700l12.600 12.600"/></svg></span>
+          <h3>Nada de anúncio nem de robô</h3>
+          <p>Não vendemos suas fotos, não usamos em propaganda, não fazemos reconhecimento de rosto e não treinamos inteligência artificial com elas.</p>
+        </li>
+        <li class="fato reveal">
+          <span class="fato__ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg></span>
+          <h3>Você apaga quando quiser</h3>
+          <p>No Perfil, toque em Tirar foto: ela some também do humor que você compartilhou. No mural, toque em Apagar. Excluir a conta tira todas, menos cópias em denúncias.</p>
+        </li>
+      </ul>
+
+      <div class="aviso" role="note" aria-labelledby="t-hoje">
+        <h3 id="t-hoje">O que ainda não está pronto</h3>
+        <p><strong>Hoje as fotos ficam guardadas no banco de dados do app, que é do Google.</strong> Elas viajam e ficam no disco com criptografia do Google, mas quem administra o Moodômetro ainda conseguiria abrir. A gente não quer ter esse poder.</p>
+        <p><strong>O que estamos construindo:</strong> a foto vai abrir só no seu aparelho e no de quem você escolheu. No servidor, o plano é guardar só um hash, um código que serve pra conferir se a foto é a certa e não mostra a imagem. Se a foto precisar passar pelo servidor pra chegar na outra pessoa, passa embaralhada e depois é apagada.</p>
+        <p>Essa parte ainda não está no ar. Quando estiver, esta página muda. <strong>Até lá, não coloque uma foto que te faria mal se outra pessoa visse.</strong></p>
+      </div>
+
+      <p class="politica__nota">Tem coisa que nenhum app controla: quem recebe uma foto pode tirar print ou fotografar a tela.</p>
+    </section>
+
+    <div class="texto wrap">
+      <section aria-labelledby="t-guarda">
+        <h2 id="t-guarda">O que fica guardado</h2>
+        <ul class="lista">
+          <li><strong>Sua conta:</strong> seu @, seu nome e sua senha. A senha fica com o sistema de login do Google, e a gente não consegue ver. Não pedimos seu e-mail nem seu telefone.</li>
+          <li><strong>O que você conta:</strong> humor, textos, o que você quer, coisinhas do casal, recados e fotos.</li>
+          <li><strong>A parte íntima:</strong> só existe se os dois confirmarem o namoro. Só preencha se quiser.</li>
+          <li><strong>Suas conexões:</strong> com quem você se conecta, o tipo de relação, convites, pedidos e bloqueios.</li>
+          <li><strong>Datas e horas</strong> do que você salva e dos seus acessos.</li>
+        </ul>
+        <p>Usamos isso pra fazer o app funcionar e pra cuidar de denúncias. Não tem anúncio e não vendemos dados.</p>
+      </section>
+
+      <section aria-labelledby="t-ve">
+        <h2 id="t-ve">Quem consegue ver</h2>
+        <ul class="lista">
+          <li><strong>As pessoas que você escolheu,</strong> cada uma com a parte que é dela.</li>
+          <li><strong>Quem administra o Moodômetro:</strong> tecnicamente, ainda consegue abrir o que está no banco, não só as fotos. É isso que a criptografia de ponta a ponta vai mudar.</li>
+          <li><strong>Mesmo depois dela,</strong> ainda vai dar pra ver o seu @, com quem você se conecta e quando usa o app. O sistema precisa disso pra funcionar.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="t-fora">
+        <h2 id="t-fora">Serviços de fora</h2>
+        <ul class="lista">
+          <li><strong>Firebase, do Google:</strong> guarda o login e os dados. Os servidores podem ficar fora do Brasil. <a href="https://firebase.google.com/support/privacy?hl=pt-br" rel="noopener">Como o Firebase trata os dados</a>.</li>
+          <li><strong>Google Fonts:</strong> entrega as letras do app e deste site, e recebe o endereço de internet de quem abre.</li>
+          <li><strong>GitHub:</strong> hospeda este site e o arquivo do app pra Android, e também recebe esse endereço.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="t-aparelho">
+        <h2 id="t-aparelho">No seu aparelho</h2>
+        <p>O app guarda uma cópia do que você viu, pra abrir mesmo sem internet. Por isso, use um aparelho só seu, com bloqueio de tela, e evite computador dividido com outras pessoas.</p>
+      </section>
+
+      <section aria-labelledby="t-denuncia">
+        <h2 id="t-denuncia">Denúncias</h2>
+        <p>Quando alguém denuncia um recado ou um humor com foto, uma cópia vai junto pra quem administra o app poder avaliar. Ela continua guardada mesmo se a conta for excluída, pra segurança de todo mundo.</p>
+      </section>
+
+      <section aria-labelledby="t-apagar">
+        <h2 id="t-apagar">Como apagar tudo</h2>
+        <p><a href="https://moodometro-alpha.web.app/#/excluir-conta" rel="noopener">Exclua sua conta por aqui</a>, mesmo sem o aplicativo. Seu login, humores, fotos, recados e conexões saem do app na hora. As cópias internas do Google podem levar uns 6 meses pra sumir.</p>
+        <p>Continuam guardados: denúncias, recados que outras pessoas escreveram e seu nome na lista de quem bloqueou você.</p>
+      </section>
+
+      <section aria-labelledby="t-direitos">
+        <h2 id="t-direitos">Seus direitos</h2>
+        <p>Pela lei brasileira de proteção de dados (LGPD), você pode pedir pra:</p>
+        <ul class="lista">
+          <li>saber se temos dados seus e receber uma cópia, inclusive pra levar a outro serviço;</li>
+          <li>corrigir o que estiver errado;</li>
+          <li>bloquear ou apagar dados;</li>
+          <li>saber com quem os dados são compartilhados;</li>
+          <li>saber o que acontece se você não autorizar, e voltar atrás numa autorização.</li>
+        </ul>
+        <p>Se a gente não resolver, você pode reclamar na <a href="https://www.gov.br/anpd/pt-br" rel="noopener">ANPD</a>, o órgão que cuida dessa lei.</p>
+      </section>
+
+      <section aria-labelledby="t-contato">
+        <h2 id="t-contato">Falar com a gente</h2>
+        <p>O Moodômetro é um projeto independente de <a href="https://github.com/vinidotruan" rel="noopener">@vinidotruan</a>, responsável pelos dados. <a href="https://github.com/vinidotruan/moodometro/issues" rel="noopener">Abra um pedido no GitHub</a> e escreva só "quero falar de privacidade".</p>
+        <p><strong>Aquela página é pública:</strong> não conte nada pessoal nem mande foto por lá. A gente combina um canal privado.</p>
+      </section>
+    </div>
+  </main>
+
+<footer class="rodape wrap">
+    <p>Moodômetro, versão alpha. Pode mudar e ter falhas.</p>
+    <nav aria-label="Links do rodapé">
+      <a href="./">Início</a>
+      <a href="https://github.com/vinidotruan/moodometro" rel="noopener">GitHub</a>
+      <a href="https://moodometro-alpha.web.app" rel="noopener">Abrir no navegador</a>
+      <a href="https://moodometro-alpha.web.app/#/excluir-conta" rel="noopener">Excluir conta</a>
+    </nav>
+  </footer>
+
+  <script>
+    // Marca no seletor o tema atual.
+    (function (d) {
+      var t = d.documentElement.getAttribute('data-theme');
+      var r = d.querySelector('input[name="tema"][value="' + t + '"]');
+      if (r) r.checked = true;
+    })(document);
+  </script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="ovo.js"></script>
+</body>
+</html>
