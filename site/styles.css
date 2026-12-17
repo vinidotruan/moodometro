@@ -346,6 +346,31 @@ img[data-tela]:not([src]) { display: none; }
   background: var(--mm-surface-raised); color: var(--mm-text); font: 600 0.95rem/1 var(--font-head);
 }
 
+/* Segurança e privacidade: chamada no início e a página privacidade.html */
+.chamada {
+  display: flex; align-items: center; gap: 16px; margin-top: 14px; padding: 20px;
+  border-radius: var(--radius-md); background: var(--mm-surface-raised); text-decoration: none;
+}
+.chamada .fato__ico { flex: none; margin: 0; }
+.chamada__texto { flex: 1; }
+.chamada__texto b { display: block; font: 500 1.2rem/1.25 var(--font-head); }
+.politica__abre { padding-block: 24px 0; text-align: center; }
+.politica__data { margin-top: 10px; color: var(--mm-text-muted); font-size: 0.95rem; }
+.politica .bloco { padding-block: 40px; }
+.politica__nota { max-width: 680px; margin: 20px auto 0; color: var(--mm-text-muted); text-align: center; }
+.aviso {
+  display: grid; gap: 12px; max-width: 760px; margin: 22px auto 0; padding: 22px;
+  border-radius: var(--radius-md); background: var(--mm-surface-raised); border: 2px solid var(--mm-accent);
+}
+.texto { display: grid; gap: 36px; max-width: 680px; padding-bottom: 56px; }
+.texto section { display: grid; gap: 12px; }
+.texto h2 { font-size: 1.5rem; }
+.texto a { color: var(--mm-accent); font-weight: 700; text-underline-offset: 3px; }
+.lista { display: grid; gap: 10px; }
+.lista li { position: relative; padding-left: 22px; }
+.lista li::before { content: ''; position: absolute; left: 4px; top: 0.62em; width: 8px; height: 8px; border-radius: 50%; background: var(--mm-accent); }
+@media (min-width: 560px) { .fatos.fatos--fotos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fatos--fotos li:last-child { grid-column: 1 / -1; } }
+
 /* Rodapé */
 
 .rodape {
