@@ -85,6 +85,8 @@ export interface Person {
   pending?: boolean;
   inviteCode?: string;
   mood: Mood | null;
+  /** Foto que a pessoa usa no lugar do emoji desse humor. Chega junto com ele (`ready.status`). */
+  moodPhoto: string | null;
   topic: string | null;
   when: string | null;
   theirWants: Record<string, number>;
@@ -122,6 +124,10 @@ export const MURAL_PHOTO_SIZE = 360;
 export const MURAL_PHOTO_MAX_CHARS = 32_000;
 export const isMuralPhoto = (p: unknown): p is string =>
   typeof p === 'string' && p.startsWith('data:image/jpeg;base64,') && p.length <= MURAL_PHOTO_MAX_CHARS;
+/** Foto de humor: o mesmo formato e o mesmo limite da foto do recado, só que menor. */
+export const MOOD_PHOTO_SIZE = 240;
+export const MOOD_PHOTO_MAX_CHARS = MURAL_PHOTO_MAX_CHARS;
+export const isMoodPhoto = isMuralPhoto;
 /** Emoji em destaque e reação: um emoji só. O limite é em caracteres porque um emoji composto ocupa vários. */
 export const MURAL_EMOJI_MAX = 16;
 export const isMuralEmoji = (e: unknown): e is string => typeof e === 'string' && e.length > 0 && e.length <= MURAL_EMOJI_MAX;
@@ -215,12 +221,14 @@ export interface Backend {
   readonly outgoingRequests: Signal<ConnectionRequest[]>;
   /** Mural por pessoa (id da pessoa → recados, do mais novo pro mais antigo). Só namoro confirmado. */
   readonly murals: Signal<Record<string, MuralPost[]>>;
-  /** Fotos e humores novos (por enquanto só no modo demo). */
+  /** Humores novos, criados pela pessoa (por enquanto só no modo demo). */
   readonly canCustomizeMoods: boolean;
   /** true até eu saber quem são as minhas conexões. */
   readonly loading: Signal<boolean>;
   /** O meu humor e as minhas conexões já responderam (com dado, vazio ou erro). */
   readonly meReady: Signal<boolean>;
+  /** As MINHAS fotos de humor já responderam (com foto, sem nenhuma ou com erro). */
+  readonly moodPhotosReady: Signal<boolean>;
   /** Os pedidos recebidos e os enviados já responderam. */
   readonly requestsReady: Signal<boolean>;
   readonly error: Signal<string | null>;
@@ -233,6 +241,7 @@ export interface Backend {
   /** Salva de uma vez o que eu mudei pra essa pessoa. `queued`: sem internet, vai quando ela voltar. */
   saveChanges(personId: string, changes: PersonChanges): Promise<'saved' | 'queued'>;
   renameMood(id: Mood, label: string): Promise<void>;
+  /** Troca ou tira (null) a foto de um humor meu. Se ele é o que eu compartilhei, quem vê o meu humor já vê a mudança. */
   setMoodPhoto(id: Mood, photo: string | null): Promise<void>;
   addMood(label: string, emoji: string): Promise<Mood>;
   removeMood(id: Mood): Promise<void>;

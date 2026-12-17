@@ -4,7 +4,8 @@ rules_version = '2';
 //
 // Modelo:
 //   users/{uid}                         perfil mínimo (nome, nomes dos humores)
-//   statuses/{uid}                      humor compartilhado; só quem está em `viewers` lê
+//   users/{uid}/moodPhotos/{humor}      minhas fotos de humor; só eu leio (o perfil é lido por todo conectado)
+//   statuses/{uid}                      humor compartilhado, com a foto desse humor; só quem está em `viewers` lê
 //   invites/{code}                      convite por link (legado); quem tem o código lê e aceita uma vez
 //   users/{uid}/blocks/{outro}          quem eu bloqueei; só eu leio. Vale pros dois lados:
 //                                       com bloqueio não dá pra criar pedido nem conexão
@@ -61,6 +62,11 @@ service cloud.firestore {
     function pct(m, k) { return !(k in m) || (m[k] is int && m[k] >= 0 && m[k] <= 100); }
     function shortText(s, max) { return s is string && s.size() <= max; }
 
+    // Foto: JPEG pequeno em data URL, dentro do próprio documento (sem Storage).
+    function smallJpeg(p) {
+      return p is string && p.size() <= 32000 && p.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
+    }
+
     function validBasicWants(v) {
       return v is map
         && v.keys().hasOnly(['carinho', 'atencao', 'comida', 'conversa', 'presente', 'role'])
@@ -100,6 +106,16 @@ service cloud.firestore {
            ));
       allow delete: if signedIn() && me() == uid;
 
+      // Fotos de humor: só minhas. Quem vê o meu humor recebe a foto dele dentro de `statuses`.
+      match /moodPhotos/{mood} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create, update: if signedIn() && me() == uid
+          && isMood(mood)
+          && onlyKeys(['photo', 'updatedAt'])
+          && smallJpeg(incoming().photo)
+          && incoming().updatedAt == request.time;
+      }
+
       // Bloqueios: a outra pessoa não lê, então não descobre que foi bloqueada.
       match /blocks/{other} {
         allow read, delete: if signedIn() && me() == uid;
@@ -124,8 +140,9 @@ service cloud.firestore {
         || (me() in resource.data.viewers && isConnectedTo(uid))
       );
       allow create, update: if signedIn() && me() == uid
-        && onlyKeys(['mood', 'note', 'topics', 'viewers', 'sharedAt'])
+        && onlyKeys(['mood', 'note', 'topics', 'viewers', 'sharedAt', 'photo'])
         && isMood(incoming().mood)
+        && (!('photo' in incoming()) || smallJpeg(incoming().photo))
         && shortText(incoming().note, 280)
         && incoming().topics is list && incoming().topics.size() <= 10
         && incoming().viewers is list && incoming().viewers.size() <= 50
@@ -330,12 +347,7 @@ service cloud.firestore {
           && incoming().keys().hasAll(['author', 'text', 'createdAt'])
           && incoming().author == me()
           && shortText(incoming().text, 280)
-          // Foto opcional: JPEG pequeno em data URL, dentro do próprio documento (sem Storage).
-          && (!('photo' in incoming()) || (
-                incoming().photo is string
-                && incoming().photo.size() <= 32000
-                && incoming().photo.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
-             ))
+          && (!('photo' in incoming()) || smallJpeg(incoming().photo))
           // Emoji em destaque opcional (um emoji composto ocupa vários caracteres).
           && (!('emoji' in incoming()) || (
                 incoming().emoji is string
@@ -372,9 +384,14 @@ service cloud.firestore {
       let post = get(/databases/$(database)/documents/connections/$(pairId(me(), d.against))/mural/$(d.postId)).data;
       return isConnectedTo(d.against) && post.author == d.against && d.post == post;
     }
+    // Foto do humor denunciada: a mesma que a pessoa está mostrando agora, pra quem pode ver.
+    function validReportedMoodPhoto(d) {
+      let status = get(/databases/$(database)/documents/statuses/$(d.against)).data;
+      return isConnectedTo(d.against) && me() in status.viewers && d.moodPhoto == status.photo;
+    }
     match /reports/{id} {
       allow create: if signedIn()
-        && onlyKeys(['from', 'against', 'againstName', 'reason', 'details', 'postId', 'post', 'createdAt'])
+        && onlyKeys(['from', 'against', 'againstName', 'reason', 'details', 'postId', 'post', 'moodPhoto', 'createdAt'])
         && incoming().from == me()
         && incoming().against is string && incoming().against != me()
         && shortText(incoming().againstName, 90)
@@ -386,7 +403,8 @@ service cloud.firestore {
         && (
           (!('postId' in incoming()) && !('post' in incoming()))
           || (incoming().postId is string && validReportedPost(incoming()))
-        );
+        )
+        && (!('moodPhoto' in incoming()) || validReportedMoodPhoto(incoming()));
     }
   }
 }

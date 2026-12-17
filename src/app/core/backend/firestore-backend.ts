@@ -5,7 +5,7 @@ import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { eraseLocalFirestore, firestore } from '../firebase';
 import { storage } from '../storage';
 import {
-  ALL_READY, Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
+  ALL_READY, Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, intimateOpen, InvitePreview, isMoodPhoto, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -20,6 +20,8 @@ interface StatusDoc {
   topics: string[];
   viewers: string[];
   sharedAt: FS.Timestamp | null;
+  /** Cópia da minha foto desse humor: quem lê o humor lê a foto, e só essa. */
+  photo?: string;
 }
 interface InviteDoc {
   from: string;
@@ -72,7 +74,7 @@ const ANSWER_WAIT_OFFLINE_MS = 1500;
  * As chaves de cada conexão começam com o id dela.
  */
 type Answers = Record<string, boolean>;
-const START_ANSWERS: Answers = { status: false, connections: false, requestsIn: false, requestsOut: false };
+const START_ANSWERS: Answers = { status: false, connections: false, photos: false, requestsIn: false, requestsOut: false };
 /** Vazio que veio só do cache quer dizer "ainda não sei", não "não existe". */
 const isAnswer = (s: FS.DocumentSnapshot | FS.QuerySnapshot) => !s.metadata.fromCache || ('docs' in s ? !s.empty : s.exists());
 /** Com isto o Firestore avisa também quando o servidor só confirma o vazio do cache. Não gera leitura nova. */
@@ -127,11 +129,14 @@ export class FirestoreBackend implements Backend {
   readonly murals = signal<Record<string, MuralPost[]>>({});
 
   private readonly labels = signal<Partial<Record<Mood, string>>>({});
-  /** No Firestore, por enquanto, só os nomes dos 6 humores padrão. */
-  readonly moodPrefs = computed<MoodPrefs>(() => ({ ...EMPTY_MOOD_PREFS, labels: this.labels() }));
+  /** Minhas fotos de humor. null: ainda não sei quais são. */
+  private readonly photos = signal<Partial<Record<Mood, string>> | null>(null);
+  /** No Firestore, por enquanto, só nome e foto dos 6 humores padrão. */
+  readonly moodPrefs = computed<MoodPrefs>(() => ({ ...EMPTY_MOOD_PREFS, labels: this.labels(), photos: this.photos() ?? {} }));
   readonly canCustomizeMoods = false;
   readonly loading = computed(() => !this.answers()['connections']);
   readonly meReady = computed(() => this.answers()['status'] && this.answers()['connections']);
+  readonly moodPhotosReady = computed(() => this.answers()['photos']);
   readonly requestsReady = computed(() => this.answers()['requestsIn'] && this.answers()['requestsOut']);
   readonly error = signal<string | null>(null);
 
@@ -164,6 +169,7 @@ export class FirestoreBackend implements Backend {
         confirmedByMe: !!c.confirmedBy[uid],
         confirmedByThem: !!c.confirmedBy[other],
         mood: st?.mood ?? null,
+        moodPhoto: st?.photo ?? null,
         topic: st ? st.note || st.topics.join(', ') || null : null,
         when: iso(st?.sharedAt),
         theirWants: wantsOf(id, other),
@@ -188,6 +194,7 @@ export class FirestoreBackend implements Backend {
       confirmedByMe: true,
       confirmedByThem: false,
       mood: null,
+      moodPhoto: null,
       topic: null,
       when: null,
       theirWants: {},
@@ -221,6 +228,13 @@ export class FirestoreBackend implements Backend {
     // Escuta antes de conferir o perfil: essa conferência espera a rede, e o que está no cache já pode aparecer.
     this.globalSubs.push(
       onSnapshot(doc(db, 'users', this.uid), (s) => this.labels.set((s.data()?.['moodLabels'] as Partial<Record<Mood, string>>) ?? {}), (e) => this.fail('perfil', e)),
+
+      // Documentos à parte, e não no perfil: o perfil é lido por todo mundo conectado, inclusive quem não vê o meu humor.
+      onSnapshot(collection(db, 'users', this.uid, 'moodPhotos'), WITH_METADATA, (snap) => {
+        if (!isAnswer(snap) && !this.photos()) return;
+        this.photos.set(Object.fromEntries(snap.docs.map((d) => [d.id, d.data()['photo'] as string])));
+        this.answer('photos');
+      }, (e) => this.fail('fotos dos humores', e, 'photos')),
 
       onSnapshot(doc(db, 'statuses', this.uid), WITH_METADATA, (s) => {
         const st = (s.data() as StatusDoc | undefined) ?? null;
@@ -354,6 +368,7 @@ export class FirestoreBackend implements Backend {
     this.blocked.set([]);
     this.murals.set({});
     this.labels.set({});
+    this.photos.set(null);
   }
 
   // ---------- o que já respondeu ----------
@@ -528,13 +543,24 @@ export class FirestoreBackend implements Backend {
     if (!d.mood) return;
     const connected = new Set(this.people().filter((p) => !p.pending).map((p) => p.id));
     const { doc, setDoc, serverTimestamp } = this.sdk;
+    const photo = await this.photoOf(d.mood);
     await setDoc(doc(this.db, 'statuses', this.uid), {
       mood: d.mood,
       note: d.note.slice(0, 280),
       topics: d.topics.slice(0, 10),
       viewers: d.viewers.filter((v) => connected.has(v)).slice(0, 50),
       sharedAt: serverTimestamp(),
+      ...(photo ? { photo } : {}),
     });
+  }
+
+  /** A minha foto desse humor. Se as fotos ainda não chegaram, busca: senão o humor iria sem ela. */
+  private async photoOf(mood: Mood): Promise<string | undefined> {
+    const known = this.photos();
+    if (known) return known[mood];
+    const { doc, getDoc } = this.sdk;
+    const s = await getDoc(doc(this.db, 'users', this.uid, 'moodPhotos', mood)).catch(() => null);
+    return s?.data()?.['photo'] as string | undefined;
   }
 
   async saveChanges(personId: string, changes: PersonChanges): Promise<'saved' | 'queued'> {
@@ -589,11 +615,21 @@ export class FirestoreBackend implements Backend {
     await setDoc(doc(this.db, 'users', this.uid), { moodLabels: { [id]: label.trim().slice(0, 30) }, updatedAt: serverTimestamp() }, { merge: true });
   }
 
-  // Fotos e humores novos ainda não existem no Firestore (regras só aceitam os 6 padrão).
-  async setMoodPhoto(): Promise<void> {
-    throw new Error('Fotos de humor ainda não funcionam com o Firebase.');
+  async setMoodPhoto(id: Mood, photo: string | null): Promise<void> {
+    if (photo !== null && !isMoodPhoto(photo)) throw new Error('Não deu pra usar essa foto. Tenta outra?');
+    const { doc, getDoc, writeBatch, serverTimestamp, deleteField } = this.sdk;
+    const mine = doc(this.db, 'users', this.uid, 'moodPhotos', id);
+    const status = doc(this.db, 'statuses', this.uid);
+    // Sem saber o que eu compartilhei, tirar a foto daqui poderia deixar a cópia à vista dos outros.
+    const shared = this.myStatus() ?? ((await getDoc(status)).data() as StatusDoc | undefined);
+    const batch = writeBatch(this.db);
+    if (photo) batch.set(mine, { photo, updatedAt: serverTimestamp() });
+    else batch.delete(mine);
+    if (shared?.mood === id) batch.update(status, { photo: photo ?? deleteField() });
+    await batch.commit();
   }
 
+  // Humores novos ainda não existem no Firestore (regras só aceitam os 6 padrão).
   async addMood(): Promise<Mood> {
     throw new Error('Humores novos ainda não funcionam com o Firebase.');
   }
@@ -855,6 +891,9 @@ export class FirestoreBackend implements Backend {
     // A cópia do recado sai direto do banco: as regras conferem se é igual ao original.
     const post = r.postId ? await getDoc(doc(this.db, 'connections', pairId(this.uid, r.personId), 'mural', r.postId)) : null;
     if (post && !post.exists()) throw new Error('Esse recado já foi apagado. Dá pra denunciar a pessoa.');
+    // Denúncia da pessoa: se eu vejo uma foto no humor dela, vai junto. Ela pode trocar a foto depois.
+    const status = r.postId ? null : await getDoc(doc(this.db, 'statuses', r.personId)).catch(() => null);
+    const moodPhoto = status?.data()?.['photo'] as string | undefined;
     await addDoc(collection(this.db, 'reports'), {
       from: this.uid,
       against: r.personId,
@@ -862,6 +901,7 @@ export class FirestoreBackend implements Backend {
       reason: r.reason,
       details: r.details.trim().slice(0, REPORT_MAX_DETAILS),
       ...(post ? { postId: post.id, post: post.data() } : {}),
+      ...(moodPhoto ? { moodPhoto } : {}),
       createdAt: serverTimestamp(),
     });
   }
@@ -880,10 +920,11 @@ export class FirestoreBackend implements Backend {
     try {
       // Os recados primeiro: inclui os de conexões que a outra pessoa já desfez.
       const posts = await getDocsFromServer(query(collectionGroup(db, 'mural'), where('author', '==', uid)));
-      const [sent, received, invites, blocks] = await Promise.all([
+      const [sent, received, invites, blocks, photos] = await Promise.all([
         mine('requests', 'from'), mine('requests', 'to'), mine('invites', 'from'), getDocsFromServer(collection(db, 'users', uid, 'blocks')),
+        getDocsFromServer(collection(db, 'users', uid, 'moodPhotos')),
       ]);
-      const refs = [posts, sent, received, invites, blocks].flatMap((s) => s.docs.map((d) => d.ref));
+      const refs = [posts, sent, received, invites, blocks, photos].flatMap((s) => s.docs.map((d) => d.ref));
       for (let i = 0; i < refs.length; i += 400) {
         const batch = writeBatch(db);
         refs.slice(i, i + 400).forEach((ref) => batch.delete(ref));

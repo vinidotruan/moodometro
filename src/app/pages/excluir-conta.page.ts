@@ -34,7 +34,7 @@ import { DataService } from '../core/data.service';
           <ul>
             <li>Seu login, seu nome e seu @ (que fica livre pra outra pessoa usar)</li>
             <li>Seu humor compartilhado, suas barrinhas (inclusive as íntimas) e suas coisinhas de casal</li>
-            <li>Seus recados e fotos nos murais</li>
+            <li>Seus recados e fotos nos murais, e as fotos dos seus humores</li>
             <li>Suas conexões, pedidos, convites e bloqueios</li>
           </ul>
           <h2 class="mm-h2">O que continua guardado</h2>

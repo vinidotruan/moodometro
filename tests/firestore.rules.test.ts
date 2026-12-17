@@ -39,6 +39,8 @@ const AC = pairId('alice', 'carol');
 const CODE = 'abcdefghijkmnpqrstuvw'; // 21 chars
 const inAWeek = () => Timestamp.fromMillis(Date.now() + 6 * 24 * 3600 * 1000);
 
+const jpeg = (chars: number) => 'data:image/jpeg;base64,' + 'A'.repeat(chars - 23);
+
 let env: RulesTestEnvironment;
 const as = (uid: string): Firestore =>
   env.authenticatedContext(uid, { email: `${uid}@usuarios.moodometro.app` }).firestore() as unknown as Firestore;
@@ -101,6 +103,33 @@ describe('users', () => {
 });
 
 // ------------------------------------------------------------------
+describe('fotos de humor', () => {
+  const ref = (who: string, owner: string, mood = 'carente') => doc(as(who), 'users', owner, 'moodPhotos', mood);
+  const photo = (p: unknown = jpeg(2000)) => ({ photo: p, updatedAt: serverTimestamp() });
+
+  it('só o dono lê, lista, grava e apaga; nem quem vê o humor lê daqui', async () => {
+    await assertSucceeds(setDoc(ref('alice', 'alice'), photo()));
+    await assertSucceeds(getDoc(ref('alice', 'alice')));
+    await assertSucceeds(getDocs(collection(as('alice'), 'users', 'alice', 'moodPhotos')));
+    for (const who of ['bob', 'carol', 'eve']) {
+      await assertFails(getDoc(ref(who, 'alice')));
+      await assertFails(getDoc(ref(who, 'alice', 'alegre'))); // nem descobre que não existe
+      await assertFails(getDocs(collection(as(who), 'users', 'alice', 'moodPhotos')));
+      await assertFails(setDoc(ref(who, 'alice'), photo()));
+      await assertFails(deleteDoc(ref(who, 'alice')));
+    }
+    await assertSucceeds(deleteDoc(ref('alice', 'alice')));
+  });
+  it('só nos 6 humores padrão, só JPEG pequeno e com a hora do servidor', async () => {
+    await assertFails(setDoc(ref('alice', 'alice', 'c-novo'), photo()));
+    for (const p of [jpeg(32001), 'data:image/png;base64,AAAA', 'https://exemplo.com/foto.jpg', 123, '']) await assertFails(setDoc(ref('alice', 'alice'), photo(p)));
+    await assertFails(setDoc(ref('alice', 'alice'), { ...photo(), extra: 1 }));
+    await assertFails(setDoc(ref('alice', 'alice'), { photo: jpeg(2000) }));
+    await assertFails(setDoc(ref('alice', 'alice'), { photo: jpeg(2000), updatedAt: Timestamp.fromMillis(0) }));
+  });
+});
+
+// ------------------------------------------------------------------
 describe('statuses', () => {
   it('viewer conectado lê; quem não é viewer não lê', async () => {
     await assertSucceeds(getDoc(doc(as('bob'), 'statuses', 'alice')));
@@ -125,6 +154,15 @@ describe('statuses', () => {
     await assertFails(setDoc(doc(as('bob'), 'statuses', 'bob'), { ...ok, viewers: ['bob'] }));
     await assertFails(setDoc(doc(as('bob'), 'statuses', 'bob'), { ...ok, note: 'x'.repeat(281) }));
     await assertFails(setDoc(doc(as('eve'), 'statuses', 'bob'), ok));
+  });
+  it('foto do humor: JPEG pequeno, trocada ou tirada sem mudar a hora', async () => {
+    const ref = doc(as('alice'), 'statuses', 'alice');
+    await assertSucceeds(updateDoc(ref, { photo: jpeg(32000) }));
+    await assertSucceeds(updateDoc(ref, { photo: deleteField() }));
+    for (const photo of [jpeg(32001), 'data:image/png;base64,AAAA', 'https://exemplo.com/foto.jpg', 'data:image/jpeg;base64,AA"><script>', 123]) {
+      await assertFails(updateDoc(ref, { photo }));
+    }
+    await assertFails(updateDoc(doc(as('bob'), 'statuses', 'alice'), { photo: jpeg(2000) }));
   });
   it('dá pra tirar alguém de viewers sem mudar a hora', async () => {
     await assertSucceeds(updateDoc(doc(as('alice'), 'statuses', 'alice'), { viewers: [] }));
@@ -572,7 +610,6 @@ describe('mural (recados do casal)', () => {
   });
 
   it('aceita foto pequena em JPEG, com ou sem texto, e recusa o resto', async () => {
-    const jpeg = (chars: number) => 'data:image/jpeg;base64,' + 'A'.repeat(chars - 23);
     await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(32000) }));
     await assertSucceeds(addDoc(col(as('bob')), { ...note('bob', ''), photo: jpeg(2000) }));
     await assertFails(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(32001) }));
@@ -761,6 +798,16 @@ describe('denúncias', () => {
     await assertFails(send('alice', { ...report('alice', 'bob'), post }));
     await assertFails(send('alice', { ...report('alice', 'bob'), postId: 'p1' }));
     await assertFails(send('bob', { ...report('bob', 'alice'), postId: 'p1', post }));
+  });
+
+  it('foto do humor só vai se for a que a pessoa está mostrando pra quem denuncia', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore() as unknown as Firestore, 'statuses', 'alice'), { photo: jpeg(2000) });
+    });
+    await assertSucceeds(send('bob', { ...report('bob', 'alice'), moodPhoto: jpeg(2000) }));
+    await assertFails(send('bob', { ...report('bob', 'alice'), moodPhoto: jpeg(2001) }));
+    await assertFails(send('carol', { ...report('carol', 'alice'), moodPhoto: jpeg(2000) })); // conectada, mas não vê o humor
+    await assertFails(send('alice', { ...report('alice', 'bob'), moodPhoto: jpeg(2000) })); // ele não mostrou nada
   });
 
   it('ninguém lê, muda ou apaga denúncia pelo app', async () => {

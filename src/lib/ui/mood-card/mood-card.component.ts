@@ -25,6 +25,9 @@ import { MoodIconComponent } from '../mood-icon/mood-icon.component';
         border-color var(--mm-duration), box-shadow var(--mm-duration) var(--mm-ease);
     }
     .card mm-mood-icon { color: var(--mood); }
+    /* Com foto no lugar do emoji, o aro guarda a cor do humor. */
+    .card mm-mood-icon.photo { box-shadow: 0 0 0 2px var(--mm-surface), 0 0 0 4px var(--mood); }
+    .card.on mm-mood-icon.photo { box-shadow: 0 0 0 2px var(--mood); }
     @media (hover: hover) {
       .card:hover { border-color: var(--mood); }
     }

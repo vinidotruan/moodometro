@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, effect, ElementRef, inject, Injector, input, output, viewChild } from '@angular/core';
 import { MoodDef, moodColor } from '../mood';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 
@@ -25,6 +25,9 @@ const WHAT = { recado: 'Deixou um recado', quero: 'Mudou o que quer hoje', coisi
 
 let nextId = 0;
 
+/** Até quantos pixels de rolagem ainda conta como "no começo da faixa". */
+const START_SLACK_PX = 8;
+
 /** Faixa de novidades: cards lado a lado, que rolam na horizontal. Sem novidade, não aparece. */
 @Component({
   selector: 'mm-feed',
@@ -34,14 +37,14 @@ let nextId = 0;
     @if (items().length) {
       <section [attr.aria-labelledby]="id">
         <h2 class="title" [id]="id">{{ title() }}</h2>
-        <ul class="strip">
+        <ul class="strip" #strip>
           @for (i of items(); track i.id) {
             <li>
               <button type="button" class="card" (click)="open.emit(i)">
                 <span class="top">
                   <span class="avatar" [style.--mood]="i.mood ? color(i.mood.id) : null">
                     @if (i.mood; as m) {
-                      <mm-mood-icon [mood]="m.id" [def]="m" [size]="26" />
+                      <mm-mood-icon [mood]="m.id" [def]="m" [size]="26" [photoSize]="34" />
                     } @else {
                       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         @switch (i.kind) {
@@ -121,4 +124,22 @@ export class FeedComponent {
   protected readonly id = `mm-feed-${nextId++}`;
   protected readonly color = moodColor;
   protected readonly what = WHAT;
+
+  private readonly strip = viewChild<ElementRef<HTMLElement>>('strip');
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    // Novidade que chega depois entra na frente. O navegador seguraria a faixa no cartão que já
+    // estava ali, e a mais nova nasceria fora da tela. Quem não rolou a faixa continua no começo.
+    let first: string | undefined;
+    effect(() => {
+      const id = this.items()[0]?.id;
+      const el = this.strip()?.nativeElement;
+      const entered = first !== undefined && id !== undefined && id !== first;
+      first = id;
+      // Aqui a faixa ainda está como antes da novidade: dá pra saber se a pessoa rolou.
+      if (!entered || !el || el.scrollLeft > START_SLACK_PX) return;
+      afterNextRender(() => (el.scrollLeft = 0), { injector: this.injector });
+    });
+  }
 }

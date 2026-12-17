@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonComponent, FeedComponent, pending, PersonCardComponent, Relation, RELATION_LABEL, SkeletonGroupComponent, together } from '../../lib/ui';
-import { ConnectionRequest, DataService, relativeTime } from '../core/data.service';
+import { ConnectionRequest, DataService, personMood, relativeTime } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { HapticsService } from '../core/haptics.service';
 import { ToastService } from '../core/toast.service';
@@ -86,6 +86,7 @@ import { ToastService } from '../core/toast.service';
             [name]="p.name"
             [relation]="p.relation"
             [mood]="p.mood"
+            [def]="looks().get(p.id) ?? null"
             [topic]="p.topic"
             [emptyText]="p.pending ? 'Convite enviado, esperando aceitar' : 'Ainda não marcou o humor hoje'"
             [when]="rel(p.when)"
@@ -117,6 +118,8 @@ export class PessoasPage {
   protected readonly toast = inject(ToastService);
   private readonly haptics = inject(HapticsService);
   protected readonly rel = relativeTime;
+  /** O humor de cada pessoa já com a foto dela, pronto pro cartão. */
+  protected readonly looks = computed(() => new Map(this.data.people().map((p) => [p.id, personMood(p)])));
   protected readonly busyId = signal<string | null>(null);
   protected readonly relationLabel = (r: Relation) => RELATION_LABEL[r];
 

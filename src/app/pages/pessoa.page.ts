@@ -5,7 +5,7 @@ import {
   SkeletonComponent, SkeletonGroupComponent, together, WantSliderComponent,
 } from '../../lib/ui';
 import {
-  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, relativeTime, wantArrow, WANTS,
+  bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, personMood, relativeTime, wantArrow, WANTS,
 } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { HapticsService } from '../core/haptics.service';
@@ -46,7 +46,7 @@ import { ToastService } from '../core/toast.service';
             </div>
           </div>
         } @else {
-          <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [topic]="p.topic" [when]="when()" [interactive]="false"
+          <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [def]="moodLook()" [topic]="p.topic" [when]="when()" [interactive]="false"
             [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status" />
 
           <!-- Estado da relação -->
@@ -246,6 +246,11 @@ export class PessoaPage {
     return !!p && intimateOpen(p);
   });
   protected readonly when = computed(() => relativeTime(this.person()?.when ?? null));
+  /** O humor da pessoa já com a foto dela, se tiver. */
+  protected readonly moodLook = computed(() => {
+    const p = this.person();
+    return p ? personMood(p) : null;
+  });
   protected readonly posting = signal(false);
   protected readonly notePhoto = signal<string | null>(null);
   protected readonly mural = computed<MuralNote[]>(() =>

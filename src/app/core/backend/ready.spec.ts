@@ -88,6 +88,34 @@ describe('o que já chegou (Firestore)', () => {
     expect(b.requestsReady()).toBe(true);
   });
 
+  it('minhas fotos de humor chegam por conta própria e não seguram o resto', () => {
+    expect([b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([false, {}]);
+    list('users/eu/moodPhotos', {}, true);
+    expect(b.moodPhotosReady()).toBe(false);
+    list(CONNS, {});
+    doc('statuses/eu', null);
+    expect(b.meReady()).toBe(true);
+    list('users/eu/moodPhotos', { carente: { photo: 'foto' } });
+    expect([b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([true, { carente: 'foto' }]);
+    // Sem internet, tirar a última foto chega como vazio do cache: agora é resposta.
+    list('users/eu/moodPhotos', {}, true);
+    expect(b.moodPrefs().photos).toEqual({});
+  });
+
+  it('a foto do humor da outra pessoa vem e some junto com o humor', () => {
+    list(CONNS, conn('amizade'));
+    const seen = () => [b.people()[0].mood, b.people()[0].moodPhoto, ready().status];
+    expect(seen()).toEqual([null, null, false]);
+    const status = { mood: 'carente', note: '', topics: [], viewers: [], sharedAt: null };
+    doc('statuses/lu', { ...status, photo: 'foto' });
+    expect(seen()).toEqual(['carente', 'foto', true]);
+    doc('statuses/lu', status);
+    expect(seen()).toEqual(['carente', null, true]);
+    doc('statuses/lu', { ...status, photo: 'foto' });
+    deny('statuses/lu');
+    expect(seen()).toEqual([null, null, true]);
+  });
+
   it('cada parte de uma pessoa chega por conta própria', () => {
     list(CONNS, conn('namoro'));
     expect(b.people()[0].name).toBe('…');
@@ -253,6 +281,23 @@ describe('o que já chegou (demo)', () => {
     expect(b.requestsReady()).toBe(false);
     vi.advanceTimersByTime(200);
     expect([b.requestsReady(), lucas().ready.mural, b.murals()['lucas'].length]).toEqual([true, true, 3]);
+  });
+
+  it('fotos: as da outra pessoa atrasam com o humor; as minhas, com `photos`', () => {
+    const b = new LocalBackend({ status: 100, photos: 200 });
+    void b.setMoodPhoto('alegre', 'foto');
+    void b.start(ME as never);
+    const lucas = () => b.people().find((p) => p.id === 'lucas')!;
+    expect([lucas().moodPhoto, b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([null, false, {}]);
+    vi.advanceTimersByTime(100);
+    expect(lucas().moodPhoto).toMatch(/^data:image\/jpeg;base64,/);
+    vi.advanceTimersByTime(100);
+    expect([b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([true, { alegre: 'foto' }]);
+  });
+
+  it('estado salvo por uma versão antiga da demo abre sem foto', () => {
+    localStorage.setItem('mm.data.v2', JSON.stringify({ me: {}, people: [{ id: 'lucas', name: 'Lucas', mood: 'carente', relation: 'namoro' }] }));
+    expect(new LocalBackend().people()[0].moodPhoto).toBeNull();
   });
 
   it('o atraso nunca vai pro que fica salvo', () => {

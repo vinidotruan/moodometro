@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { Router, RouterLink } from '@angular/router';
 import { ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/ui';
 import { AuthService } from '../core/auth/auth.service';
-import { DataService } from '../core/data.service';
+import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE } from '../core/data.service';
 import { fileToPhoto } from '../core/photo';
 import { HapticsService } from '../core/haptics.service';
 import { ThemeService } from '../core/theme.service';
@@ -48,22 +48,22 @@ import { ToastService } from '../core/toast.service';
 
       <h2 class="mm-h2">Meus humores</h2>
       <p class="mm-muted">
-        Dá um nome do seu jeito pra cada humor.{{ data.canCustomizeMoods ? ' Toque na carinha pra usar uma foto sua.' : '' }}
+        Dá um nome do seu jeito pra cada humor. Toque na carinha pra usar uma foto sua: quem vê seu humor vê a foto.
       </p>
       @for (m of data.moods(); track m.id) {
         <div class="mood-row">
-          @if (data.canCustomizeMoods) {
-            <label class="photo-btn" [attr.aria-label]="'Foto do humor ' + m.label">
-              <mm-mood-icon [mood]="m.id" [def]="m" [size]="40" [style.color]="moodColor(m.id)" />
-              <input type="file" accept="image/*" class="mm-sr-only" (change)="pickPhoto(m.id, $event)" />
-            </label>
-          } @else {
-            <mm-mood-icon [mood]="m.id" [def]="m" [size]="40" [style.color]="moodColor(m.id)" />
-          }
+          <label class="photo-btn" [attr.aria-label]="'Foto do humor ' + m.label">
+            <mm-mood-icon [mood]="m.id" [def]="m" [size]="36" [photoSize]="44" [style.color]="moodColor(m.id)" />
+            <!-- Câmera pequena no canto: avisa que a carinha é tocável. -->
+            <span class="cam" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+            </span>
+            <input type="file" accept="image/*" class="mm-sr-only" (change)="pickPhoto(m.id, $event)" />
+          </label>
           <label class="mm-sr-only" [attr.for]="'mood-' + m.id">Nome do humor {{ m.label }}</label>
           <input class="mm-input" [id]="'mood-' + m.id" [value]="m.label" maxlength="30" (change)="data.renameMood(m.id, $any($event.target).value)" />
           @if (m.photo) {
-            <button type="button" class="mini" (click)="data.setMoodPhoto(m.id, null)">Tirar foto</button>
+            <button type="button" class="mini" (click)="clearPhoto(m.id)">Tirar foto</button>
           }
           @if (m.custom) {
             <button type="button" class="mini" (click)="remove(m.id, m.label)">Apagar</button>
@@ -148,7 +148,19 @@ import { ToastService } from '../core/toast.service';
     .switch[aria-checked='true'] .track::after { transform: translateX(18px); }
     .mood-row { display: flex; align-items: center; gap: var(--mm-space-3); }
     .mood-row .mm-input, .add .mm-input { flex: 1; min-width: 0; }
-    .photo-btn { display: inline-flex; border-radius: 50%; cursor: pointer; flex-shrink: 0; }
+    /* Área de toque cheia (44px) mesmo com o emoji menor; a foto ocupa a área toda. */
+    .photo-btn {
+      position: relative; display: grid; place-items: center; width: var(--mm-touch); height: var(--mm-touch);
+      border-radius: 50%; cursor: pointer; flex-shrink: 0;
+      transition: transform var(--mm-duration) var(--mm-ease);
+    }
+    .photo-btn:active { transform: scale(var(--mm-press)); }
+    .cam {
+      position: absolute; right: -3px; bottom: -3px; width: 20px; height: 20px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: var(--mm-surface); color: var(--mm-text-muted);
+      border: var(--mm-border-width) solid var(--mm-card-border); box-shadow: var(--mm-shadow-sm);
+    }
     .photo-btn:focus-within { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
     .mini {
       border: 0; background: none; padding: 4px; flex-shrink: 0; cursor: pointer;
@@ -182,9 +194,17 @@ export class PerfilPage {
     input.value = '';
     if (!file) return;
     try {
-      await this.data.setMoodPhoto(id, await fileToPhoto(file));
+      await this.data.setMoodPhoto(id, await fileToPhoto(file, MOOD_PHOTO_SIZE, MOOD_PHOTO_MAX_CHARS));
     } catch (e) {
       this.toast.show(e instanceof Error ? e.message : 'Não deu pra usar essa foto');
+    }
+  }
+
+  protected async clearPhoto(id: Mood): Promise<void> {
+    try {
+      await this.data.setMoodPhoto(id, null);
+    } catch {
+      this.toast.show('Não deu pra tirar a foto agora. Tenta de novo?');
     }
   }
 

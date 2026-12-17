@@ -2,6 +2,7 @@ import { computed, isDevMode, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
+import { DEMO_PHOTO_CACHORRO, DEMO_PHOTO_GIRASSOL } from './demo-photos';
 import { ALL_READY, Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, PersonReady, ReportInput, WANTS } from './types';
 
 interface LocalRequest {
@@ -30,7 +31,7 @@ interface State {
 const localPairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
-const NO_FACTS = { theirFacts: {}, myFacts: {}, changes: [] };
+const BLANK = { moodPhoto: null, theirFacts: {}, myFacts: {}, changes: [] };
 const defaults = (r: Relation) => Object.fromEntries(WANTS[r].map((w) => [w.id, 50]));
 
 function seed(): State {
@@ -49,7 +50,7 @@ function seed(): State {
     people: [
       {
         id: 'lucas', name: 'Lucas', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
-        mood: 'carente', topic: 'nós dois', when: minutesAgo(20),
+        mood: 'carente', moodPhoto: DEMO_PHOTO_CACHORRO, topic: 'nós dois', when: minutesAgo(20),
         theirWants: { carinho: 90, atencao: 75, comida: 50, sexo: 60, intensidade: 35 },
         myWants: { carinho: 70, atencao: 50, comida: 50, sexo: 50, intensidade: 50 },
         theirFacts: { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' },
@@ -60,18 +61,18 @@ function seed(): State {
         id: 'ana', name: 'Ana', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
         mood: 'alegre', topic: 'trabalho novo', when: minutesAgo(120),
         theirWants: { carinho: 40, conversa: 85, presente: 30, role: 80 },
-        myWants: defaults('amizade'), ...NO_FACTS,
+        myWants: defaults('amizade'), ...BLANK, moodPhoto: DEMO_PHOTO_GIRASSOL,
         changes: [{ kind: 'quero', at: minutesAgo(50), changed: ['conversa', 'role'] }],
       },
       {
         id: 'pedro', name: 'Pedro', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
         mood: 'cansado', topic: null, when: minutesAgo(300),
         theirWants: { carinho: 60, conversa: 20, presente: 40, role: 10 },
-        myWants: defaults('amizade'), ...NO_FACTS,
+        myWants: defaults('amizade'), ...BLANK,
       },
       {
         id: 'bia', name: 'Bia', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
-        mood: null, topic: null, when: null, theirWants: {}, myWants: defaults('amizade'), ...NO_FACTS,
+        mood: null, topic: null, when: null, theirWants: {}, myWants: defaults('amizade'), ...BLANK,
       },
     ],
   };
@@ -86,7 +87,7 @@ function load(): State {
   const { labels, ...rest } = raw;
   return {
     ...rest,
-    people: raw.people.map((p) => ({ ...NO_FACTS, ...p })),
+    people: raw.people.map((p) => ({ ...BLANK, ...p })),
     murals: raw.murals ?? {},
     requests: raw.requests ?? [],
     blocked: raw.blocked ?? [],
@@ -94,8 +95,8 @@ function load(): State {
   };
 }
 
-/** Partes que dá pra atrasar, em milissegundos. `me`: o meu humor e a lista de pessoas. */
-export type DemoDelays = Partial<Record<'me' | 'requests' | keyof PersonReady, number>>;
+/** Partes que dá pra atrasar, em milissegundos. `me`: o meu humor e a lista de pessoas; `photos`: as minhas fotos de humor. */
+export type DemoDelays = Partial<Record<'me' | 'photos' | 'requests' | keyof PersonReady, number>>;
 
 /**
  * Rede lenta de mentira, pra ver e testar os esqueletos. Só em desenvolvimento. No console do navegador:
@@ -115,7 +116,7 @@ function asSeen(p: StoredPerson, late: ReadonlySet<string>): Person {
   return {
     ...p,
     ...(ready.name ? {} : { name: '…' }),
-    ...(ready.status ? {} : { mood: null, topic: null, when: null }),
+    ...(ready.status ? {} : { mood: null, moodPhoto: null, topic: null, when: null }),
     ...(ready.wants ? {} : { theirWants: {}, myWants: {} }),
     ...(ready.facts ? {} : { theirFacts: {}, myFacts: {} }),
     changes: p.changes.filter((c) => (c.kind === 'coisinhas' ? ready.facts : ready.wants)),
@@ -137,7 +138,7 @@ export class LocalBackend implements Backend {
   readonly me = computed(() => this.state().me);
   readonly people = computed(() => (this.late().has('me') ? [] : this.state().people.map((p) => asSeen(p, this.late()))));
   readonly blocked = computed(() => this.state().blocked);
-  readonly moodPrefs = computed(() => this.state().moods);
+  readonly moodPrefs = computed(() => (this.moodPhotosReady() ? this.state().moods : { ...this.state().moods, photos: {} }));
   private readonly requestList = computed(() => {
     const me = this.currentUser();
     if (!me || this.late().has('requests')) return { incoming: [] as ConnectionRequest[], outgoing: [] as ConnectionRequest[] };
@@ -165,6 +166,7 @@ export class LocalBackend implements Backend {
   readonly canCustomizeMoods = true;
   readonly loading = computed(() => this.late().has('me'));
   readonly meReady = computed(() => !this.late().has('me'));
+  readonly moodPhotosReady = computed(() => !this.late().has('photos'));
   readonly requestsReady = computed(() => !this.late().has('requests'));
   readonly error = signal<string | null>(null).asReadonly();
 
@@ -295,7 +297,7 @@ export class LocalBackend implements Backend {
     const p: StoredPerson = {
       id: code, inviteCode: code, name: label, relation, pending: true,
       confirmedByMe: true, confirmedByThem: false,
-      mood: null, topic: null, when: null, theirWants: {}, myWants: defaults(relation), ...NO_FACTS,
+      mood: null, topic: null, when: null, theirWants: {}, myWants: defaults(relation), ...BLANK,
     };
     this.set((s) => ({ ...s, people: [...s.people, p] }));
     return code;
@@ -318,7 +320,7 @@ export class LocalBackend implements Backend {
           {
             id, name: 'Carol', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
             mood: 'animado', topic: 'a viagem', when: minutesAgo(5),
-            theirWants: { carinho: 50, conversa: 90, presente: 20, role: 95 }, myWants: defaults('amizade'), ...NO_FACTS,
+            theirWants: { carinho: 50, conversa: 90, presente: 20, role: 95 }, myWants: defaults('amizade'), ...BLANK,
           },
         ],
       }));
@@ -362,7 +364,7 @@ export class LocalBackend implements Backend {
         : [...s.people, {
             id: req.from, name: req.fromName, relation: req.relation,
             confirmedByMe: true, confirmedByThem: true, mood: null, topic: null, when: null,
-            theirWants: {}, myWants: defaults(req.relation), ...NO_FACTS,
+            theirWants: {}, myWants: defaults(req.relation), ...BLANK,
           }],
     }));
   }

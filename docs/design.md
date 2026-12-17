@@ -254,6 +254,21 @@ Pedido do Ruan: as coisas "apareciam" na tela. Agora o que depende do banco tem 
 - Movimento reduzido: o bloco fica parado, sem o brilho; a espera de 150 ms continua.
 - Pra ver: no modo demo em desenvolvimento, `localStorage.setItem('mm.dev.atrasos', '{"me":1500,"name":2500,"status":4000,"wants":3000,"facts":3500,"mural":5000,"requests":3000}')` e recarregar; `removeItem` pra desligar. Histórias em "UI/Skeleton" no Storybook.
 
+## Foto no lugar do emoji do humor (implementado em 2026-12-16)
+
+Pedido do Ruan: usar uma foto minha em cada humor, e a outra pessoa ver essa foto.
+
+- Onde escolhe: Perfil, "Meus humores". Tocar na carinha abre a galeria; "Tirar foto" abre a câmera. A carinha tem 44 px de toque e um selinho de câmera no canto pra mostrar que dá pra tocar.
+- Onde aparece: opções de humor em Hoje, cartão da pessoa (Pessoas e Pessoa), Novidades, modo janela e Perfil. Sempre a mesma peça, `mm-mood-icon`, que mostra a foto de `def.photo` quando tem e o emoji quando não tem.
+- Forma: a foto é sempre redonda, com um contorno interno de 1 px (texto a 12%) pra foto clara não sumir em fundo claro.
+- Onde o emoji fica num círculo da cor do humor, a foto é maior que o emoji (`photoSize`) e a cor vira um anel em volta: cartão 52 em 60 px (anel de 4), Novidades 34 em 40 (anel de 3), janela 148 em 168 (anel de 10). Em Hoje a opção não tem círculo, então o anel da cor do humor é desenhado em volta da foto (2 px de respiro + 2 px de cor; só os 2 px de cor quando a opção está escolhida).
+- Foto dos outros: chega junto com o humor, então usa o mesmo bloco do humor (`person.ready.status`). Nada novo pra esperar.
+- Fotos minhas: sem bloco. O emoji aparece na hora e, se a foto chegar depois, troca no mesmo lugar em 180 ms (só opacidade, classe `swap`), sem mexer no tamanho de nada. Foto que já veio junto entra direto.
+- Privacidade: sem humor não tem foto. "Não marcou" e "não me deixou ver" continuam idênticos na tela.
+- Novidades: quando um cartão mais novo entra na frente e a pessoa está no começo da faixa, a faixa volta pro começo (o navegador segurava no cartão antigo e o mais novo nascia fora da tela). Se a pessoa já rolou pro lado, não mexe.
+- Movimento reduzido: a troca é instantânea (regra geral do `styles.scss`).
+- Pra ver: no modo demo, Lucas (cachorrinho) e Ana (girassol) já têm foto. Foto atrasada: `localStorage.setItem('mm.dev.atrasos', '{"status":4000,"photos":3000}')` e recarregar (`status` = humor e foto dos outros, `photos` = as minhas).
+
 ## Vibração (implementada em 2026-12-16)
 
 Vibração é pra sentir que uma escolha mudou, não pra confirmar todo toque. Botão novo nasce sem

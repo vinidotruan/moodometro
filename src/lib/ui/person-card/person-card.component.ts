@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { Mood, moodColor, moodDef, Relation, RELATION_LABEL } from '../mood';
+import { Mood, moodColor, MoodDef, moodDef, Relation, RELATION_LABEL } from '../mood';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
 
@@ -25,7 +25,7 @@ import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
       } @else {
         <span class="avatar" [class.empty]="!mood()" [class.arrive]="status.late()">
           @if (mood(); as m) {
-            <mm-mood-icon [mood]="m" [size]="40" />
+            <mm-mood-icon [mood]="m" [def]="def()" [size]="40" [photoSize]="52" />
           }
         </span>
       }
@@ -100,6 +100,8 @@ export class PersonCardComponent {
   readonly name = input.required<string>();
   readonly relation = input<Relation>('amizade');
   readonly mood = input<Mood | null>(null);
+  /** O humor já com a foto da pessoa (ex.: `personMood(p)`). Com foto, ela ocupa o círculo e a cor do humor vira o aro. */
+  readonly def = input<MoodDef | null>(null);
   readonly topic = input<string | null>(null);
   readonly when = input<string | null>(null);
   /** Texto quando a pessoa não tem humor hoje (ex.: convite pendente). */
@@ -119,7 +121,7 @@ export class PersonCardComponent {
   protected readonly relationLabel = computed(() => RELATION_LABEL[this.relation()]);
   protected readonly moodLabel = computed(() => {
     const m = this.mood();
-    return m ? moodDef(m).label : '';
+    return m ? (this.def()?.label ?? moodDef(m).label) : '';
   });
   protected readonly moodVar = computed(() => {
     const m = this.mood();

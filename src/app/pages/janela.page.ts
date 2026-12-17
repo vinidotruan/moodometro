@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonComponent, moodColor, moodDef, MoodIconComponent, pending, SkeletonComponent, SkeletonGroupComponent } from '../../lib/ui';
-import { DataService, intimateOpen, relativeTime } from '../core/data.service';
+import { DataService, intimateOpen, personMood, relativeTime } from '../core/data.service';
 
 /** Quantos recados cabem na janela sem rolar. */
 const NOTES = 3;
@@ -37,7 +37,7 @@ const NOTES = 3;
           } @else {
             <span class="bubble" [class.empty]="!p.mood" [class.mm-arrive]="status.late()">
               @if (p.mood; as m) {
-                <mm-mood-icon [mood]="m" [size]="104" />
+                <mm-mood-icon [mood]="m" [def]="moodLook()" [size]="104" [photoSize]="148" />
               } @else {
                 <span class="dots" aria-hidden="true">…</span>
               }
@@ -200,6 +200,11 @@ export class JanelaPage {
   protected readonly moodLabel = computed(() => {
     const m = this.partner()?.mood;
     return m ? moodDef(m).label : '';
+  });
+  /** O humor do par já com a foto dele, se tiver. */
+  protected readonly moodLook = computed(() => {
+    const p = this.partner();
+    return p ? personMood(p) : null;
   });
   protected readonly moodVar = computed(() => {
     const m = this.partner()?.mood;

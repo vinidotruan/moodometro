@@ -14,6 +14,7 @@ import {
   addDoc, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocs, getFirestore, query, serverTimestamp, setDoc,
   terminate, updateDoc, where, writeBatch, type DocumentReference, type Firestore,
 } from 'firebase/firestore';
+import { DEMO_PHOTO_CACHORRO } from '../src/app/core/backend/demo-photos.ts';
 import { DEMO_ACCOUNTS, environment } from '../src/environments/environment.staging.ts';
 
 const target = process.argv[2];
@@ -56,6 +57,7 @@ async function clean(me: Demo): Promise<void> {
     getDocs(query(collection(db, 'requests'), where('to', '==', uid))),
     getDocs(query(collection(db, 'invites'), where('from', '==', uid))),
     getDocs(collection(db, 'users', uid, 'blocks')),
+    getDocs(collection(db, 'users', uid, 'moodPhotos')),
   ]);
   for (const ref of found.flatMap((s) => s.docs.map((d) => d.ref as DocumentReference))) await deleteDoc(ref);
   for (const c of (await getDocs(query(collection(db, 'connections'), where('members', 'array-contains', uid)))).docs) {
@@ -85,8 +87,10 @@ async function connect(from: Demo, to: Demo, relation: Relation): Promise<void> 
   await batch.commit();
 }
 
-const share = (me: Demo, mood: string, note: string, viewers: Demo[]) =>
-  setDoc(doc(me.db, 'statuses', me.uid), { mood, note, topics: [], viewers: viewers.map((v) => v.uid), sharedAt: now() });
+const share = (me: Demo, mood: string, note: string, viewers: Demo[], photo?: string) =>
+  setDoc(doc(me.db, 'statuses', me.uid), {
+    mood, note, topics: [], viewers: viewers.map((v) => v.uid), sharedAt: now(), ...(photo ? { photo } : {}),
+  });
 
 /** `changed` é o que vira novidade pro outro. */
 const save = (me: Demo, other: Demo, sub: 'wants' | 'intimate' | 'facts', values: Record<string, number | string>, changed: string[] = []) =>
@@ -120,7 +124,8 @@ await share(ana, 'alegre', 'trabalho novo', [duda]);
 const tea = await post(duda, lucas, 'Comprei aquele chá que você gosta', '🍵');
 await updateDoc(doc(lucas.db, tea.path), { reaction: '🥰' });
 await post(lucas, duda, 'Boa sorte na reunião hoje. Vai dar tudo certo!', '🍀');
-await share(lucas, 'carente', 'nós dois', [duda]);
+await setDoc(doc(lucas.db, 'users', lucas.uid, 'moodPhotos', 'carente'), { photo: DEMO_PHOTO_CACHORRO, updatedAt: now() });
+await share(lucas, 'carente', 'nós dois', [duda], DEMO_PHOTO_CACHORRO);
 await share(duda, 'animado', 'a viagem', [lucas, ana]);
 
 await Promise.all(all.map((d) => terminate(d.db)));

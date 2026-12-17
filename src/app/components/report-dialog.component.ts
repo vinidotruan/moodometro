@@ -20,7 +20,7 @@ export interface ReportTarget {
         <form (submit)="$event.preventDefault(); send(t)">
           <h2 class="mm-h2" id="denuncia-titulo">Denunciar {{ t.postId ? 'recado de ' : '' }}{{ t.personName }}</h2>
           <p class="mm-muted">
-            {{ t.personName }} não fica sabendo.{{ t.postId ? ' Uma cópia do recado vai junto, pra quem for analisar.' : '' }}
+            {{ t.personName }} não fica sabendo.{{ t.postId ? ' Uma cópia do recado vai junto, pra quem for analisar.' : data.person(t.personId)?.moodPhoto ? ' Uma cópia da foto do humor vai junto, pra quem for analisar.' : '' }}
           </p>
           <fieldset [disabled]="busy()">
             <legend>Qual é o motivo?</legend>
@@ -94,7 +94,7 @@ export class ReportDialogComponent {
   /** Denúncia enviada; `blocked` diz se a pessoa também foi bloqueada. */
   readonly sent = output<{ blocked: boolean }>();
 
-  private readonly data = inject(DataService);
+  protected readonly data = inject(DataService);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
   protected readonly reasons = REPORT_REASONS;
   protected readonly max = REPORT_MAX_DETAILS;

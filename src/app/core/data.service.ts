@@ -23,6 +23,7 @@ export class DataService {
   readonly people = this.backend.people;
   readonly loading = this.backend.loading;
   readonly meReady = this.backend.meReady;
+  readonly moodPhotosReady = this.backend.moodPhotosReady;
   readonly requestsReady = this.backend.requestsReady;
   readonly error = this.backend.error;
   readonly connectedPeople = computed(() => this.people().filter((p) => !p.pending));
@@ -50,7 +51,7 @@ export class DataService {
     const murals = this.murals();
     return this.connectedPeople()
       .flatMap((p) => [
-        ...(p.mood ? [{ at: p.when, item: { id: `humor-${p.id}`, mood: moodDef(p.mood), text: p.topic ?? undefined }, p }] : []),
+        ...(p.mood ? [{ at: p.when, item: { id: `humor-${p.id}`, mood: personMood(p)!, text: p.topic ?? undefined }, p }] : []),
         ...(murals[p.id] ?? []).filter((n) => !n.mine)
           .map((n) => ({ at: n.createdAt, item: { id: `recado-${n.id}`, text: n.text, emoji: n.emoji, photo: n.photo }, p })),
         ...changeCards(p).map((c) => ({ ...c, p })),
@@ -154,6 +155,10 @@ function changeCards(p: Person): { at: string | null; item: Pick<FeedItem, 'id' 
   }
   return cards;
 }
+
+/** O humor que a pessoa compartilhou, já com a foto dela no lugar do emoji. Serve direto no `def` do mm-mood-icon. */
+export const personMood = (p: Pick<Person, 'mood' | 'moodPhoto'>): MoodDef | null =>
+  p.mood ? { ...moodDef(p.mood), photo: p.moodPhoto ?? undefined } : null;
 
 /** Barrinha em uma setinha: quer mais, quer menos, tanto faz. */
 export const wantArrow = (v: number) => (v >= 65 ? '↑' : v <= 35 ? '↓' : '=');

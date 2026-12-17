@@ -80,7 +80,8 @@ Na barra do Storybook, o botão **Tema** troca entre Lavanda, Algodão, Brisa, M
 | Caminho | O que guarda | Quem lê | Quem escreve |
 |---|---|---|---|
 | `users/{uid}` | nome, nomes personalizados dos humores | a própria pessoa e quem está conectado | a própria pessoa |
-| `statuses/{uid}` | humor compartilhado, recado, assuntos, `viewers`, `sharedAt` | dono; quem está em `viewers` **e** ainda conectado (só doc a doc, sem `list`) | dono (`sharedAt` = hora do servidor) |
+| `users/{uid}/moodPhotos/{humor}` | a foto que a pessoa usa no lugar do emoji daquele humor (JPEG pequeno) | só a própria pessoa | a própria pessoa |
+| `statuses/{uid}` | humor compartilhado, a foto desse humor (se tiver), recado, assuntos, `viewers`, `sharedAt` | dono; quem está em `viewers` **e** ainda conectado (só doc a doc, sem `list`) | dono (`sharedAt` = hora do servidor) |
 | `invites/{código}` | quem convidou, apelido, relação, validade, `usedBy` | quem tem o código (`get`); dono lista os seus | dono cria/apaga; quem aceita marca `usedBy` |
 | `connections/{uidA_uidB}` | `members`, `relation`, `confirmedBy` | os dois membros | os dois (com regras de confirmação) |
 | `connections/{id}/wants/{uid}` | carinho, comida, conversa… (0–100) | os dois | cada um o seu |
