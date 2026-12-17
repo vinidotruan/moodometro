@@ -52,6 +52,7 @@ Se a hospedagem mudar, troque só essas 3.
 | `index.html` | Conteúdo e metadados |
 | `styles.css` | Visual, 4 temas e animações |
 | `app.js` | Botão do APK, troca de tema, entrada das seções |
+| `ovo.js` | Easter egg pra devs (F11 e console), com o link do GitHub |
 | `config.js` | Link, versão e tamanho do APK |
 
 Sem JavaScript a página continua legível, com as telas do tema Lavanda.

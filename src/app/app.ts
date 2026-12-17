@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { APP_CONFIG } from './core/config';
+import { InstallService } from './core/install.service';
 import { ThemeService } from './core/theme.service';
 import { UpdateService } from './core/update.service';
 
@@ -65,6 +66,8 @@ import { UpdateService } from './core/update.service';
 export class App {
   // Instancia cedo pra aplicar o tema antes da primeira tela.
   private readonly theme = inject(ThemeService);
+  // E este pra não perder o evento de instalação, que o Chrome manda logo que a página abre.
+  private readonly install = inject(InstallService);
   protected readonly testLabel = APP_CONFIG.testLabel;
   protected readonly update = inject(UpdateService);
 }

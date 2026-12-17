@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonComponent, ChipComponent, Mood, MoodPickerComponent, pending, SkeletonComponent, SkeletonGroupComponent, together } from '../../lib/ui';
+import { InstallBalloonComponent } from '../components/install-balloon.component';
 import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
 import { HapticsService } from '../core/haptics.service';
@@ -26,7 +27,7 @@ function peopleText(n: number): string {
 
 @Component({
   selector: 'mm-hoje-page',
-  imports: [MoodPickerComponent, ChipComponent, ButtonComponent, RouterLink, SkeletonComponent, SkeletonGroupComponent],
+  imports: [MoodPickerComponent, ChipComponent, ButtonComponent, RouterLink, SkeletonComponent, SkeletonGroupComponent, InstallBalloonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
@@ -34,6 +35,8 @@ function peopleText(n: number): string {
         <p class="mm-muted">{{ today }}</p>
         <h1 class="mm-h1">Oi, {{ firstName() }}! Como você tá hoje?</h1>
       </header>
+
+      <mm-install-balloon />
 
       <!-- Pode nem existir: não guarda lugar. Chegando atrasado, abre o espaço aos poucos. -->
       @if (incoming().length) {

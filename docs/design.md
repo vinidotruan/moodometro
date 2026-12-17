@@ -314,6 +314,16 @@ Ainda não tem:
 Fora do custo zero: widget nativo no iPhone (conta de desenvolvedor da Apple, US$ 99 por ano) e
 aviso por push quando o par posta (Cloud Functions, plano Blaze).
 
+## Convite pra tela de início e easter egg (implementados em 2026-12-17)
+
+- `mm-install-balloon`, no topo da tela Hoje: o sorrisinho ensina a pôr o webapp na tela de início. Só no navegador do celular
+  ou tablet. Não aparece no computador, no APK, no app do iPhone nem quando já abriu pela tela de início.
+- Passos por aparelho (`src/app/core/install.service.ts`): iPhone pelo Compartilhar, Android por um botão (quando o navegador deixa)
+  ou pelo menu, e "abre no Safari/Chrome" quando a página está dentro do Instagram e parecidos. Fechou: volta depois de 30 dias.
+- Conferido no Safari do iOS 27: o Compartilhar fica no menu de três linhas, do lado do endereço, e a opção fica em "Ver Mais".
+- Easter egg pra devs: recado no console (F12) e balão no F11, com o GitHub do autor. Webapp em `src/app/core/easter-egg.ts`,
+  página em `site/ovo.js`. Os dois são iguais: mudou um, muda o outro. Fora dos apps nativos.
+
 ## Histórico
 
 - 2026-12-14: redesign "leveza". O Latte saiu; entraram Algodão, Brisa e Lavanda, com mais respiro,
@@ -331,3 +341,4 @@ aviso por push quando o par posta (Cloud Functions, plano Blaze).
 - 2026-12-16: botão Salvar com avisos por tipo de mudança, coisinhas do casal e abertura animada.
 - 2026-12-16: vibração mais sutil, só quando uma escolha muda.
 - 2026-12-17: o rosto vira o ícone inteiro em todas as plataformas e substitui o logo do Angular na aba do navegador.
+- 2026-12-17: convite pra pôr o webapp na tela de início e easter egg (F12 e F11) pra devs.
