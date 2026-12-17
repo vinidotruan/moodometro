@@ -81,8 +81,10 @@ export class ShellPage {
   private blurTimer?: ReturnType<typeof setTimeout>;
 
   protected onFocus(): void {
+    // O botão tocado também recebe foco: sem isto ele cortaria a espera do onBlur.
+    if (!isTextField(document.activeElement)) return;
     clearTimeout(this.blurTimer);
-    this.typing.set(isTextField(document.activeElement));
+    this.typing.set(true);
   }
 
   /**
