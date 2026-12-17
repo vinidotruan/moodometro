@@ -59,7 +59,7 @@ button, a, label, summary { touch-action: manipulation; }
 // ---------- Abrir uma tela de dentro e voltar dela (deslizar) ----------
 // O sentido vem do roteador (core/nav-transition.ts) em data-mm-nav. A tela de dentro desliza por cima,
 // vinda da direita; a de fora recua um pouco e escurece. Ao voltar é o contrário, e mais curto.
-// Abas e aviso ficam parados (shell). Igual no Android e no iPhone: é CSS, não a animação do sistema.
+// Abas e aviso ficam parados (shell). Igual no site, no Android e no iPhone: é CSS, não a animação do sistema.
 html[data-mm-nav]::view-transition-old(root),
 html[data-mm-nav]::view-transition-new(root) { mix-blend-mode: normal; animation: var(--mm-screen-ms) var(--mm-ease) both; }
 html[data-mm-nav='abrir'] { --mm-screen-ms: 320ms; }
@@ -72,6 +72,24 @@ html[data-mm-nav='voltar']::view-transition-new(root) { animation-name: mm-scree
 @keyframes mm-screen-over-out { to { transform: translateX(100%); } }
 @keyframes mm-screen-under-out { to { transform: translateX(-25%); opacity: 0.6; } }
 @keyframes mm-screen-under-in { from { transform: translateX(-25%); opacity: 0.6; } }
+
+// ---------- Trocar de aba (deslizar por cima) ----------
+// A tela nova cobre a atual, que fica parada embaixo. Vem do lado em que a aba está na barra:
+// aba à direita entra da direita, aba à esquerda entra da esquerda. Mais curto que abrir uma tela de dentro,
+// porque se troca de aba o tempo todo, mas comprido o bastante pra dar pra ver a tela chegando.
+html[data-mm-nav^='aba'] { --mm-screen-ms: 280ms; }
+html[data-mm-nav='aba-direita']::view-transition-new(root) { animation-name: mm-screen-over-in; box-shadow: var(--mm-screen-edge); }
+html[data-mm-nav='aba-esquerda']::view-transition-new(root) { animation-name: mm-screen-over-in-left; box-shadow: var(--mm-screen-edge-left); }
+@keyframes mm-screen-over-in-left { from { transform: translateX(-100%); } }
+// A barra de abas e o aviso ficam no lugar e mostram só a peça de verdade, sem fundir com a foto antiga:
+// assim a pílula da aba ativa anda sozinha, e o aviso aberto desce pro lugar novo em vez de aparecer dobrado.
+// Vale pra toda troca dentro do shell; quando um dos lados não tem shell (data-mm-nav-tabs) fica a fusão padrão.
+html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-old(mm-tabs),
+html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-old(mm-toast) { display: none; }
+html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-new(mm-tabs),
+html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-new(mm-toast) { animation: none; mix-blend-mode: normal; }
+// Durante o deslize o toque passa pra barra de verdade: dá pra trocar de aba de novo sem esperar acabar.
+html[data-mm-nav^='aba']::view-transition { pointer-events: none; }
 
 // ---------- Utilitários de página (app) ----------
 .mm-page {

@@ -16,7 +16,7 @@ import { ToastService } from '../core/toast.service';
       <div class="toast" role="status" aria-live="polite">
         @if (toast.message(); as m) { <span class="pill" animate.leave="out">{{ m }}</span> }
       </div>
-      <mm-tab-bar class="tabs" [tabs]="tabs()" [active]="active()" (activeChange)="go($event)" (reselect)="backToTop($event)" />
+      <div class="tabs"><mm-tab-bar [tabs]="tabs()" [active]="active()" (activeChange)="go($event)" (reselect)="backToTop($event)" /></div>
     </div>
   `,
   styles: `
@@ -24,7 +24,17 @@ import { ToastService } from '../core/toast.service';
     .app.typing { --mm-tabs-h: 0px; }
     .content { flex: 1; }
     /* Nome próprio na transição de tela (styles.scss): as abas e o aviso ficam parados enquanto o conteúdo troca. */
-    .tabs { position: sticky; bottom: 0; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); view-transition-name: mm-tabs; }
+    .tabs {
+      position: sticky; bottom: 0; view-transition-name: mm-tabs;
+      /*
+        A sombra de cima da barra é um degradê dentro desta caixa (26px a mais no topo), e não um box-shadow:
+        no iPhone, quem tem nome na transição e sombra pra fora da caixa sai cortado durante o deslize.
+        A faixa do degradê não pega toque, pra não cobrir o botão que fica logo acima.
+      */
+      --mm-shadow-up: none; margin-top: -26px; padding-top: 26px; pointer-events: none;
+      background: var(--mm-shadow-up-fade) top / 100% 26px no-repeat;
+    }
+    .tabs mm-tab-bar { display: block; padding-bottom: env(safe-area-inset-bottom); background: var(--mm-surface); pointer-events: auto; }
     /* Indo pra uma tela sem abas (ou voltando dela), a barra desliza junto com a tela. Ver core/nav-transition.ts. */
     :host-context(html[data-mm-nav-tabs]) .tabs { view-transition-name: none; }
     /* Com o teclado aberto (campo de texto focado), a barra subiria junto: fica escondida enquanto digita. */

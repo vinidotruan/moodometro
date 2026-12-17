@@ -3,20 +3,20 @@ import { provideRouter, withComponentInputBinding, withHashLocation, withInMemor
 import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
 import { HapticsService } from './core/haptics.service';
-import { drillTransition } from './core/nav-transition';
+import { screenTransition } from './core/nav-transition';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     // Hash routing: funciona em qualquer hospedagem estática sem configurar rewrite.
     // Trocar de aba começa no topo; voltar devolve a tela onde a pessoa estava.
-    // Abrir e voltar de uma pessoa tem transição (core/nav-transition.ts); o resto troca na hora.
+    // Abrir uma tela de dentro, voltar dela e trocar de aba têm transição (core/nav-transition.ts); o resto troca na hora.
     provideRouter(
       routes,
       withComponentInputBinding(),
       withHashLocation(),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled' }),
-      withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: drillTransition }),
+      withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated: screenTransition }),
     ),
     provideAppInitializer(() => inject(HapticsService).start()),
     // Caminho relativo, como o base href "./": funciona na raiz, em subpasta e dentro do APK.
