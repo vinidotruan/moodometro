@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { ButtonComponent, FeedComponent, PersonCardComponent, Relation, RELATION_LABEL } from '../../lib/ui';
+import { ButtonComponent, FeedComponent, pending, PersonCardComponent, Relation, RELATION_LABEL, SkeletonGroupComponent, together } from '../../lib/ui';
 import { ConnectionRequest, DataService, relativeTime } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { HapticsService } from '../core/haptics.service';
@@ -8,68 +8,90 @@ import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoas-page',
-  imports: [PersonCardComponent, FeedComponent, ButtonComponent, ReportDialogComponent],
+  imports: [PersonCardComponent, FeedComponent, ButtonComponent, ReportDialogComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
       <h1 class="mm-h1">Pessoas</h1>
       <p class="mm-muted">Como tá todo mundo hoje</p>
 
-      @if (data.incomingRequests().length) {
-        <section class="requests" aria-labelledby="pedidos-recebidos">
-          <h2 class="mm-h2" id="pedidos-recebidos">Pedidos recebidos</h2>
-          @for (r of data.incomingRequests(); track r.id) {
-            <div class="req">
-              <p class="req-title"><strong>{{ r.fromName }}</strong>&ngsp;<span class="mm-muted">&#64;{{ r.fromUsername }}</span></p>
-              <p class="mm-muted req-text">Quer se conectar como <strong>{{ relationLabel(r.relation) }}</strong> com você.</p>
-              <div class="mm-row">
-                <mm-button [loading]="busyId() === r.id" [disabled]="busyId() !== null && busyId() !== r.id" (click)="accept(r)">Aceitar</mm-button>
-                <mm-button variant="secondary" [disabled]="busyId() !== null" (click)="decline(r)">Recusar</mm-button>
-                <mm-button variant="ghost" [disabled]="busyId() !== null" (click)="block(r)">Bloquear</mm-button>
-                <mm-button variant="ghost" [disabled]="busyId() !== null" (click)="reporting.set({ personId: r.fromUid, personName: r.fromName })">Denunciar</mm-button>
+      @if (!shown()) {
+        <!-- Ainda não sei quem são as pessoas (ou o resto vem logo atrás): cartões em bloco, do tamanho dos de verdade. Não dá pra tocar. -->
+        <mm-skeleton-group label="Carregando pessoas">
+          <div class="wait-list" inert>
+            @for (i of [1, 2, 3]; track i) {
+              <mm-person-card name="" [nameLoading]="true" [relationLoading]="true" [statusLoading]="true" />
+            }
+          </div>
+        </mm-skeleton-group>
+      } @else {
+        <!-- Pedidos e novidades podem nem existir: não guardam lugar. Chegando atrasados, abrem o espaço aos poucos. -->
+        @if (data.incomingRequests().length) {
+          <div [class.mm-arrive]="list.late()" [class.mm-grow-in]="incoming.late()">
+          <section class="requests" aria-labelledby="pedidos-recebidos">
+            <h2 class="mm-h2" id="pedidos-recebidos">Pedidos recebidos</h2>
+            @for (r of data.incomingRequests(); track r.id) {
+              <div class="req">
+                <p class="req-title"><strong>{{ r.fromName }}</strong>&ngsp;<span class="mm-muted">&#64;{{ r.fromUsername }}</span></p>
+                <p class="mm-muted req-text">Quer se conectar como <strong>{{ relationLabel(r.relation) }}</strong> com você.</p>
+                <div class="mm-row">
+                  <mm-button [loading]="busyId() === r.id" [disabled]="busyId() !== null && busyId() !== r.id" (click)="accept(r)">Aceitar</mm-button>
+                  <mm-button variant="secondary" [disabled]="busyId() !== null" (click)="decline(r)">Recusar</mm-button>
+                  <mm-button variant="ghost" [disabled]="busyId() !== null" (click)="block(r)">Bloquear</mm-button>
+                  <mm-button variant="ghost" [disabled]="busyId() !== null" (click)="reporting.set({ personId: r.fromUid, personName: r.fromName })">Denunciar</mm-button>
+                </div>
               </div>
-            </div>
-          }
-        </section>
-      }
+            }
+          </section>
+          </div>
+        }
 
-      @if (data.feed().length) {
-        <mm-feed [items]="data.feed()" (open)="router.navigate(['/pessoas', $event.personId])" />
-      }
+        @if (data.feed().length) {
+          <div [class.mm-arrive]="list.late()" [class.mm-grow-in]="feed.late()">
+            <mm-feed [items]="data.feed()" (open)="router.navigate(['/pessoas', $event.personId])" />
+          </div>
+        }
 
-      @if (data.outgoingRequests().length) {
-        <section class="requests" aria-labelledby="pedidos-enviados">
-          <h2 class="mm-h2" id="pedidos-enviados">Pedidos enviados</h2>
-          @for (r of data.outgoingRequests(); track r.id) {
-            <div class="req req-row">
-              <div>
-                <p class="req-title"><strong>&#64;{{ r.toUsername }}</strong></p>
-                <p class="mm-muted req-text">Como {{ relationLabel(r.relation) }} · aguardando resposta</p>
+        @if (data.outgoingRequests().length) {
+          <div [class.mm-arrive]="list.late()" [class.mm-grow-in]="outgoing.late()">
+          <section class="requests" aria-labelledby="pedidos-enviados">
+            <h2 class="mm-h2" id="pedidos-enviados">Pedidos enviados</h2>
+            @for (r of data.outgoingRequests(); track r.id) {
+              <div class="req req-row">
+                <div>
+                  <p class="req-title"><strong>&#64;{{ r.toUsername }}</strong></p>
+                  <p class="mm-muted req-text">Como {{ relationLabel(r.relation) }} · aguardando resposta</p>
+                </div>
+                <mm-button variant="ghost" [disabled]="busyId() !== null" (click)="cancel(r)">Cancelar</mm-button>
               </div>
-              <mm-button variant="ghost" [disabled]="busyId() !== null" (click)="cancel(r)">Cancelar</mm-button>
-            </div>
-          }
-        </section>
-      }
+            }
+          </section>
+          </div>
+        }
 
-      @if (data.loading() && data.people().length === 0) {
-        <p class="mm-muted">Carregando…</p>
-      } @else if (data.people().length === 0) {
-        <p class="mm-muted">Ninguém por aqui ainda. Convida alguém!</p>
-      }
-      @if (data.feed().length) {
-        <h2 class="mm-h2">Todo mundo</h2>
-      }
-      @for (p of data.people(); track p.id) {
-        <mm-person-card
-          [name]="p.name"
-          [relation]="p.relation"
-          [mood]="p.mood"
-          [topic]="p.topic"
-          [emptyText]="p.pending ? 'Convite enviado, esperando aceitar' : 'Ainda não marcou o humor hoje'"
-          [when]="rel(p.when)"
-          (open)="router.navigate(['/pessoas', p.id])"
-        />
+        @if (data.people().length === 0) {
+          <p class="mm-muted" [class.mm-arrive]="list.late()">Ninguém por aqui ainda. Convida alguém!</p>
+        }
+        @if (data.feed().length) {
+          <div [class.mm-arrive]="list.late()" [class.mm-grow-in]="feed.late()"><h2 class="mm-h2">Todo mundo</h2></div>
+        }
+        @if (partsLoading()) {
+          <span class="mm-sr-only" role="status">Carregando pessoas</span>
+        }
+        @for (p of data.people(); track p.id) {
+          <mm-person-card
+            [class.mm-arrive]="list.late()"
+            [nameLoading]="!p.ready.name"
+            [statusLoading]="!p.ready.status"
+            [name]="p.name"
+            [relation]="p.relation"
+            [mood]="p.mood"
+            [topic]="p.topic"
+            [emptyText]="p.pending ? 'Convite enviado, esperando aceitar' : 'Ainda não marcou o humor hoje'"
+            [when]="rel(p.when)"
+            (open)="router.navigate(['/pessoas', p.id])"
+          />
+        }
       }
       <mm-button size="lg" variant="secondary" [block]="true" (click)="router.navigate(['/convidar'])">+ Adicionar pessoa</mm-button>
       <mm-report-dialog [target]="reporting()" (closed)="reporting.set(null)"
@@ -86,6 +108,7 @@ import { ToastService } from '../core/toast.service';
     .req-row { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--mm-space-3); }
     .req-title { margin: 0; }
     .req-text { margin: 0; font-size: var(--mm-text-sm); }
+    .wait-list { display: flex; flex-direction: column; gap: var(--mm-page-gap); }
   `,
 })
 export class PessoasPage {
@@ -96,6 +119,23 @@ export class PessoasPage {
   protected readonly rel = relativeTime;
   protected readonly busyId = signal<string | null>(null);
   protected readonly relationLabel = (r: Relation) => RELATION_LABEL[r];
+
+  // O que chega depois de a tela já estar aberta entra suave; o que já estava, entra direto.
+  /**
+   * A lista só entra quando o que vem logo atrás dela também chegou (pedidos, nomes, humor, novidades),
+   * ou depois de um instante de espera: assim entra tudo junto, em vez de um pedaço por vez empurrando a tela.
+   */
+  protected readonly shown = together(
+    () => !(this.data.loading() && this.data.people().length === 0),
+    () => this.data.requestsReady() && this.data.people().every((p) => p.ready.name && p.ready.status && p.ready.wants && p.ready.facts && p.ready.mural),
+  );
+  protected readonly list = pending(this.shown);
+  // Pedidos e novidades que chegam depois de a lista já estar na tela abrem o espaço aos poucos.
+  protected readonly incoming = pending(() => !this.shown() || this.data.incomingRequests().length > 0);
+  protected readonly outgoing = pending(() => !this.shown() || this.data.outgoingRequests().length > 0);
+  protected readonly feed = pending(() => !this.shown() || this.data.feed().length > 0);
+  /** Já sei quem são as pessoas, mas o nome ou o humor de alguma ainda não chegou. */
+  protected readonly partsLoading = computed(() => this.data.people().some((p) => !p.ready.name || !p.ready.status));
 
   protected async accept(r: ConnectionRequest): Promise<void> {
     if (this.busyId()) return;

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import { ButtonComponent } from '../button/button.component';
+import { pending, SkeletonComponent, SkeletonGroupComponent } from '../skeleton/skeleton.component';
 
 /** Um item das coisinhas do casal (cor favorita, série…). */
 export interface CoupleFact {
@@ -23,7 +24,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'mm-couple-facts',
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="box" [attr.aria-labelledby]="id">
@@ -35,7 +36,21 @@ let nextId = 0;
         <span class="hint">só vocês dois veem</span>
       </header>
 
-      @if (editing()) {
+      @if (loading()) {
+        <!-- Sem editar antes de chegar: o que já foi contado ainda não está na tela. -->
+        <div class="list" aria-busy="true">
+          <mm-skeleton-group label="Carregando as coisinhas">
+            @for (r of [1, 2]; track r) {
+              <div class="row">
+                <span class="dt"><mm-skeleton width="7em" /></span>
+                <span class="dd"><span class="who"><mm-skeleton width="3em" /></span><mm-skeleton width="6em" /></span>
+                <span class="dd"><span class="who"><mm-skeleton width="3em" /></span><mm-skeleton width="5em" /></span>
+              </div>
+            }
+          </mm-skeleton-group>
+        </div>
+        <mm-button variant="secondary" [block]="true" [disabled]="true">Contar as minhas</mm-button>
+      } @else if (editing()) {
         <form class="form" (submit)="$event.preventDefault(); save.emit()">
           @for (f of facts(); track f.id) {
             <label class="field">
@@ -49,7 +64,7 @@ let nextId = 0;
         </form>
       } @else {
         @if (shown().length) {
-          <dl class="list">
+          <dl class="list" [class.arrive]="state.late()">
             @for (f of shown(); track f.id) {
               <div class="row">
                 <dt><span aria-hidden="true">{{ f.emoji }}</span> {{ f.label }}</dt>
@@ -59,7 +74,7 @@ let nextId = 0;
             }
           </dl>
         } @else {
-          <p class="empty">Cor favorita, série, o doce que salva o dia… Conta as suas e {{ partnerName() }} vê aqui.</p>
+          <p class="empty" [class.arrive]="state.late()">Cor favorita, série, o doce que salva o dia… Conta as suas e {{ partnerName() }} vê aqui.</p>
         }
         <mm-button variant="secondary" [block]="true" (click)="editing.set(true)">{{ hasMine() ? 'Editar as minhas' : 'Contar as minhas' }}</mm-button>
       }
@@ -79,10 +94,12 @@ let nextId = 0;
     .list { margin: 0; display: flex; flex-direction: column; gap: var(--mm-space-3); }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--mm-space-3); }
     .row + .row { border-top: var(--mm-border-width) solid var(--mm-border); padding-top: var(--mm-space-3); }
-    dt { grid-column: 1 / -1; font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); }
-    dd { margin: 0; min-width: 0; display: flex; flex-direction: column; font-size: var(--mm-text-sm); overflow-wrap: anywhere; }
+    dt, .dt { grid-column: 1 / -1; font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); }
+    dd, .dd { margin: 0; min-width: 0; display: flex; flex-direction: column; font-size: var(--mm-text-sm); overflow-wrap: anywhere; }
     .who { font-size: var(--mm-text-xs); color: var(--mm-text-muted); }
     .none { color: var(--mm-text-muted); }
+    .arrive { animation: arrive 180ms var(--mm-ease); }
+    @keyframes arrive { from { opacity: 0; } }
     .empty { margin: 0; font-size: var(--mm-text-sm); color: var(--mm-text-muted); }
     .form { display: flex; flex-direction: column; gap: var(--mm-space-3); }
     .field { display: flex; flex-direction: column; gap: var(--mm-space-1); font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); }
@@ -96,6 +113,9 @@ export class CoupleFactsComponent {
   readonly mine = input<Record<string, string>>({});
   readonly maxLength = input(80);
   readonly disabled = input(false);
+  /** As coisinhas ainda não chegaram: blocos no lugar e o botão de editar fica travado. */
+  readonly loading = input(false);
+  protected readonly state = pending(() => !this.loading());
   readonly editing = model(false);
   /** Não se chama `change`: o evento nativo do campo sobe com esse nome e chegaria junto. */
   readonly edit = output<FactChange>();

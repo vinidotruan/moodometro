@@ -237,6 +237,23 @@ Regras do visual:
 - Quem tem nome próprio na transição (`view-transition-name`, hoje a barra de abas e o aviso) não pode ter sombra saindo da própria caixa: no WebKit do iPhone a imagem dele sai cortada durante o deslize (a barra ficava uns 28 px mais curta à direita e embaixo). Por isso a sombra de cima da barra de abas é o degradê `--mm-shadow-up-fade`, desenhado dentro da caixa `.tabs` do `shell.page.ts` (26 px a mais no topo, sem pegar toque), e o `box-shadow` do `mm-tab-bar` fica desligado ali. Visualmente é a mesma sombra. Conferido no Safari do simulador (iOS 27.3) em 16/12/2026.
 - Confirmação acontece onde a pessoa tocou: "Compartilhado" aparece no próprio botão, o coração do "Amei" pula uma vez. Aviso solto fica pra erro e pra o que não tem botão por perto.
 
+## Carregando: blocos no lugar do conteúdo (implementado em 2026-12-16)
+
+Pedido do Ruan: as coisas "apareciam" na tela. Agora o que depende do banco tem um bloco cinza no lugar, do mesmo tamanho, até chegar.
+
+- Peça: `mm-skeleton` (`src/lib/ui/skeleton`), formas `line` (linha de texto, ocupa a altura da linha em volta), `pill`, `block`, `circle`. Cor `--mm-skeleton`, brilho `--mm-skeleton-shine` (os 4 temas). `mm-skeleton-group` avisa o leitor de tela uma vez só ("Carregando…"); os blocos ficam escondidos dele.
+- Só aparece se demorar: o bloco fica invisível por 150 ms (`SKELETON_DELAY_MS`) e aí surge em 120 ms. O espaço já está guardado desde o primeiro quadro. O que chega antes disso entra direto, sem animação nenhuma.
+- Quando o bloco chegou a aparecer, o conteúdo entra em 180 ms (`.mm-arrive`, só opacidade). Quem cuida disso é `pending()`.
+- Chegadas próximas entram juntas: depois que a lista chega, a tela espera até 400 ms (`ARRIVE_TOGETHER_MS`) por nomes, humor e novidades, pra mostrar tudo de uma vez em vez de um pedaço por vez empurrando o resto. Passou disso, mostra o que tem e o resto fica em bloco. Quem cuida é `together()`. Os dois tempos foram ajustados só na rede lenta de mentira; falta medir com rede de verdade.
+- O que não depende do banco aparece na hora: título, opções de humor, campo do recado, barra de abas, botão de voltar, campo de escrever no mural.
+- Seção que pode nem existir (pedidos, Novidades, "O que fulano quer hoje", o aviso de pedido em Hoje) não guarda lugar. Se chega depois de a tela já estar à vista, abre o espaço em 240 ms (`.mm-grow-in`) em vez de pular.
+- Tamanhos: o cartão de pessoa em bloco tem 104 px, igual ao cartão com humor e hora. Cartão com assunto tem 125 px e sem humor 94 px: esse resto de diferença fica.
+- Privacidade: enquanto o humor não chega, o cartão não diz "Ainda não marcou". E "não marcou" e "não me deixou ver" são idênticos na tela, em bloco e depois dele.
+- Barrinhas e coisinhas não dão pra editar enquanto não chegam (escolha de clareza; o salvamento já é seguro sem isso).
+- Num deslize de tela o bloco aparece na hora, sem a espera: a tela nunca entra vazia pra encher no meio.
+- Movimento reduzido: o bloco fica parado, sem o brilho; a espera de 150 ms continua.
+- Pra ver: no modo demo em desenvolvimento, `localStorage.setItem('mm.dev.atrasos', '{"me":1500,"name":2500,"status":4000,"wants":3000,"facts":3500,"mural":5000,"requests":3000}')` e recarregar; `removeItem` pra desligar. Histórias em "UI/Skeleton" no Storybook.
+
 ## Vibração (implementada em 2026-12-16)
 
 Vibração é pra sentir que uma escolha mudou, não pra confirmar todo toque. Botão novo nasce sem

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { ButtonComponent } from '../button/button.component';
+import { pending, SkeletonComponent, SkeletonGroupComponent } from '../skeleton/skeleton.component';
 
 /** Um recado no mural do casal. */
 export interface MuralNote {
@@ -37,7 +38,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'mm-mural',
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="box" [attr.aria-labelledby]="id + '-t'">
@@ -86,10 +87,18 @@ let nextId = 0;
         </div>
       </form>
 
-      @if (notes().length === 0) {
-        <p class="empty">Nada por aqui ainda. Deixa o primeiro recado.</p>
+      @if (loading()) {
+        <!-- O campo de escrever já funciona; só os recados ainda não chegaram. -->
+        <div class="notes" aria-busy="true">
+          <mm-skeleton-group label="Carregando recados">
+            <div class="note wait"><span class="text"><mm-skeleton width="11em" /></span><span class="meta"><mm-skeleton width="5em" /></span></div>
+            <div class="note wait mine"><span class="text"><mm-skeleton width="8em" /></span><span class="meta"><mm-skeleton width="5em" /></span></div>
+          </mm-skeleton-group>
+        </div>
+      } @else if (notes().length === 0) {
+        <p class="empty" [class.arrive]="state.late()">Nada por aqui ainda. Deixa o primeiro recado.</p>
       } @else {
-        <ul class="notes">
+        <ul class="notes" [class.arrive]="state.late()">
           @for (n of shown(); track n.id) {
             <li class="note" [class.mine]="n.mine">
               @if (n.photo; as src) {
@@ -208,6 +217,11 @@ let nextId = 0;
     }
     .more { align-self: center; min-height: var(--mm-touch); font-size: var(--mm-text-sm); color: var(--mm-primary-strong); text-decoration: none; }
     .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+    /* Esperando os recados: balões vazios dos dois lados, sem a cor da primária (ainda não sei de quem é). */
+    .note.wait, .note.wait.mine { background: var(--mm-surface-raised); }
+    .note.wait .text, .note.wait .meta { display: block; }
+    .arrive { animation: arrive 180ms var(--mm-ease); }
+    @keyframes arrive { from { opacity: 0; } }
   `,
 })
 export class MuralComponent {
@@ -220,6 +234,9 @@ export class MuralComponent {
   /** Quantos aparecem antes do "Ver todos". */
   readonly preview = input(4);
   readonly busy = input(false);
+  /** Os recados ainda não chegaram: ficam blocos no lugar, sem dizer que o mural está vazio. */
+  readonly loading = input(false);
+  protected readonly state = pending(() => !this.loading());
   /** Foto já escolhida pro próximo recado (data URL), pra mostrar a prévia. */
   readonly photo = input<string | null>(null);
   /** Emojis oferecidos como destaque no recado. */

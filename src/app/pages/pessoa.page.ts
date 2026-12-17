@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
-  ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL, WantSliderComponent,
+  ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, pending, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL,
+  SkeletonComponent, SkeletonGroupComponent, together, WantSliderComponent,
 } from '../../lib/ui';
 import {
   bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, inviteUrl, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, relativeTime, wantArrow, WANTS,
@@ -13,16 +14,21 @@ import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent],
+  imports: [RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (person(); as p) {
-      <div class="mm-page">
+    @if (visible(); as p) {
+      <div class="mm-page" [class.mm-arrive]="found.late()" [attr.aria-busy]="partsLoading() ? true : null">
+        @if (partsLoading()) {
+          <span class="mm-sr-only" role="status">Carregando</span>
+        }
         <div style="display:flex;align-items:center;gap:12px">
           <a class="mm-back" routerLink="/pessoas" aria-label="Voltar pra Pessoas">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
           </a>
-          <h1 class="mm-h1" style="font-size:var(--mm-text-lg)">{{ p.name }}</h1>
+          <h1 class="mm-h1 title" style="font-size:var(--mm-text-lg)">
+            @if (p.ready.name) { {{ p.name }} } @else { <mm-skeleton width="6em" /> }
+          </h1>
         </div>
 
         @if (p.pending) {
@@ -40,7 +46,8 @@ import { ToastService } from '../core/toast.service';
             </div>
           </div>
         } @else {
-          <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [topic]="p.topic" [when]="when()" [interactive]="false" />
+          <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [topic]="p.topic" [when]="when()" [interactive]="false"
+            [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status" />
 
           <!-- Estado da relação -->
           @if (!both()) {
@@ -61,37 +68,40 @@ import { ToastService } from '../core/toast.service';
 
           @if (p.relation === 'namoro') {
             @if (open()) {
-              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()"
+              <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural"
                 (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
               <a class="janela-link" routerLink="/janela" [queryParams]="{ com: p.id }">Abrir o modo janela</a>
               <mm-couple-facts [facts]="facts" [maxLength]="factMax" [partnerName]="p.name" [theirs]="p.theirFacts" [mine]="myFacts()"
-                [(editing)]="editingFacts" [disabled]="saving()" (edit)="editFact($event)" (save)="save()" />
+                [(editing)]="editingFacts" [disabled]="saving()" [loading]="!p.ready.facts" (edit)="editFact($event)" (save)="save()" />
             } @else {
               <p class="mural-locked" role="note">O mural e as coisinhas de vocês abrem quando os dois confirmarem o namoro.</p>
             }
           }
 
+          <!-- Pode nem existir (a pessoa nunca salvou as barrinhas): não guarda lugar; chegando atrasado, abre aos poucos. -->
           @if (theirSummary().length) {
-            <section class="mm-field">
-              <h2 class="mm-h2" style="font-size:var(--mm-text-md)">O que {{ p.name }} quer hoje</h2>
-              <div class="mm-row">
-                @for (w of theirSummary(); track w.id) {
-                  <span class="want-pill">{{ w.arrow }} {{ w.label }}</span>
-                }
-              </div>
-            </section>
+            <div [class.mm-grow-in]="summary.late()">
+              <section class="mm-field">
+                <h2 class="mm-h2" style="font-size:var(--mm-text-md)">O que {{ p.name }} quer hoje</h2>
+                <div class="mm-row">
+                  @for (w of theirSummary(); track w.id) {
+                    <span class="want-pill">{{ w.arrow }} {{ w.label }}</span>
+                  }
+                </div>
+              </section>
+            </div>
           }
 
           <h2 class="mm-h2">O que eu quero hoje</h2>
           @for (w of basic(); track w.id) {
-            <mm-want-slider [label]="w.label" [low]="w.low" [high]="w.high"
+            <mm-want-slider [label]="w.label" [low]="w.low" [high]="w.high" [loading]="!p.ready.wants"
               [value]="want(w.id)" [disabled]="saving()" (valueChange)="editWant(w.id, $event)" />
           }
 
           @if (p.relation === 'namoro') {
             <mm-private-section [unlocked]="open()" lockedText="A parte íntima abre quando os dois confirmarem o namoro">
               @for (w of intimate(); track w.id) {
-                <mm-want-slider [label]="w.label" [low]="w.low" [high]="w.high"
+                <mm-want-slider [label]="w.label" [low]="w.low" [high]="w.high" [loading]="!p.ready.wants"
                   [value]="want(w.id)" [disabled]="saving()" (valueChange)="editWant(w.id, $event)" />
               }
             </mm-private-section>
@@ -128,8 +138,27 @@ import { ToastService } from '../core/toast.service';
           }
         }
       </div>
-    } @else if (data.loading()) {
-      <div class="mm-page"><p class="mm-muted">Carregando…</p></div>
+    } @else if (person() || data.loading()) {
+      <!-- Ainda não sei quem é (ou o resto vem logo atrás): o voltar já funciona, o resto é bloco do tamanho do que vem. -->
+      <div class="mm-page" aria-busy="true">
+        <div style="display:flex;align-items:center;gap:12px">
+          <a class="mm-back" routerLink="/pessoas" aria-label="Voltar pra Pessoas">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          </a>
+          <div class="mm-h1 title" style="font-size:var(--mm-text-lg)"><mm-skeleton width="6em" /></div>
+        </div>
+        <mm-skeleton-group label="Carregando">
+          <mm-person-card name="" [interactive]="false" [nameLoading]="true" [relationLoading]="true" [statusLoading]="true" />
+          <h2 class="mm-h2">O que eu quero hoje</h2>
+          @for (i of [1, 2, 3, 4]; track i) {
+            <div class="slider-wait">
+              <span class="lbl"><mm-skeleton width="7em" /></span>
+              <span class="trk"><mm-skeleton shape="pill" height="8px" /></span>
+              <span class="ends"><mm-skeleton width="3em" /><mm-skeleton width="3em" /></span>
+            </div>
+          }
+        </mm-skeleton-group>
+      </div>
     } @else {
       <div class="mm-page">
         <h1 class="mm-h1">Pessoa não encontrada</h1>
@@ -140,6 +169,13 @@ import { ToastService } from '../core/toast.service';
     <mm-report-dialog [target]="reporting()" (closed)="reporting.set(null)" (sent)="reported($event.blocked)" />
   `,
   styles: `
+    .title { flex: 1; min-width: 0; }
+    /* O mesmo desenho do mm-want-slider, pra quando ainda não sei nem quais são as barrinhas. */
+    .slider-wait { display: flex; flex-direction: column; gap: var(--mm-space-1); }
+    .slider-wait .lbl { font-size: var(--mm-text-md); }
+    .slider-wait .trk { height: var(--mm-touch); display: flex; align-items: center; }
+    .slider-wait .trk mm-skeleton { width: 100%; }
+    .slider-wait .ends { display: flex; justify-content: space-between; font-size: var(--mm-text-xs); }
     .want-pill {
       font-size: var(--mm-text-xs); font-weight: var(--mm-weight-label); padding: 6px 12px; border-radius: var(--mm-radius-pill);
       background: var(--mm-surface-raised);
@@ -184,6 +220,23 @@ export class PessoaPage {
   protected readonly busy = signal(false);
 
   protected readonly person = computed(() => this.data.people().find((p) => p.id === this.id()));
+  // O que chega depois de a tela já estar aberta entra suave; o que já estava, entra direto.
+  /** A pessoa só entra quando nome, humor e o resto também chegaram, ou depois de um instante: entra tudo junto. */
+  private readonly shown = together(
+    () => !!this.person(),
+    () => {
+      const r = this.person()?.ready;
+      return !!r && r.name && r.status && r.wants && r.facts && r.mural;
+    },
+  );
+  protected readonly visible = computed(() => (this.shown() ? this.person() : undefined));
+  protected readonly found = pending(() => !!this.visible() || !(this.person() || this.data.loading()));
+  protected readonly summary = pending(() => !this.visible() || this.theirSummary().length > 0);
+  /** Nome, humor ou barrinhas ainda chegando (mural e coisinhas avisam por conta própria). */
+  protected readonly partsLoading = computed(() => {
+    const r = this.person()?.ready;
+    return !!r && !(r.name && r.status && r.wants);
+  });
   protected readonly both = computed(() => {
     const p = this.person();
     return !!p && bothConfirmed(p);

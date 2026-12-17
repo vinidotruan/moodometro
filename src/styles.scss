@@ -91,6 +91,17 @@ html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-new(mm-toast) { anima
 // Durante o deslize o toque passa pra barra de verdade: dá pra trocar de aba de novo sem esperar acabar.
 html[data-mm-nav^='aba']::view-transition { pointer-events: none; }
 
+// ---------- Conteúdo que chegou depois do esqueleto ----------
+// Só leva a classe quem chegou depois de o esqueleto aparecer (pending().late, em lib/ui/skeleton).
+.mm-arrive { animation: mm-arrive 180ms var(--mm-ease); }
+@keyframes mm-arrive { from { opacity: 0; } }
+// Seção que pode nem existir (pedidos, novidades): não guarda lugar. Se chega atrasada, abre o
+// espaço aos poucos em vez de empurrar tudo de uma vez.
+.mm-grow-in { display: grid; animation: mm-grow-in 240ms var(--mm-ease); }
+.mm-grow-in > * { min-height: 0; animation: mm-grow-clip 240ms; }
+@keyframes mm-grow-in { from { grid-template-rows: 0fr; opacity: 0; margin-bottom: calc(-1 * var(--mm-page-gap)); } to { grid-template-rows: 1fr; } }
+@keyframes mm-grow-clip { from, to { overflow: hidden; } }
+
 // ---------- Utilitários de página (app) ----------
 .mm-page {
   padding: var(--mm-space-8) var(--mm-page-pad) var(--mm-space-6);
