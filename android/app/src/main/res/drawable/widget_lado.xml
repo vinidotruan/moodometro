@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A faixa do humor, à esquerda: canto redondo só do lado de fora. A cor entra em MoodWidget.java. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#FFFFFF" />
+    <corners
+        android:topLeftRadius="@dimen/widget_canto"
+        android:bottomLeftRadius="@dimen/widget_canto" />
+</shape>

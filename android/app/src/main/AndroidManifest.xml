@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="true"
@@ -22,7 +22,76 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Volta do login do Spotify: com.moodometro.app://spotify -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.moodometro.app" android:host="spotify" />
+            </intent-filter>
+
         </activity>
+
+        <!-- Telas da biblioteca do Spotify que não usamos: o SpotifyAppPlugin fala direto com o app deles. -->
+        <activity android:name="com.spotify.sdk.android.auth.LoginActivity" tools:node="remove" />
+        <activity android:name="com.spotify.sdk.android.auth.browser.RedirectUriReceiverActivity" tools:node="remove" />
+
+        <!-- "Tem novidade": olha só a hora do último aviso do par, sem abrir o app. -->
+        <service
+            android:name=".WidgetNews"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Widgets da tela inicial: leem o retrato que o app deixou (WidgetStore). -->
+        <receiver
+            android:name=".WidgetHumor"
+            android:exported="false"
+            android:label="@string/widget_humor_nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_humor" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetRecado"
+            android:exported="false"
+            android:label="@string/widget_recado_nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recado" />
+        </receiver>
+
+        <receiver
+            android:name=".WidgetDesenho"
+            android:exported="false"
+            android:label="@string/widget_desenho_nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_desenho" />
+        </receiver>
+
+        <!-- Tela de bloqueio: só do Android 16 em diante (values-v36). -->
+        <receiver
+            android:name=".WidgetBloqueio"
+            android:enabled="@bool/widget_bloqueio"
+            android:exported="false"
+            android:label="@string/widget_bloqueio_nome">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bloqueio" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -38,4 +107,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- O WidgetNews só roda com internet; o Android 14 em diante exige esta pra esperar por ela. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Humor na tela de bloqueio: só é pedida quando a pessoa liga no Perfil. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Desenho como papel de parede da tela de bloqueio: sempre com um toque da pessoa. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 </manifest>

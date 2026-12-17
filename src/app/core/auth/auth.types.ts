@@ -1,3 +1,5 @@
+import { isOffensive } from '../offense';
+
 export interface AuthUser {
   uid: string;
   name: string;
@@ -22,6 +24,7 @@ export interface AuthBackend {
 export type AuthErrorCode =
   | 'invalid-username'
   | 'missing-name'
+  | 'offensive-name'
   | 'weak-password'
   | 'username-taken'
   | 'wrong-credentials'
@@ -48,7 +51,8 @@ export function normalizeUsername(raw: string): string {
   return u;
 }
 
-export function checkNewAccount(name: string, password: string): void {
+export function checkNewAccount(username: string, name: string, password: string): void {
   if (!name.trim()) throw new AuthError('Conta como você quer ser chamado.', 'missing-name');
+  if (isOffensive(name) || isOffensive(username)) throw new AuthError('Esse nome parece ofensa. Escolhe outro?', 'offensive-name');
   if (password.length < 6) throw new AuthError('A senha precisa ter pelo menos 6 caracteres.', 'weak-password');
 }

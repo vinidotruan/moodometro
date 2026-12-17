@@ -119,11 +119,11 @@ describe('o que já chegou (Firestore)', () => {
   it('cada parte de uma pessoa chega por conta própria', () => {
     list(CONNS, conn('namoro'));
     expect(b.people()[0].name).toBe('…');
-    expect(ready()).toEqual({ name: false, status: false, wants: false, facts: false, mural: false });
+    expect(ready()).toEqual({ name: false, status: false, wants: false, facts: false, mural: false, bell: true });
 
     doc('users/lu', { name: 'Lu' });
     expect(b.people()[0].name).toBe('Lu');
-    expect(ready()).toEqual({ name: true, status: false, wants: false, facts: false, mural: false });
+    expect(ready()).toEqual({ name: true, status: false, wants: false, facts: false, mural: false, bell: true });
 
     doc('statuses/lu', { mood: 'alegre', note: '', topics: [], viewers: [], sharedAt: null });
     expect(ready().status).toBe(true);
@@ -140,12 +140,12 @@ describe('o que já chegou (Firestore)', () => {
     expect(ready().facts).toBe(true);
 
     list(`connections/${ID}/mural`, {});
-    expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true });
+    expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
   });
 
   it('amizade não espera o que só existe no namoro', () => {
     list(CONNS, conn('amizade'));
-    expect(ready()).toEqual({ name: false, status: false, wants: false, facts: true, mural: true });
+    expect(ready()).toEqual({ name: false, status: false, wants: false, facts: true, mural: true, bell: true });
   });
 
   it('sem acesso ao humor fica idêntico a quem não marcou, também na nova tentativa', () => {
@@ -180,7 +180,7 @@ describe('o que já chegou (Firestore)', () => {
     list(CONNS, conn('namoro'));
     for (const p of ['users/lu', 'statuses/lu', `connections/${ID}/mural`]) deny(p);
     for (const part of ['wants', 'intimate', 'facts']) for (const who of ['eu', 'lu']) deny(`connections/${ID}/${part}/${who}`);
-    expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true });
+    expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
     expect(b.people()[0].name).toBe('Alguém');
   });
 
@@ -215,7 +215,7 @@ describe('o que já chegou (Firestore)', () => {
     expect(ready().name).toBe(false);
     expect(b.requestsReady()).toBe(false);
     vi.advanceTimersByTime(500);
-    expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true });
+    expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
     expect([b.meReady(), b.requestsReady()]).toEqual([true, true]);
     doc('users/lu', { name: 'Lu' });
     expect(b.people()[0].name).toBe('Lu');
@@ -232,7 +232,7 @@ describe('o que já chegou (Firestore)', () => {
     list(CONNS, conn('amizade'));
     doc('users/lu', { name: 'Lu' });
     list(CONNS, conn('namoro'));
-    expect(ready()).toMatchObject({ name: true, facts: false, mural: false });
+    expect(ready()).toMatchObject({ name: true, facts: false, mural: false, bell: true });
     list(CONNS, {});
     expect(b.people()).toEqual([]);
     list(CONNS, conn('amizade'));
@@ -273,7 +273,7 @@ describe('o que já chegou (demo)', () => {
     expect([b.meReady(), b.people().length]).toEqual([false, 0]);
     vi.advanceTimersByTime(100);
     const lucas = () => b.people().find((p) => p.id === 'lucas')!;
-    expect(lucas()).toMatchObject({ name: '…', mood: null, ready: { name: false, status: false, wants: true, facts: true, mural: false } });
+    expect(lucas()).toMatchObject({ name: '…', mood: null, ready: { name: false, status: false, wants: true, facts: true, mural: false, bell: true } });
     vi.advanceTimersByTime(100);
     expect(lucas()).toMatchObject({ name: 'Lucas', mood: null });
     vi.advanceTimersByTime(100);

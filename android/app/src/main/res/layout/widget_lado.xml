@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Humor do par: o widget pequeno inteiro, e a faixa da esquerda do médio. Os respiros entram em MoodWidget.java. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/widget_lado"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    tools:ignore="ContentDescription">
+
+    <TextView
+        android:id="@+id/widget_topo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_texto"
+        android:textSize="13sp"
+        tools:text="Seu par" />
+
+    <FrameLayout
+        android:id="@+id/widget_bolha_lugar"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <FrameLayout
+            android:id="@+id/widget_bolha"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="bottom|start">
+
+            <ImageView
+                android:id="@+id/widget_anel"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <TextView
+                android:id="@+id/widget_emoji"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:textSize="22dp"
+                tools:text="🥺" />
+        </FrameLayout>
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/widget_humor"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_texto"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        tools:text="Carente" />
+
+    <TextView
+        android:id="@+id/widget_assunto"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_texto"
+        android:textSize="13sp"
+        tools:text="o fim de semana" />
+
+    <TextView
+        android:id="@+id/widget_hora"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:textColor="@color/widget_texto"
+        android:textSize="13sp"
+        tools:text="hoje, 14:20" />
+</LinearLayout>

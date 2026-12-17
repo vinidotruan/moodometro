@@ -1,5 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, effect, ElementRef, inject, Injector, input, output, viewChild } from '@angular/core';
 import { MoodDef, moodColor } from '../mood';
+import { DrawingComponent } from '../drawing/drawing.component';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 
 /** Uma novidade de alguém: humor compartilhado, recado no mural ou algo que a pessoa mudou e salvou. */
@@ -19,6 +20,8 @@ export interface FeedItem {
   emoji?: string;
   /** Foto do recado (data URL). */
   photo?: string;
+  /** Desenho em traços. */
+  drawing?: string;
 }
 
 const WHAT = { recado: 'Deixou um recado', quero: 'Mudou o que quer hoje', coisinhas: 'Contou uma coisinha' };
@@ -31,7 +34,7 @@ const START_SLACK_PX = 8;
 /** Faixa de novidades: cards lado a lado, que rolam na horizontal. Sem novidade, não aparece. */
 @Component({
   selector: 'mm-feed',
-  imports: [MoodIconComponent],
+  imports: [DrawingComponent, MoodIconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (items().length) {
@@ -61,10 +64,11 @@ const START_SLACK_PX = 8;
                   </span>
                 </span>
                 <span class="what">
-                  @if (i.mood; as m) { Humor: <strong>{{ m.label }}</strong> } @else { {{ what[i.kind ?? 'recado'] }} }
+                  @if (i.mood; as m) { Humor: <strong>{{ m.label }}</strong> } @else { {{ i.drawing ? 'Fez um desenho' : what[i.kind ?? 'recado'] }} }
                 </span>
                 <span class="content">
                   @if (i.photo; as src) { <img class="pic" [src]="src" alt="Foto do recado" loading="lazy" /> }
+                  @if (i.drawing; as d) { <mm-drawing class="art" [value]="d" /> }
                   @if (i.emoji; as e) { <span class="big">{{ e }}</span> }
                   @if (i.text) { <span class="text" [class.muted]="i.mood">{{ i.mood ? 'Quer falar sobre: ' + i.text : i.text }}</span> }
                 </span>
@@ -107,6 +111,7 @@ const START_SLACK_PX = 8;
     .who { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
     .name { font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .what { font-size: var(--mm-text-sm); }
+    .art { width: 96px; }
     .content { display: flex; align-items: center; gap: var(--mm-space-2); min-width: 0; }
     .text {
       min-width: 0; font-size: var(--mm-text-sm); overflow-wrap: anywhere;

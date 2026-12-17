@@ -289,9 +289,9 @@ vibração; quem precisa leva `data-haptic` no HTML. Código: `src/app/core/hapt
 - Guias: [Apple, Playing haptics](https://developer.apple.com/design/human-interface-guidelines/playing-haptics) e
   [Android, Haptics design principles](https://developer.android.com/develop/ui/views/haptics/haptics-principles).
 
-## Modo janela (no lugar do widget)
+## Modo janela (no site, no lugar do widget)
 
-Um app web não coloca widget na tela inicial do iPhone nem do Android. O que existe é o modo janela:
+Um app web não coloca widget na tela inicial do iPhone nem do Android. No site, o que existe é o modo janela:
 
 - Tela `/janela` (`src/app/pages/janela.page.ts`), fora do shell, sem barra de abas e só leitura: humor do
   par em destaque, assunto, há quanto tempo, e os 3 últimos recados do mural (com foto, se tiver).
@@ -305,14 +305,62 @@ Um app web não coloca widget na tela inicial do iPhone nem do Android. O que ex
 - Também dá pra entrar pela tela Pessoa, no link "Abrir o modo janela" abaixo do mural.
 - Não lê nada novo do banco: usa os mesmos listeners de pessoas e mural.
 
-Ainda não tem:
+## Desenho (site, Android e iPhone, 2026-12-17)
 
-1. Só no iPhone, widget pelo app gratuito Scriptable lendo o Firestore por REST com o login da pessoa.
-   Falta: script, e testar se o orçamento de leituras cabe no Spark.
-2. Android: só com APK próprio (Capacitor + App Widget), esforço alto.
+Tela `/desenho` (ou `/desenho/:id`): papel quadrado, 6 cores, 3 traços, desfazer, limpar (dá pra desfazer o limpar) e mandar. Vira um
+recado do mural, com a mesma regra: só namoro confirmado pelos dois. Aparece no mural, no modo janela, em Novidades e no widget.
 
-Fora do custo zero: widget nativo no iPhone (conta de desenvolvedor da Apple, US$ 99 por ano) e
-aviso por push quando o par posta (Cloud Functions, plano Blaze).
+- **Formato:** um texto só, `1;<cor><traço>,x,y,…;…`, num papel de 1000 por 1000, até 32 mil letras (`src/lib/ui/drawing/drawing.ts`).
+  São pontos, não imagem: fica nítido em qualquer tamanho. O papel tem a mesma cor em todos os temas, pra quem manda e quem recebe verem igual.
+- **Ligado só no teste:** `drawing: true` em staging e emuladores. Em produção fica fora até a criptografia de ponta a ponta entrar, e as
+  regras de hoje recusam o campo. Depois dela, o rodapé "No app, só vocês dois veem." passa a ser "Só vocês dois veem".
+- **Sem internet:** depois de 8 segundos a tela avisa e manda quando a conexão voltar. Sair antes disso pede confirmação.
+
+## Widgets da tela inicial (Android e iPhone, 2026-12-17)
+
+Só nos apps instalados. Todos abrem `/janela` ao tocar (o de desenho, vazio, abre o papel em `/desenho`) e só mostram namoro confirmado pelos dois.
+
+| Widget | Tamanho | Mostra |
+| --- | --- | --- |
+| Humor do par | pequeno | emoji, nome do humor, assunto, hora |
+| Humor e recado | médio | o mesmo, mais o último recado do mural |
+| Último desenho | quadrado (no iPhone, também grande) | o último desenho recebido, em traços |
+
+- **De onde vem:** o app grava um retrato no próprio aparelho (`src/app/core/widget-snapshot.ts`, `widget.service.ts`) com o que já
+  estava lendo, e o widget lê esse arquivo. Nenhuma leitura nova no banco. Só muda quando o app abre, por isso a hora é sempre
+  a do dado ("hoje, 14:20"), nunca "há 5 min".
+- **Estados:** sem login, sem par, sem humor, humor de outro dia (fundo neutro, cor em volta do emoji), e dado com mais de 7 dias
+  (recado, assunto e desenho saem). Se a chave do par mudar, "Confira seu par", sem dado nenhum.
+- **Privacidade:** nome, foto, id e parte íntima não entram no retrato. Foto do humor vira o emoji; recado com foto vira
+  "📷 Uma foto no mural". Sair da conta apaga o retrato. Fica fora do backup. A chave "Mostrar recado e assunto no widget" (Perfil, ligada)
+  tira os dois. Se o par desfizer a conexão, o retrato só some quando o app abrir de novo.
+- **Android:** `MoodWidget.java` e `Widget*.java` (RemoteViews, do Android 8 em diante). O conteúdo se ajusta ao espaço e à letra grande.
+- **iPhone:** extensão `ios/App/MoodWidget` (WidgetKit, iOS 16 em diante) e App Group `group.com.moodometro.app`. Na tela inicial tingida
+  ou transparente o sistema usa só a transparência: `keepingEmoji` evita que o emoji vire um borrão branco.
+- Folha visual aprovada em 17/12/2026. Aviso na hora em que o par posta pediria servidor (Cloud Functions, plano Blaze): fora do custo zero.
+
+## Tela de bloqueio (Android e iPhone, 2026-12-17)
+
+Só nos apps instalados. Qualquer pessoa que pegar o celular vê, então o padrão é só o humor. Recado e desenho começam desligados e
+ligar passa por um aviso (Perfil, "Tela de bloqueio"). O assunto nunca aparece aqui. Sair da conta desliga tudo.
+
+| Onde | O que existe |
+| --- | --- |
+| iPhone (iOS 16 em diante) | 3 widgets: redondo (rostinho em linha), retangular (humor, ou recado/desenho se ligado) e uma linha ao lado da data |
+| Android 16 em diante, se o fabricante oferecer | widget "Humor na tela de bloqueio" (`WidgetBloqueio.java`, `xml/widget_bloqueio.xml`) |
+| Android 8 em diante | cartão: um aviso fixo e sem som com o humor de hoje, que a pessoa liga no Perfil |
+| Android, com desenho recebido | botão que põe o último desenho como papel de parede só da tela de bloqueio |
+
+- **De onde vem:** do mesmo retrato dos widgets da tela inicial (bloco `bloqueio`). Só muda quando o app abre; nunca escrever "na hora".
+- **Recado ou desenho:** com os dois ligados, aparece o mais novo. Com mais de 7 dias, os dois somem.
+- **Cartão:** o canal `tela_bloqueio` tem importância normal, sem som nem vibração, porque o Android 17 esconde da tela de bloqueio os
+  avisos de importância baixa. É fixo (`setOngoing`) e some à meia-noite. Quem manda o Android esconder conteúdo na tela bloqueada vê
+  "Humor do seu par" e "Desbloqueie pra ver."
+- **Papel de parede:** o app não consegue ler nem guardar o atual, por isso o aviso diz que o antigo não volta sozinho. Não troca sozinho.
+- **Android 16 em diante:** todo widget vale na tela de bloqueio por padrão. Os 3 da tela inicial ficam fora com `not_keyguard`
+  (`res/xml-v36`), porque mostram recado e assunto. O de bloqueio também aparece na lista da tela inicial: o Android exige.
+- **iPhone:** os widgets da tela inicial também podem ser vistos com o aparelho bloqueado, na Visualização Hoje e no modo StandBy, se a pessoa
+  os puser lá. O sistema desenha a tela de bloqueio em uma cor só: rosto em linha e desenho em traço, sem cor.
 
 ## Convite pra tela de início e easter egg (implementados em 2026-12-17)
 

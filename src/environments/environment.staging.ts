@@ -26,6 +26,8 @@ export const environment: AppConfig = {
     appId: '1:217810152800:web:564f10c0213b085026c205',
   },
   useEmulators: false,
+  spotifyClientId: 'd3cdb78f878d426289554018f2b0a151',
+  drawing: true,
   testLabel: 'Staging',
   demoAccounts: DEMO_ACCOUNTS,
 };

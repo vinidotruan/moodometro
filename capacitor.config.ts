@@ -7,6 +7,10 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  ios: {
+    // Em teste o Capacitor escreve no console tudo que o código nativo devolve, e aí passa o token do Spotify.
+    loggingBehavior: 'none',
+  },
 };
 
 export default config;

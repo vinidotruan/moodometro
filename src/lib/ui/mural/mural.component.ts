@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { ButtonComponent } from '../button/button.component';
+import { DrawingComponent } from '../drawing/drawing.component';
 import { pending, SkeletonComponent, SkeletonGroupComponent } from '../skeleton/skeleton.component';
 
 /** Um recado no mural do casal. */
@@ -10,6 +11,8 @@ export interface MuralNote {
   photo?: string;
   /** Emoji em destaque, opcional: aparece grande. */
   emoji?: string;
+  /** Desenho em traços, opcional. */
+  drawing?: string;
   /** Reação de quem recebeu o recado. */
   reaction?: string;
   /** Fui eu que escrevi. */
@@ -38,7 +41,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'mm-mural',
-  imports: [ButtonComponent, SkeletonComponent, SkeletonGroupComponent],
+  imports: [ButtonComponent, DrawingComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="box" [attr.aria-labelledby]="id + '-t'">
@@ -82,8 +85,18 @@ let nextId = 0;
             {{ photo() ? 'Trocar foto' : 'Foto' }}
             <input type="file" accept="image/*" class="sr" [disabled]="busy()" (change)="onFile($event)" />
           </label>
-          <span class="count" [class.near]="left() <= 20" aria-live="polite">{{ left() }}</span>
-          <mm-button type="submit" [disabled]="!canSend()" [loading]="busy()">Postar</mm-button>
+          @if (canDraw()) {
+            <button type="button" class="pick" [disabled]="busy()" (click)="draw.emit()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 20l1-5L16 4l4 4L9 19z" /><path d="M13.5 6.5l4 4" />
+              </svg>
+              Desenho
+            </button>
+          }
+          <div class="send">
+            <span class="count" [class.near]="left() <= 20" aria-live="polite">{{ left() }}</span>
+            <mm-button type="submit" [disabled]="!canSend()" [loading]="busy()">Postar</mm-button>
+          </div>
         </div>
       </form>
 
@@ -104,6 +117,9 @@ let nextId = 0;
               @if (n.photo; as src) {
                 <img class="pic" [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : partnerName())" loading="lazy" />
               }
+              @if (n.drawing; as d) {
+                <mm-drawing class="pic" [value]="d" [label]="'Desenho de ' + (n.mine ? 'você' : partnerName())" />
+              }
               @if (n.emoji; as e) {
                 <p class="big" role="img" [attr.aria-label]="'Emoji em destaque: ' + e">{{ e }}</p>
               }
@@ -113,9 +129,9 @@ let nextId = 0;
               <p class="meta">
                 <span>{{ n.mine ? 'Você' : partnerName() }}@if (n.when) { · {{ n.when }} }</span>
                 @if (n.mine) {
-                  <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar recado' + (n.text ? ': ' + n.text : '')">Apagar</button>
+                  <button type="button" class="del" (click)="remove.emit(n.id)" [attr.aria-label]="'Apagar ' + (n.drawing ? 'desenho' : 'recado') + (n.text ? ': ' + n.text : '')">Apagar</button>
                 } @else {
-                  <button type="button" class="del" (click)="report.emit(n.id)" [attr.aria-label]="'Denunciar recado' + (n.text ? ': ' + n.text : '')">Denunciar</button>
+                  <button type="button" class="del" (click)="report.emit(n.id)" [attr.aria-label]="'Denunciar ' + (n.drawing ? 'desenho' : 'recado') + (n.text ? ': ' + n.text : '')">Denunciar</button>
                 }
               </p>
               @if (n.mine) {
@@ -152,15 +168,17 @@ let nextId = 0;
     .hint { margin-left: auto; font-size: var(--mm-text-xs); color: var(--mm-text-muted); text-align: right; }
     .composer { display: flex; flex-direction: column; gap: var(--mm-space-2); }
     .composer textarea { resize: none; min-height: 64px; background: var(--mm-bg); box-shadow: none; }
-    .bar { display: flex; align-items: center; gap: var(--mm-space-3); }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-3); }
     .pick {
       display: inline-flex; align-items: center; gap: var(--mm-space-2); min-height: var(--mm-touch); padding: 0 var(--mm-space-4);
       border-radius: var(--mm-radius-pill); background: var(--mm-surface-raised); color: var(--mm-text);
       font-size: var(--mm-text-sm); font-weight: var(--mm-weight-label); cursor: pointer; position: relative;
     }
+    button.pick { border: 0; font-family: inherit; }
+    button.pick:disabled { opacity: 0.55; cursor: not-allowed; }
     .pick:focus-within { outline: 2px solid var(--mm-focus); outline-offset: 2px; }
     .pick.off { opacity: 0.55; cursor: not-allowed; }
-    .count { margin-left: auto; }
+    .send { margin-left: auto; display: flex; align-items: center; gap: var(--mm-space-3); }
     /* Uma linha só: os botões encolhem juntos em telas estreitas. */
     .emojis { display: grid; grid-template-columns: repeat(6, minmax(0, var(--mm-touch))); justify-content: space-between; gap: var(--mm-space-1); }
     .emoji {
@@ -193,6 +211,8 @@ let nextId = 0;
     .attached img { width: 72px; height: 72px; border-radius: var(--mm-radius-sm); object-fit: cover; display: block; }
     .link { border: 0; background: none; padding: 0; min-height: var(--mm-touch); cursor: pointer; font: inherit; font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-primary-strong); }
     .pic { display: block; width: 100%; max-width: 220px; aspect-ratio: 1; object-fit: cover; border-radius: var(--mm-radius-sm); }
+    /* O balão segue a largura do texto, e desenho não tem texto: aqui a largura é fixa. */
+    mm-drawing.pic { width: 220px; }
     .count { font-size: var(--mm-text-xs); color: var(--mm-text-muted); font-variant-numeric: tabular-nums; }
     .count.near { color: var(--mm-danger); font-weight: 700; }
     .empty { margin: 0; font-size: var(--mm-text-sm); color: var(--mm-text-muted); }
@@ -237,6 +257,8 @@ export class MuralComponent {
   /** Os recados ainda não chegaram: ficam blocos no lugar, sem dizer que o mural está vazio. */
   readonly loading = input(false);
   protected readonly state = pending(() => !this.loading());
+  /** Mostra o botão "Desenho"; quem abre a tela de desenhar é a página. */
+  readonly canDraw = input(false);
   /** Foto já escolhida pro próximo recado (data URL), pra mostrar a prévia. */
   readonly photo = input<string | null>(null);
   /** Emojis oferecidos como destaque no recado. */
@@ -249,6 +271,7 @@ export class MuralComponent {
   /** Arquivo de imagem escolhido; a tela converte e devolve em `photo`. */
   readonly pickPhoto = output<File>();
   readonly clearPhoto = output<void>();
+  readonly draw = output<void>();
   readonly remove = output<string>();
   /** Denunciar um recado da outra pessoa. */
   readonly report = output<string>();
@@ -274,6 +297,13 @@ export class MuralComponent {
     const file = el.files?.[0];
     el.value = '';
     if (file) this.pickPhoto.emit(file);
+  }
+
+  /** O envio falhou: o que a pessoa escreveu volta pro campo, se ela ainda não começou outro recado. */
+  restore(d: MuralDraft): void {
+    if (this.draft() || this.pick()) return;
+    this.draft.set(d.text);
+    this.pick.set(d.emoji);
   }
 
   protected send(): void {

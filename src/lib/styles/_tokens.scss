@@ -52,6 +52,7 @@
   --mm-primary: #ffd3c2;
   --mm-on-primary: #6b2f1b;
   --mm-accent: #a54a28;
+  --mm-highlight-soft: #fee0d2; // caixa "o mais forte": entre o fundo e a cor cheia, texto em --mm-text
   @include mm-light-base;
 }
 
@@ -66,6 +67,7 @@
   --mm-primary: #bfe6dc;
   --mm-on-primary: #14493f;
   --mm-accent: #1f7566;
+  --mm-highlight-soft: #d0ece5;
   @include mm-light-base;
 }
 
@@ -80,6 +82,7 @@
   --mm-primary: #dccdfb;
   --mm-on-primary: #40297a;
   --mm-accent: #6b46c1;
+  --mm-highlight-soft: #e5d9fd;
   @include mm-light-base;
 }
 
@@ -109,6 +112,7 @@
   --mm-on-primary: var(--ctp-crust);
   --mm-primary-strong: var(--ctp-mauve);
   --mm-accent: var(--ctp-peach);
+  --mm-highlight-soft: #5c4a92;
   --mm-focus: var(--ctp-lavender);
   --mm-danger: var(--ctp-red);
 

@@ -8,6 +8,7 @@
     "ignore": [
       "**/.*"
     ],
+    "rewrites": [{ "source": "/spotify", "destination": "/index.html" }],
     "headers": [
       {
         "source": "/",

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_texto">#443F5C</color>
+    <dimen name="widget_canto">22dp</dimen>
+
+    <string name="widget_humor_nome">Humor do par</string>
+    <string name="widget_humor_sobre">Como o seu par está, na tela inicial.</string>
+    <string name="widget_recado_nome">Humor e recado</string>
+    <string name="widget_recado_sobre">O humor do seu par e o último recado do mural.</string>
+    <string name="widget_desenho_nome">Último desenho</string>
+    <string name="widget_desenho_sobre">O último desenho que o seu par te mandou.</string>
+
+    <bool name="widget_bloqueio">false</bool>
+    <string name="widget_bloqueio_nome">Humor na tela de bloqueio</string>
+    <string name="widget_bloqueio_sobre">Só o humor do seu par. O recado e o desenho, só se você ligar no Perfil.</string>
+    <string name="aviso_canal">Humor na tela de bloqueio</string>
+    <string name="aviso_canal_sobre">Um aviso sem som com o humor de hoje do seu par.</string>
+    <string name="aviso_humor">Seu par está %1$s %2$s</string>
+    <string name="aviso_desenho">Um desenho pra você</string>
+    <string name="aviso_escondido">Humor do seu par</string>
+    <string name="aviso_escondido_sobre">Desbloqueie pra ver.</string>
+
+    <string name="widget_app">Moodômetro</string>
+    <string name="widget_toque">Toque pra abrir</string>
+    <string name="widget_sem_login">Entre no app</string>
+    <string name="widget_sem_login_sobre">O humor e os recados de vocês aparecem aqui.</string>
+    <string name="widget_sem_par">Convide seu par</string>
+    <string name="widget_sem_par_sobre">O widget começa quando vocês dois confirmam o namoro.</string>
+    <string name="widget_conferir">Confira seu par</string>
+    <string name="widget_conferir_sobre">Abra o app pra conferir se é a mesma pessoa.</string>
+
+    <string name="widget_par">Seu par</string>
+    <string name="widget_novidade">● Tem novidade</string>
+    <string name="widget_ultimo">Último humor</string>
+    <string name="widget_sem_humor">Sem humor</string>
+    <string name="widget_por_enquanto">por enquanto</string>
+
+    <string name="widget_mural">Mural</string>
+    <string name="widget_mural_meu">Mural · você</string>
+    <string name="widget_sem_recado">Nenhum recado ainda. Toque pra escrever o primeiro.</string>
+    <string name="widget_recado_guardado">O recado fica só no app.</string>
+    <string name="widget_recado_antigo">Abra o app pra ver os recados.</string>
+    <string name="widget_foto">📷 Uma foto no mural</string>
+
+    <string name="widget_recado_desenho">✏️ Um desenho no mural</string>
+
+    <string name="widget_desenhos">Desenhos</string>
+    <string name="widget_sem_desenho">Sem desenho</string>
+    <string name="widget_sem_desenho_sobre">Toque pra mandar</string>
+</resources>

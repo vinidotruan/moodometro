@@ -1,10 +1,11 @@
 import { computed, effect, inject, Injectable, untracked } from '@angular/core';
-import { FeedItem, Mood, MOODS, MoodDef, moodDef, Relation } from '../../lib/ui';
+import { FeedItem, Mood, MOODS, MoodDef, moodDef, Relation, spotifyTrackId } from '../../lib/ui';
 import { AuthService } from './auth/auth.service';
 import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
 import { Backend, FACTS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
 import { isFirebaseMode } from './config';
+import { refuseOffense } from './offense';
 
 export * from './backend/types';
 
@@ -53,7 +54,7 @@ export class DataService {
       .flatMap((p) => [
         ...(p.mood ? [{ at: p.when, item: { id: `humor-${p.id}`, mood: personMood(p)!, text: p.topic ?? undefined }, p }] : []),
         ...(murals[p.id] ?? []).filter((n) => !n.mine)
-          .map((n) => ({ at: n.createdAt, item: { id: `recado-${n.id}`, text: n.text, emoji: n.emoji, photo: n.photo }, p })),
+          .map((n) => ({ at: n.createdAt, item: { id: `recado-${n.id}`, text: n.text, emoji: n.emoji, photo: n.photo, drawing: n.drawing }, p })),
         ...changeCards(p).map((c) => ({ ...c, p })),
       ])
       .filter((e) => e.at !== null && new Date(e.at).getTime() >= since)
@@ -83,14 +84,29 @@ export class DataService {
     this.backend.updateDraft(patch);
   }
 
-  shareMood = () => this.backend.shareMood();
-  saveChanges = (personId: string, changes: PersonChanges) => this.backend.saveChanges(personId, changes);
-  renameMood = (id: Mood, label: string) => this.backend.renameMood(id, label);
+  // Todo texto que outra pessoa vai ler passa pelo filtro de ofensas antes de sair daqui.
+  shareMood = async () => {
+    refuseOffense(this.me().note);
+    await this.backend.shareMood();
+  };
+  saveChanges = async (personId: string, changes: PersonChanges) => {
+    refuseOffense(...Object.values(changes.facts));
+    return this.backend.saveChanges(personId, changes);
+  };
+  renameMood = async (id: Mood, label: string) => {
+    refuseOffense(label);
+    await this.backend.renameMood(id, label);
+  };
   setMoodPhoto = (id: Mood, photo: string | null) => this.backend.setMoodPhoto(id, photo);
-  addMood = (label: string, emoji: string) => this.backend.addMood(label, emoji);
+  addMood = async (label: string, emoji: string) => {
+    refuseOffense(label);
+    return this.backend.addMood(label, emoji);
+  };
   removeMood = (id: Mood) => this.backend.removeMood(id);
-  postToMural = (personId: string, text: string, photo?: string | null, emoji?: string | null) =>
-    this.backend.postToMural(personId, text, photo, emoji);
+  postToMural = async (personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null) => {
+    refuseOffense(text);
+    await this.backend.postToMural(personId, text, photo, emoji, drawing);
+  };
   reactToMuralPost = (personId: string, postId: string, emoji: string | null) => this.backend.reactToMuralPost(personId, postId, emoji);
   deleteMuralPost = (personId: string, postId: string) => this.backend.deleteMuralPost(personId, postId);
   createInvite = (label: string, relation: Relation) => this.backend.createInvite(label, relation);
@@ -135,7 +151,7 @@ export class DataService {
  * Um card por tipo de mudança. Barrinha comum e íntima salvas juntas viram um card só, e a íntima
  * nunca diz o que mudou: a faixa fica na tela inicial de Pessoas, à vista de quem estiver do lado.
  */
-function changeCards(p: Person): { at: string | null; item: Pick<FeedItem, 'id' | 'kind' | 'text'> }[] {
+export function changeCards(p: Person): { at: string | null; item: Pick<FeedItem, 'id' | 'kind' | 'text'> }[] {
   const of = (kind: SavedChange['kind']) => p.changes.find((c) => c.kind === kind && c.at);
   const basic = of('quero');
   const secret = of('intimo');
@@ -150,7 +166,8 @@ function changeCards(p: Person): { at: string | null; item: Pick<FeedItem, 'id' 
   }
   if (facts) {
     const told = FACTS.filter((f) => facts.changed.includes(f.id) && p.theirFacts[f.id]);
-    const text = told.length === 1 ? `${told[0].label}: ${p.theirFacts[told[0].id]}` : told.map((f) => f.label).join(', ');
+    const value = (f: (typeof told)[number]) => (f.spotify && spotifyTrackId(p.theirFacts[f.id]) ? 'uma no Spotify, abre pra ouvir' : p.theirFacts[f.id]);
+    const text = told.length === 1 ? `${told[0].label}: ${value(told[0])}` : told.map((f) => f.label).join(', ');
     if (text) cards.push({ at: facts.at, item: { id: `coisinhas-${p.id}`, kind: 'coisinhas' as const, text } });
   }
   return cards;

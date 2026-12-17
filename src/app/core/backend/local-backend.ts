@@ -1,5 +1,6 @@
 import { computed, isDevMode, signal } from '@angular/core';
 import { Mood, Relation } from '../../../lib/ui';
+import { isDrawing } from '../../../lib/ui/drawing/drawing';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
 import { DEMO_PHOTO_CACHORRO, DEMO_PHOTO_GIRASSOL } from './demo-photos';
@@ -111,7 +112,7 @@ function asSeen(p: StoredPerson, late: ReadonlySet<string>): Person {
   const open = intimateOpen(p);
   const ready: PersonReady = {
     name: !late.has('name'), status: !late.has('status'), wants: !late.has('wants'),
-    facts: !open || !late.has('facts'), mural: !open || !late.has('mural'),
+    facts: !open || !late.has('facts'), bell: true, mural: !open || !late.has('mural'),
   };
   return {
     ...p,
@@ -253,16 +254,17 @@ export class LocalBackend implements Backend {
     });
   }
 
-  async postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null): Promise<void> {
+  async postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);
     const pic = isMuralPhoto(photo) ? photo : undefined;
     const emo = isMuralEmoji(emoji) ? emoji : undefined;
     const p = this.state().people.find((x) => x.id === personId);
     if (!p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
-    if (!clean && !pic && !emo) throw new Error('Recado vazio');
+    const art = isDrawing(drawing) ? drawing : undefined;
+    if (!clean && !pic && !emo && !art) throw new Error('Recado vazio');
     const post: MuralPost = {
       id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString(),
-      ...(pic ? { photo: pic } : {}), ...(emo ? { emoji: emo } : {}),
+      ...(pic ? { photo: pic } : {}), ...(emo ? { emoji: emo } : {}), ...(art ? { drawing: art } : {}),
     };
     this.set((s) => ({ ...s, murals: { ...s.murals, [personId]: [post, ...(s.murals[personId] ?? [])] } }));
   }

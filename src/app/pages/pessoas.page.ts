@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonComponent, FeedComponent, pending, PersonCardComponent, Relation, RELATION_LABEL, SkeletonGroupComponent, together } from '../../lib/ui';
+import { AskService } from '../core/ask.service';
 import { ConnectionRequest, DataService, personMood, relativeTime } from '../core/data.service';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { HapticsService } from '../core/haptics.service';
@@ -116,6 +117,7 @@ export class PessoasPage {
   protected readonly data = inject(DataService);
   protected readonly router = inject(Router);
   protected readonly toast = inject(ToastService);
+  private readonly ask = inject(AskService);
   private readonly haptics = inject(HapticsService);
   protected readonly rel = relativeTime;
   /** O humor de cada pessoa já com a foto dela, pronto pro cartão. */
@@ -171,7 +173,7 @@ export class PessoasPage {
   protected readonly reporting = signal<ReportTarget | null>(null);
 
   protected async block(r: ConnectionRequest): Promise<void> {
-    if (this.busyId() || !confirm(`Bloquear ${r.fromName} (@${r.fromUsername})? O pedido some e essa conta não consegue mais te adicionar.`)) return;
+    if (this.busyId() || !(await this.ask.confirm(`Bloquear ${r.fromName} (@${r.fromUsername})? O pedido some e essa conta não consegue mais te adicionar.`, 'Bloquear'))) return;
     this.busyId.set(r.id);
     try {
       await this.data.blockPerson(r.fromUid, `${r.fromName} (@${r.fromUsername})`);

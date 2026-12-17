@@ -1,18 +1,21 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, Injector } from '@angular/core';
+import { Capacitor } from '@capacitor/core';
 import { RouterOutlet } from '@angular/router';
+import { AskDialogComponent } from './components/ask-dialog.component';
 import { APP_CONFIG } from './core/config';
 import { InstallService } from './core/install.service';
 import { ThemeService } from './core/theme.service';
 import { UpdateService } from './core/update.service';
 
 @Component({
-  imports: [RouterOutlet],
+  imports: [AskDialogComponent, RouterOutlet],
   selector: 'app-root',
   template: `
     @if (testLabel) {
       <p class="test">{{ testLabel }}: só dados de teste</p>
     }
     <router-outlet />
+    <mm-ask-dialog />
     @if (update.ready()) {
       <div class="update" role="status">
         <span>Tem versão nova do app.</span>
@@ -70,4 +73,11 @@ export class App {
   private readonly install = inject(InstallService);
   protected readonly testLabel = APP_CONFIG.testLabel;
   protected readonly update = inject(UpdateService);
+
+  constructor() {
+    // Widgets da tela inicial só existem nos apps: no site este pedaço nem é baixado.
+    const injector = inject(Injector);
+    if (Capacitor.isNativePlatform()) import('./core/widget.service').then((m) => injector.get(m.WidgetService));
+    if (Capacitor.getPlatform() === 'android') import('./core/back-button.service').then((m) => injector.get(m.BackButtonService));
+  }
 }
