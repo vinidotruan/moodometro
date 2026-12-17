@@ -88,6 +88,8 @@ export interface Person {
   mood: Mood | null;
   /** Foto que a pessoa usa no lugar do emoji desse humor. Chega junto com ele (`ready.status`). */
   moodPhoto: string | null;
+  /** Foto de perfil. null: não tem, ou ainda não chegou (a tela mostra a inicial do nome). */
+  photo: string | null;
   topic: string | null;
   when: string | null;
   theirWants: Record<string, number>;
@@ -115,7 +117,7 @@ type Confirmations = Pick<Person, 'confirmedByMe' | 'confirmedByThem'>;
 export const bothConfirmed = (p: Confirmations) => p.confirmedByMe && p.confirmedByThem;
 export const intimateOpen = (p: Confirmations & Pick<Person, 'relation'>) => p.relation === 'namoro' && bothConfirmed(p);
 
-/** Recado no mural do casal (só existe em namoro confirmado pelos dois). */
+/** Recado no mural de duas pessoas, com a relação confirmada pelas duas. */
 export interface MuralPost {
   id: string;
   text: string;
@@ -127,6 +129,8 @@ export interface MuralPost {
   drawing?: string;
   /** Reação de quem recebeu o recado (um emoji). Só a outra pessoa põe ou tira. */
   reaction?: string;
+  /** Escrito na amizade. Mora em outra coleção e nunca vai pro widget, pra tela de bloqueio nem pro modo janela. */
+  friend?: true;
   /** Fui eu que escrevi. */
   mine: boolean;
   /** ISO; null enquanto o servidor ainda não carimbou a hora. */
@@ -143,12 +147,21 @@ export const isMuralPhoto = (p: unknown): p is string =>
 export const MOOD_PHOTO_SIZE = 240;
 export const MOOD_PHOTO_MAX_CHARS = MURAL_PHOTO_MAX_CHARS;
 export const isMoodPhoto = isMuralPhoto;
+/** Foto de perfil: aparece pequena, então é a menor de todas. */
+export const PROFILE_PHOTO_SIZE = 192;
+export const PROFILE_PHOTO_MAX_CHARS = MURAL_PHOTO_MAX_CHARS;
 /** Emoji em destaque e reação: um emoji só. O limite é em caracteres porque um emoji composto ocupa vários. */
 export const MURAL_EMOJI_MAX = 16;
 export const isMuralEmoji = (e: unknown): e is string => typeof e === 'string' && e.length > 0 && e.length <= MURAL_EMOJI_MAX;
+/** Novidade mais velha que isso sai da faixa. */
+export const FEED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** O desenho some depois disto, dos dois lados. O mesmo prazo está nas regras do Firestore. */
 export const DRAWING_LIFE_MS = 30 * 24 * 60 * 60 * 1000;
 export const drawingExpired = (createdAt: string | null, now = Date.now()) => !!createdAt && Date.parse(createdAt) < now - DRAWING_LIFE_MS;
+const newestFirst = (a: MuralPost, b: MuralPost) => (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+/** O mural que a tela mostra: os recados do namoro e os da amizade, juntos. */
+export const joinMurals = (couple: MuralPost[] = [], friends: MuralPost[] = []) => (couple.length && friends.length ? [...couple, ...friends].sort(newestFirst) : [...couple, ...friends]);
+
 /** Quantos recados o app carrega (os mais novos). Mantém a leitura barata no plano Spark. */
 export const MURAL_PAGE = 30;
 
@@ -184,6 +197,10 @@ export interface InvitePreview {
   expired: boolean;
   used: boolean;
   mine: boolean;
+  /** Quem convidou. */
+  from: string;
+  /** Vocês dois já estão conectados. */
+  connected: boolean;
 }
 
 /** Pedido de conexão feito pelo @ de outra pessoa. */
@@ -237,7 +254,10 @@ export interface Backend {
   readonly incomingRequests: Signal<ConnectionRequest[]>;
   /** Pedidos de conexão que eu enviei e ainda estão esperando resposta. */
   readonly outgoingRequests: Signal<ConnectionRequest[]>;
-  /** Mural por pessoa (id da pessoa → recados, do mais novo pro mais antigo). Só namoro confirmado. */
+  /**
+   * Mural por pessoa (id da pessoa → recados, do mais novo pro mais antigo). Só relação confirmada pelos dois.
+   * Os recados do namoro só vêm com o namoro confirmado; os da amizade (`friend`), nas duas relações.
+   */
   readonly murals: Signal<Record<string, MuralPost[]>>;
   /** Humores novos, criados pela pessoa (por enquanto só no modo demo). */
   readonly canCustomizeMoods: boolean;
@@ -261,16 +281,24 @@ export interface Backend {
   renameMood(id: Mood, label: string): Promise<void>;
   /** Troca ou tira (null) a foto de um humor meu. Se ele é o que eu compartilhei, quem vê o meu humor já vê a mudança. */
   setMoodPhoto(id: Mood, photo: string | null): Promise<void>;
+  /** A minha foto de perfil. Só quem está conectado comigo vê. */
+  readonly myPhoto: Signal<string | null>;
+  /** Troca ou tira (null) a minha foto de perfil. */
+  setMyPhoto(photo: string | null): Promise<void>;
   addMood(label: string, emoji: string): Promise<Mood>;
   removeMood(id: Mood): Promise<void>;
 
+  /** A tela dessa pessoa abriu: traz os recados da amizade por inteiro. Antes disso só vêm os da última semana, pras Novidades. */
+  openMural(personId: string): void;
   /** Recado com texto, foto, emoji em destaque, ou qualquer combinação. */
   postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null): Promise<void>;
   /** Reage a um recado da OUTRA pessoa. null tira a reação. */
   reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void>;
   deleteMuralPost(personId: string, postId: string): Promise<void>;
 
-  createInvite(label: string, relation: Relation): Promise<string>;
+  /** O código sai na hora; `saved` termina quando o banco aceitou. */
+  createInvite(label: string, relation: Relation): { code: string; saved: Promise<void> };
+  /** null: não existe (link errado ou convite cancelado). Sem conexão, dá erro. */
   readInvite(code: string): Promise<InvitePreview | null>;
   acceptInvite(code: string): Promise<string>;
   cancelInvite(code: string): Promise<void>;

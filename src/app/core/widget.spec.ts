@@ -28,15 +28,15 @@ import { catchWidgetTap } from './widget-tap';
 import { WidgetService } from './widget.service';
 
 const person = (over: Partial<Person> = {}): Person => ({
-  id: 'uid-do-lucas', name: 'Lucas', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
-  mood: 'carente', moodPhoto: 'data:image/jpeg;base64,FOTO', topic: 'o fim de semana', when: '2026-12-17T05:00:00.000Z',
+  id: 'uid-do-dany', name: 'Dany', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
+  mood: 'carente', moodPhoto: 'data:image/jpeg;base64,FOTO', photo: 'data:image/jpeg;base64,PERFIL', topic: 'o fim de semana', when: '2026-12-17T05:00:00.000Z',
   theirWants: { sexo: 80 }, myWants: {}, theirFacts: { cor: 'Azul' }, myFacts: {}, changes: [], ready: ALL_READY, ...over,
 });
 const note = (over: Partial<MuralPost> = {}): MuralPost => ({
   id: 'recado-1', text: 'Saudade', photo: 'data:image/jpeg;base64,FOTO', emoji: '💜', mine: false, createdAt: '2026-12-17T06:00:00.000Z', ...over,
 });
 const source = (over: Partial<WidgetSource> = {}): WidgetSource => ({
-  signedIn: true, loading: false, failed: false, people: [person()], murals: { 'uid-do-lucas': [note()] }, showNote: true,
+  signedIn: true, loading: false, failed: false, people: [person()], murals: { 'uid-do-dany': [note()] }, showNote: true,
   lock: { note: false, drawing: false, card: false }, ...over,
 });
 
@@ -51,7 +51,14 @@ describe('retrato do widget', () => {
       assunto: 'o fim de semana', recado: { texto: 'Saudade', emoji: '💜', foto: true, desenho: false, meu: false, em: '2026-12-17T06:00:00.000Z' },
       recadoEscondido: false, desenho: null, bloqueio: { recado: null, desenho: false, aviso: false }, sininho: null,
     });
-    expect(JSON.stringify(got)).not.toMatch(/Lucas|base64|uid-do-lucas|recado-1|sexo|Azul/);
+    expect(JSON.stringify(got)).not.toMatch(/Dany|base64|uid-do-dany|recado-1|sexo|Azul/);
+  });
+
+  it('recado de quando era amizade não vai pra tela de início nem pra de bloqueio', () => {
+    const friends = [note({ friend: true, text: 'da amizade' }), note({ friend: true, text: '', photo: undefined, drawing: '1;10,500,330' })];
+    const got = widgetContent(source({ murals: { 'uid-do-dany': friends }, lock: { note: true, drawing: true, card: true } }))!;
+    expect([got.recado, got.desenho, got.bloqueio!.recado]).toEqual([null, null, null]);
+    expect(widgetContent(source({ murals: { 'uid-do-dany': [...friends, note()] } }))!.recado!.texto).toBe('Saudade');
   });
 
   it('só namoro confirmado pelos dois', () => {
@@ -85,7 +92,7 @@ describe('retrato do widget', () => {
     expect(off.recado).toBeNull();
     expect(off.recadoEscondido).toBe(true);
     expect(JSON.stringify(off)).not.toContain('Saudade');
-    const long = widgetContent(source({ murals: { 'uid-do-lucas': [note({ text: '💜'.repeat(200) })] } }))!;
+    const long = widgetContent(source({ murals: { 'uid-do-dany': [note({ text: '💜'.repeat(200) })] } }))!;
     expect([...long.recado!.texto]).toHaveLength(WIDGET_TEXT_MAX);
     expect(long.recado!.texto).toBe('💜'.repeat(WIDGET_TEXT_MAX - 1) + '…');
   });
@@ -98,7 +105,7 @@ describe('retrato do widget', () => {
   });
 
   it('leva o último desenho recebido, nunca o meu, e só se o formato for válido', () => {
-    const murals = (...posts: MuralPost[]) => ({ murals: { 'uid-do-lucas': posts } });
+    const murals = (...posts: MuralPost[]) => ({ murals: { 'uid-do-dany': posts } });
     const mine = note({ id: 'm', mine: true, text: '', photo: undefined, emoji: undefined, drawing: '1;00,1,1' });
     const theirs = note({ id: 't', text: '', photo: undefined, emoji: undefined, drawing: '1;12,500,330,480,230', createdAt: '2026-12-16T06:00:00.000Z' });
     const got = widgetContent(source(murals(mine, theirs)))!;
@@ -110,7 +117,7 @@ describe('retrato do widget', () => {
 
   it('desenho de mais de 30 dias sai do aparelho, e o recado de antes aparece no lugar', () => {
     const drawn = (createdAt: string) => note({ id: 'd', text: '', photo: undefined, emoji: undefined, drawing: '1;12,500,330,480,230', createdAt });
-    const got = (createdAt: string) => widgetContent(source({ murals: { 'uid-do-lucas': [drawn(createdAt), note()] } }))!;
+    const got = (createdAt: string) => widgetContent(source({ murals: { 'uid-do-dany': [drawn(createdAt), note()] } }))!;
     expect(got('2026-11-17T12:00:01.000Z').desenho).not.toBeNull();
     const old = got('2026-11-17T11:59:59.000Z');
     expect(old.desenho).toBeNull();
@@ -119,7 +126,7 @@ describe('retrato do widget', () => {
 
   it('tela de bloqueio: recado só com a chave ligada, nunca o meu nem o assunto', () => {
     const posts = [note({ id: 'm', mine: true, text: 'Escrito por mim' }), note({ id: 'd', text: '', drawing: '1;12,500,330,480,230' }), note()];
-    const murals = { 'uid-do-lucas': posts };
+    const murals = { 'uid-do-dany': posts };
     expect(widgetContent(source({ murals }))!.bloqueio).toEqual({ recado: null, desenho: false, aviso: false });
     // As duas chaves são separadas: a da tela inicial não manda na de bloqueio.
     const on = widgetContent(source({ murals, showNote: false, lock: { note: true, drawing: true, card: true } }))!.bloqueio;
@@ -172,7 +179,7 @@ describe('serviço do widget', () => {
     TestBed.tick();
     expect(mocks.save).not.toHaveBeenCalled();
     data.people.set([person()]);
-    data.murals.set({ 'uid-do-lucas': [note()] });
+    data.murals.set({ 'uid-do-dany': [note()] });
     data.loading.set(false);
     TestBed.tick();
     expect(saved()).toHaveLength(1);

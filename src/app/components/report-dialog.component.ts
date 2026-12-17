@@ -20,7 +20,7 @@ export interface ReportTarget {
         <form (submit)="$event.preventDefault(); send(t)">
           <h2 class="mm-h2" id="denuncia-titulo">Denunciar {{ t.postId ? 'recado de ' : '' }}{{ t.personName }}</h2>
           <p class="mm-muted">
-            {{ t.personName }} não fica sabendo.{{ t.postId ? ' Uma cópia do recado vai junto, pra quem for analisar.' : data.person(t.personId)?.moodPhoto ? ' Uma cópia da foto do humor vai junto, pra quem for analisar.' : '' }}
+            {{ t.personName }} não fica sabendo.{{ copies(t) }}
           </p>
           <fieldset [disabled]="busy()">
             <legend>Qual é o motivo?</legend>
@@ -83,6 +83,13 @@ export interface ReportTarget {
   `,
 })
 export class ReportDialogComponent {
+  /** O que vai junto, dito antes de enviar. */
+  protected copies(t: ReportTarget): string {
+    const p = this.data.person(t.personId);
+    const what = t.postId ? 'do recado' : [p?.photo && 'da foto de perfil', p?.moodPhoto && 'da foto do humor'].filter(Boolean).join(' e ');
+    return what ? ` Uma cópia ${what} vai junto, pra quem for analisar.` : '';
+  }
+
   /** null = fechado. */
   readonly target = input<ReportTarget | null>(null);
   /** O último alvo fica no diálogo enquanto ele fecha, senão o conteúdo some antes da caixa. */

@@ -3,8 +3,8 @@ import { Mood, Relation } from '../../../lib/ui';
 import { isDrawing } from '../../../lib/ui/drawing/drawing';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
-import { DEMO_PHOTO_CACHORRO, DEMO_PHOTO_GIRASSOL } from './demo-photos';
-import { ALL_READY, Backend, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, PersonReady, ReportInput, WANTS } from './types';
+import { DEMO_PHOTO_CACHORRO, DEMO_PHOTO_GATO, DEMO_PHOTO_GIRASSOL } from './demo-photos';
+import { ALL_READY, Backend, BlockedPerson, bothConfirmed, ConnectionRequest, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, joinMurals, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, PersonReady, ReportInput, WANTS } from './types';
 
 interface LocalRequest {
   from: string;
@@ -22,8 +22,12 @@ interface State {
   me: MyDay;
   people: StoredPerson[];
   moods: MoodPrefs;
+  /** A minha foto de perfil. */
+  photo: string | null;
   /** id da pessoa → recados do mural, do mais novo pro mais antigo. */
   murals: Record<string, MuralPost[]>;
+  /** Os da amizade, à parte, como no Firestore. */
+  friendMurals: Record<string, MuralPost[]>;
   /** Pedidos de conexão feitos pelo @ (no modo demo ficam neste navegador). */
   requests: LocalRequest[];
   blocked: BlockedPerson[];
@@ -32,26 +36,34 @@ interface State {
 const localPairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
-const BLANK = { moodPhoto: null, theirFacts: {}, myFacts: {}, changes: [] };
+const BLANK = { moodPhoto: null, photo: null, theirFacts: {}, myFacts: {}, changes: [] };
+const WALLS = ['murals', 'friendMurals'] as const;
 const defaults = (r: Relation) => Object.fromEntries(WANTS[r].map((w) => [w.id, 50]));
 
 function seed(): State {
   return {
-    me: { mood: null, note: '', topics: [], viewers: ['lucas', 'ana'], sharedAt: null },
+    me: { mood: null, note: '', topics: [], viewers: ['dany', 'ana'], sharedAt: null },
     moods: EMPTY_MOOD_PREFS,
+    photo: null,
     murals: {
-      lucas: [
+      dany: [
         { id: 'seed-3', text: 'Comprei aquele chá que você gosta', emoji: '🍵', reaction: '🥰', mine: true, createdAt: minutesAgo(40) },
         { id: 'seed-2', text: 'Boa sorte na reunião hoje. Vai dar tudo certo!', mine: false, createdAt: minutesAgo(95) },
         { id: 'seed-1', text: 'Saudade 🥺', mine: false, createdAt: minutesAgo(60 * 26) },
+      ],
+    },
+    friendMurals: {
+      ana: [
+        { id: 'seed-5', text: 'Consegui a vaga! Você foi a primeira a saber', friend: true, mine: false, createdAt: minutesAgo(115) },
+        { id: 'seed-4', text: 'Torcendo muito por você hoje', emoji: '🍀', friend: true, mine: true, createdAt: minutesAgo(60 * 25) },
       ],
     },
     requests: [],
     blocked: [],
     people: [
       {
-        id: 'lucas', name: 'Lucas', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
-        mood: 'carente', moodPhoto: DEMO_PHOTO_CACHORRO, topic: 'nós dois', when: minutesAgo(20),
+        id: 'dany', name: 'Dany', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
+        mood: 'carente', moodPhoto: DEMO_PHOTO_CACHORRO, photo: DEMO_PHOTO_GATO, topic: 'nós dois', when: minutesAgo(20),
         theirWants: { carinho: 90, atencao: 75, comida: 50, sexo: 60, intensidade: 35 },
         myWants: { carinho: 70, atencao: 50, comida: 50, sexo: 50, intensidade: 50 },
         theirFacts: { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' },
@@ -90,6 +102,8 @@ function load(): State {
     ...rest,
     people: raw.people.map((p) => ({ ...BLANK, ...p })),
     murals: raw.murals ?? {},
+    friendMurals: raw.friendMurals ?? {},
+    photo: raw.photo ?? null,
     requests: raw.requests ?? [],
     blocked: raw.blocked ?? [],
     moods: { ...EMPTY_MOOD_PREFS, ...(raw.moods ?? { labels: labels ?? {} }) },
@@ -112,11 +126,11 @@ function asSeen(p: StoredPerson, late: ReadonlySet<string>): Person {
   const open = intimateOpen(p);
   const ready: PersonReady = {
     name: !late.has('name'), status: !late.has('status'), wants: !late.has('wants'),
-    facts: !open || !late.has('facts'), bell: true, mural: !open || !late.has('mural'),
+    facts: !open || !late.has('facts'), bell: true, mural: !bothConfirmed(p) || !late.has('mural'),
   };
   return {
     ...p,
-    ...(ready.name ? {} : { name: '…' }),
+    ...(ready.name ? {} : { name: '…', photo: null }),
     ...(ready.status ? {} : { mood: null, moodPhoto: null, topic: null, when: null }),
     ...(ready.wants ? {} : { theirWants: {}, myWants: {} }),
     ...(ready.facts ? {} : { theirFacts: {}, myFacts: {} }),
@@ -158,12 +172,15 @@ export class LocalBackend implements Backend {
   });
   readonly incomingRequests = computed(() => this.requestList().incoming);
   readonly outgoingRequests = computed(() => this.requestList().outgoing);
-  /** Como no Firestore: o mural só aparece enquanto o namoro está confirmado pelos dois. */
+  /** Como no Firestore: os recados do namoro só aparecem com o namoro confirmado; os da amizade, com qualquer relação confirmada. */
   readonly murals = computed(() => {
     if (this.late().has('mural')) return {};
-    const { murals, people } = this.state();
-    return Object.fromEntries(people.filter(intimateOpen).map((p) => [p.id, murals[p.id] ?? []]));
+    const { murals, friendMurals, people } = this.state();
+    const alive = (n: MuralPost) => !n.drawing || !drawingExpired(n.createdAt);
+    return Object.fromEntries(people.filter((p) => !p.pending && bothConfirmed(p))
+      .map((p) => [p.id, joinMurals(intimateOpen(p) ? murals[p.id] : [], friendMurals[p.id]).filter(alive)]));
   });
+  readonly myPhoto = computed(() => this.state().photo);
   readonly canCustomizeMoods = true;
   readonly loading = computed(() => this.late().has('me'));
   readonly meReady = computed(() => !this.late().has('me'));
@@ -235,6 +252,10 @@ export class LocalBackend implements Backend {
     });
   }
 
+  async setMyPhoto(photo: string | null): Promise<void> {
+    this.set((s) => ({ ...s, photo }));
+  }
+
   async addMood(label: string, emoji: string): Promise<Mood> {
     const id = `c-${newInviteCode().slice(0, 8)}`;
     const mood = { id, label: label.trim().slice(0, 30) || 'Novo humor', emoji: emoji.trim() || '🙂' };
@@ -254,47 +275,48 @@ export class LocalBackend implements Backend {
     });
   }
 
+  /** Na demo já está tudo no navegador. */
+  openMural(): void {}
+
   async postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);
     const pic = isMuralPhoto(photo) ? photo : undefined;
     const emo = isMuralEmoji(emoji) ? emoji : undefined;
     const p = this.state().people.find((x) => x.id === personId);
-    if (!p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
+    if (!p || !bothConfirmed(p)) throw new Error('O mural só abre com a relação confirmada pelos dois');
     const art = isDrawing(drawing) ? drawing : undefined;
     if (!clean && !pic && !emo && !art) throw new Error('Recado vazio');
     const post: MuralPost = {
       id: `m-${newInviteCode().slice(0, 10)}`, text: clean, mine: true, createdAt: new Date().toISOString(),
       ...(pic ? { photo: pic } : {}), ...(emo ? { emoji: emo } : {}), ...(art ? { drawing: art } : {}),
+      ...(p.relation === 'amizade' ? { friend: true } : {}),
     };
-    this.set((s) => ({ ...s, murals: { ...s.murals, [personId]: [post, ...(s.murals[personId] ?? [])] } }));
+    this.eachMural(personId, post.friend ? 'friendMurals' : 'murals', (notes) => [post, ...notes]);
   }
 
   /** Como nas regras do Firestore: só dá pra reagir ao recado da outra pessoa. */
   async reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void> {
     const p = this.state().people.find((x) => x.id === personId);
-    if (!p || !intimateOpen(p)) throw new Error('O mural só abre em namoro confirmado pelos dois');
+    if (!p || !bothConfirmed(p)) throw new Error('O mural só abre com a relação confirmada pelos dois');
     const emo = isMuralEmoji(emoji) ? emoji : undefined;
-    this.set((s) => ({
-      ...s,
-      murals: {
-        ...s.murals,
-        [personId]: (s.murals[personId] ?? []).map((m) => {
-          if (m.id !== postId || m.mine) return m;
-          const { reaction: _old, ...rest } = m;
-          return emo ? { ...rest, reaction: emo } : rest;
-        }),
-      },
-    }));
+    for (const wall of WALLS) {
+      this.eachMural(personId, wall, (notes) => notes.map((m) => {
+        if (m.id !== postId || m.mine) return m;
+        const { reaction: _old, ...rest } = m;
+        return emo ? { ...rest, reaction: emo } : rest;
+      }));
+    }
   }
 
   async deleteMuralPost(personId: string, postId: string): Promise<void> {
-    this.set((s) => ({
-      ...s,
-      murals: { ...s.murals, [personId]: (s.murals[personId] ?? []).filter((m) => !(m.id === postId && m.mine)) },
-    }));
+    for (const wall of WALLS) this.eachMural(personId, wall, (notes) => notes.filter((m) => !(m.id === postId && m.mine)));
   }
 
-  async createInvite(label: string, relation: Relation): Promise<string> {
+  private eachMural(personId: string, wall: (typeof WALLS)[number], fn: (notes: MuralPost[]) => MuralPost[]): void {
+    this.set((s) => ({ ...s, [wall]: { ...s[wall], [personId]: fn(s[wall][personId] ?? []) } }));
+  }
+
+  createInvite(label: string, relation: Relation): { code: string; saved: Promise<void> } {
     const code = newInviteCode();
     const p: StoredPerson = {
       id: code, inviteCode: code, name: label, relation, pending: true,
@@ -302,14 +324,14 @@ export class LocalBackend implements Backend {
       mood: null, topic: null, when: null, theirWants: {}, myWants: defaults(relation), ...BLANK,
     };
     this.set((s) => ({ ...s, people: [...s.people, p] }));
-    return code;
+    return { code, saved: Promise.resolve() };
   }
 
   async readInvite(code: string): Promise<InvitePreview | null> {
     const mine = this.state().people.find((p) => p.inviteCode === code);
-    if (mine) return { code, fromName: 'Você', relation: mine.relation, expired: false, used: !mine.pending, mine: true };
+    if (mine) return { code, fromName: 'Você', relation: mine.relation, expired: false, used: !mine.pending, mine: true, from: 'eu', connected: false };
     // Na demo, qualquer outro código vira um convite da "Carol" pra testar o aceite.
-    return { code, fromName: 'Carol', relation: 'amizade', expired: false, used: false, mine: false };
+    return { code, fromName: 'Carol', relation: 'amizade', expired: false, used: false, mine: false, from: 'carol', connected: false };
   }
 
   async acceptInvite(code: string): Promise<string> {
@@ -400,10 +422,13 @@ export class LocalBackend implements Backend {
   async disconnect(personId: string): Promise<void> {
     this.set((s) => {
       const murals = { ...s.murals };
+      const friendMurals = { ...s.friendMurals };
       delete murals[personId];
+      delete friendMurals[personId];
       return {
         ...s,
         murals,
+        friendMurals,
         people: s.people.filter((p) => p.id !== personId),
         me: { ...s.me, viewers: s.me.viewers.filter((v) => v !== personId) },
       };

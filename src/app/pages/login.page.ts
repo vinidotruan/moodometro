@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
-import { AuthError } from '../core/auth/auth.types';
+import { AuthError, AuthUser, NEW_ACCOUNT } from '../core/auth/auth.types';
 import { APP_CONFIG, DemoAccount, PRIVACY_URL } from '../core/config';
+import { parseInvite } from '../core/invite.service';
 import { ThemeService } from '../core/theme.service';
 import { MoodIconComponent } from '../../lib/ui';
 
@@ -19,8 +20,22 @@ import { MoodIconComponent } from '../../lib/ui';
           <mm-mood-icon mood="carente" [size]="44" style="color: var(--mm-mood-carente)" />
         </div>
         <h1 class="title">Moodômetro</h1>
-        <p class="tag">Conta pra quem você gosta como você tá hoje, e o que você tá precisando.</p>
+        @if (!invite) { <p class="tag">Conta pra quem você gosta como você tá hoje, e o que você tá precisando.</p> }
       </div>
+
+      @if (invite) {
+        <section class="invite" role="note" aria-label="Convite">
+          <strong>Você recebeu um convite{{ invite.relation ? ' de ' + invite.relation : '' }}</strong>
+          @if (mode() === 'entrar') {
+            <span>Entra na sua conta pra ver de quem é e aceitar.</span>
+          } @else if (invite.relation) {
+            <span>Criando a conta por aqui, você já aceita: vocês passam a ver o humor um do outro e o que cada um tá precisando.
+              @if (invite.relation === 'namoro') { A parte íntima também fica disponível pros dois. }</span>
+          } @else {
+            <span>Cria a conta pra ver de quem é e aceitar.</span>
+          }
+        </section>
+      }
 
       <form #form class="actions" (submit)="$event.preventDefault(); submit(form)">
         <div class="seg" [class.criar]="mode() === 'criar'" role="group" aria-label="Entrar ou criar conta">
@@ -61,8 +76,11 @@ import { MoodIconComponent } from '../../lib/ui';
 
         <button type="submit" class="btn primary" [disabled]="busy()">
           @if (busy()) { <span class="spinner" aria-hidden="true"></span> }
-          {{ mode() === 'criar' ? 'Criar conta' : 'Entrar' }}
+          {{ mode() === 'criar' ? (invite?.relation ? 'Criar conta e aceitar' : 'Criar conta') : 'Entrar' }}
         </button>
+        @if (invite && mode() === 'criar') {
+          <button type="button" class="theme have" [disabled]="busy()" (click)="setMode('entrar')">Já tenho conta</button>
+        }
 
         <p id="login-erro" class="error" role="alert" aria-live="assertive">{{ error() }}</p>
 
@@ -110,6 +128,12 @@ import { MoodIconComponent } from '../../lib/ui';
     .cats { display: flex; align-items: flex-end; gap: var(--mm-space-2); margin-bottom: var(--mm-space-2); }
     .title { margin: 0; font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: 2.5rem; line-height: 1; }
     .tag { margin: 0; color: var(--mm-text-muted); max-width: 30ch; }
+    .invite {
+      display: flex; flex-direction: column; gap: var(--mm-space-2); padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
+      border: var(--mm-border-width) solid var(--mm-primary-strong); background: var(--mm-surface); font-size: var(--mm-text-sm); line-height: 1.45;
+    }
+    .invite strong { font-size: var(--mm-text-md); }
+    .have { align-self: center; justify-content: center; font-weight: 700; color: var(--mm-text) !important; }
     .actions { display: flex; flex-direction: column; gap: var(--mm-space-3); }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: var(--mm-space-2);
@@ -183,7 +207,11 @@ export class LoginPage {
   private readonly router = inject(Router);
   protected readonly privacyUrl = PRIVACY_URL;
 
-  protected readonly mode = signal<'entrar' | 'criar'>('entrar');
+  /** Chegou por um link de convite: o endereço guarda isso, então recarregar ou trocar Criar/Entrar não perde. */
+  private readonly volta = this.router.parseUrl(this.router.url).queryParams['volta'];
+  protected readonly invite = parseInvite(this.router, this.volta);
+  // Quem recebe convite quase sempre ainda não tem conta.
+  protected readonly mode = signal<'entrar' | 'criar'>(this.invite ? 'criar' : 'entrar');
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   // Só a trava na tela: nada do aceite é guardado nem enviado.
@@ -216,22 +244,27 @@ export class LoginPage {
     }
     const f = new FormData(form);
     const [username, password, name] = ['username', 'password', 'name'].map((k) => String(f.get(k) ?? ''));
-    await this.enter(() => (this.mode() === 'criar' ? this.auth.signUp(username, name, password) : this.auth.signIn(username, password)));
+    const criar = this.mode() === 'criar';
+    await this.enter(() => (criar ? this.auth.signUp(username, name, password) : this.auth.signIn(username, password)), criar);
   }
 
   protected enterDemo(a: DemoAccount): Promise<void> {
     return this.enter(() => this.auth.signIn(a.username, a.password));
   }
 
-  private async enter(login: () => Promise<unknown>): Promise<void> {
+  private async enter(login: () => Promise<AuthUser>, created = false): Promise<void> {
     if (this.busy()) return;
     this.error.set('');
     this.busy.set(true);
     try {
-      await login();
-      const volta = this.router.parseUrl(this.router.url).queryParams['volta'];
+      const { uid } = await login();
+      const volta = this.volta;
       // Só aceita caminho interno, pra o parâmetro não virar redirecionamento pra fora.
-      await this.router.navigateByUrl(typeof volta === 'string' && volta.startsWith('/') && !volta.startsWith('//') ? volta : '/hoje');
+      await this.router.navigateByUrl(typeof volta === 'string' && volta.startsWith('/') && !volta.startsWith('//') ? volta : '/hoje', {
+        replaceUrl: true,
+        // O cadastro com o aviso do convite na tela vale como aceite, só pra esta conta.
+        state: created && this.invite?.relation ? { [NEW_ACCOUNT]: uid } : undefined,
+      });
     } catch (e) {
       this.error.set(e instanceof AuthError ? e.message : 'Não deu pra entrar agora.');
     } finally {

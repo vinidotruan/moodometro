@@ -43,7 +43,7 @@ export class WidgetService {
   readonly lockWidget = signal(!this.android);
   readonly hasDrawing = computed(() => {
     const p = this.data.people().find((o) => !o.pending && intimateOpen(o));
-    return !!p && !!this.data.murals()[p.id]?.some((n) => !n.mine && n.drawing);
+    return !!p && !!this.data.murals()[p.id]?.some((n) => !n.friend && !n.mine && n.drawing);
   });
   private last = '';
 

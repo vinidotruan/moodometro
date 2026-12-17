@@ -10,7 +10,7 @@ const password = keys.demoPassword;
 
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
   { username: 'mari.demo', name: 'Mari', password, hint: 'a conta completa: namoro, amizades e um pedido' },
-  { username: 'lucas.demo', name: 'Lucas', password, hint: 'namoro com Mari' },
+  { username: 'dany.demo', name: 'Dany', password, hint: 'namoro com Mari' },
   { username: 'ana.demo', name: 'Ana', password, hint: 'amizade com Mari' },
   { username: 'pedro.demo', name: 'Pedro', password, hint: 'amizade com Mari' },
   { username: 'caio.demo', name: 'Caio', password, hint: 'pediu pra se conectar com Mari' },
@@ -26,6 +26,7 @@ export const environment: AppConfig = {
     appId: '1:217810152800:web:564f10c0213b085026c205',
   },
   useEmulators: false,
+  siteUrl: 'https://moodometro-staging.web.app/',
   spotifyClientId: 'd3cdb78f878d426289554018f2b0a151',
   drawing: true,
   testLabel: 'Staging',

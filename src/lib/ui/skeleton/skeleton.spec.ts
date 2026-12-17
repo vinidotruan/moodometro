@@ -178,9 +178,9 @@ describe('peças esperando os dados', () => {
 
     f.componentRef.setInput('nameLoading', false);
     f.componentRef.setInput('statusLoading', false);
-    f.componentRef.setInput('name', 'Lucas');
+    f.componentRef.setInput('name', 'Dany');
     f.detectChanges();
-    expect(el(f).textContent).toContain('Lucas');
+    expect(el(f).textContent).toContain('Dany');
     expect(el(f).textContent).toContain('Ainda não marcou o humor hoje');
     expect(el(f).querySelector('mm-skeleton')).toBeNull();
     expect(el(f).querySelector('.card')!.hasAttribute('aria-busy')).toBe(false);
@@ -213,7 +213,7 @@ describe('peças esperando os dados', () => {
   it('coisinhas: não dá pra editar antes de chegarem', () => {
     const f = TestBed.createComponent(CoupleFactsComponent);
     f.componentRef.setInput('facts', [{ id: 'cor', label: 'Cor favorita', emoji: '🎨', example: 'Verde' }]);
-    f.componentRef.setInput('partnerName', 'Lucas');
+    f.componentRef.setInput('partnerName', 'Dany');
     f.componentRef.setInput('loading', true);
     f.detectChanges();
     expect(el(f).querySelector('button')!.disabled).toBe(true);

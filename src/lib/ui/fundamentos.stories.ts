@@ -81,7 +81,7 @@ export const Tipografia: Story = {
         <div style="font-family:var(--mm-font-heading);font-weight:600;font-size:var(--mm-text-lg)">LG 22 · O que eu quero hoje</div>
         <div style="font-size:var(--mm-text-md)">MD 16 · Hoje eu tô mais choroso e queria um pouco mais de carinho.</div>
         <div style="font-size:var(--mm-text-sm)">SM 14 · Texto de chips e botões médios</div>
-        <div style="font-size:var(--mm-text-xs);color:var(--mm-text-muted)">XS 13 · há 20 min · visto pelo Lucas</div>
+        <div style="font-size:var(--mm-text-xs);color:var(--mm-text-muted)">XS 13 · há 20 min · visto por Dany</div>
       </div>`,
   }),
 };

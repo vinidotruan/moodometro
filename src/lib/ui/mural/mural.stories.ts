@@ -16,7 +16,7 @@ const meta: Meta<MuralComponent> = {
   component: MuralComponent,
   tags: ['autodocs'],
   argTypes: { post: { action: 'post' }, react: { action: 'react' }, remove: { action: 'remove' } },
-  args: { partnerName: 'Lucas', notes: NOTES },
+  args: { partnerName: 'Dany', notes: NOTES },
   render: (args) => ({
     props: args,
     template: `<div style="max-width:360px"><mm-mural [notes]="notes" [partnerName]="partnerName" (post)="post($event)" (react)="react($event)" (remove)="remove($event)" /></div>`,

@@ -224,6 +224,7 @@ export class JanelaPage {
     const p = this.partner();
     if (!p) return [];
     return (this.data.murals()[p.id] ?? [])
+      .filter((m) => !m.friend)
       .slice(0, NOTES)
       .map((m) => ({ id: m.id, text: m.text, photo: m.photo, drawing: m.drawing, emoji: m.emoji, mine: m.mine, when: relativeTime(m.createdAt) }));
   });

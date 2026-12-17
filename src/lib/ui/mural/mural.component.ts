@@ -3,7 +3,7 @@ import { ButtonComponent } from '../button/button.component';
 import { DrawingComponent } from '../drawing/drawing.component';
 import { pending, SkeletonComponent, SkeletonGroupComponent } from '../skeleton/skeleton.component';
 
-/** Um recado no mural do casal. */
+/** Um recado no mural de duas pessoas. */
 export interface MuralNote {
   id: string;
   text: string;
@@ -36,7 +36,7 @@ export interface MuralReaction {
 let nextId = 0;
 
 /**
- * Mural compartilhado entre os dois de um namoro confirmado.
+ * Mural compartilhado entre duas pessoas, num namoro ou numa amizade confirmada pelas duas.
  * Só mostra e emite eventos: quem decide se o mural pode abrir é a tela (e as regras do banco).
  */
 @Component({
@@ -74,7 +74,7 @@ let nextId = 0;
         @if (photo(); as src) {
           <div class="attached">
             <img [src]="src" alt="Foto que vai junto com o recado" />
-            <button type="button" class="link" (click)="clearPhoto.emit()">Tirar foto</button>
+            <button type="button" class="link" (click)="clearPhoto.emit()">Remover foto</button>
           </div>
         }
         <div class="bar">

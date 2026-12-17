@@ -113,7 +113,7 @@ describe('cartão da música', () => {
 describe('campo Música', () => {
   const create = (inputs: object) => {
     const f = TestBed.createComponent(CoupleFactsComponent);
-    const all = { facts: [{ id: 'cor', label: 'Cor', emoji: '🎨', example: '' }, { id: 'musica', label: 'Música', emoji: '🎵', example: '', spotify: true }], partnerName: 'Lucas', ...inputs };
+    const all = { facts: [{ id: 'cor', label: 'Cor', emoji: '🎨', example: '' }, { id: 'musica', label: 'Música', emoji: '🎵', example: '', spotify: true }], partnerName: 'Dany', ...inputs };
     for (const [k, v] of Object.entries(all)) f.componentRef.setInput(k, v);
     const sent: { id: string; value: string }[] = [];
     f.componentInstance.edit.subscribe((e) => {

@@ -64,7 +64,7 @@ describe('foto no lugar do emoji', () => {
 describe('cartão da pessoa com foto', () => {
   const card = (inputs: Record<string, unknown>) => {
     const f = TestBed.createComponent(PersonCardComponent);
-    for (const [k, v] of Object.entries({ name: 'Lucas', ...inputs })) f.componentRef.setInput(k, v);
+    for (const [k, v] of Object.entries({ name: 'Dany', ...inputs })) f.componentRef.setInput(k, v);
     f.detectChanges();
     return el(f);
   };
@@ -98,11 +98,11 @@ describe('cartão da pessoa com foto', () => {
 });
 
 describe('novidades', () => {
-  const item = (id: string, extra: Partial<FeedItem> = {}): FeedItem => ({ id, personId: 'lucas', name: 'Lucas', when: 'há 2 min', ...extra });
+  const item = (id: string, extra: Partial<FeedItem> = {}): FeedItem => ({ id, personId: 'dany', name: 'Dany', when: 'há 2 min', ...extra });
 
   it('mostra a foto do humor no cartão da novidade', () => {
     const f = TestBed.createComponent(FeedComponent);
-    f.componentRef.setInput('items', [item('humor-lucas', { mood: comFoto })]);
+    f.componentRef.setInput('items', [item('humor-dany', { mood: comFoto })]);
     f.detectChanges();
     expect(el(f).querySelector('.avatar img')?.getAttribute('src')).toBe(FOTO);
     expect(el(f).querySelector<HTMLElement>('.avatar mm-mood-icon')?.style.width).toBe('34px');
@@ -120,7 +120,7 @@ describe('novidades', () => {
     f.componentRef.setInput('items', [item('recado-1')]);
     f.detectChanges();
     const sets = fakeScroll(el(f).querySelector<HTMLElement>('.strip')!, 0);
-    f.componentRef.setInput('items', [item('humor-lucas', { mood: comFoto }), item('recado-1')]);
+    f.componentRef.setInput('items', [item('humor-dany', { mood: comFoto }), item('recado-1')]);
     f.detectChanges();
     TestBed.tick();
     expect(el(f).querySelector('.what')?.textContent).toContain('Humor');
@@ -132,7 +132,7 @@ describe('novidades', () => {
     f.componentRef.setInput('items', [item('recado-1'), item('recado-2')]);
     f.detectChanges();
     const sets = fakeScroll(el(f).querySelector<HTMLElement>('.strip')!, 244);
-    f.componentRef.setInput('items', [item('humor-lucas', { mood: comFoto }), item('recado-1'), item('recado-2')]);
+    f.componentRef.setInput('items', [item('humor-dany', { mood: comFoto }), item('recado-1'), item('recado-2')]);
     f.detectChanges();
     TestBed.tick();
     expect(sets).toEqual([]);

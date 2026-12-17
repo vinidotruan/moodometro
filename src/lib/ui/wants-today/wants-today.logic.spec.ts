@@ -33,8 +33,8 @@ describe('frases do cartão', () => {
   });
 
   it('um destaque: o mais longe do meio, o resto na lista', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 90, atencao: 75, comida: 50 }, false);
-    expect(texto(c)).toBe('Lucas tá querendo bem mais carinho hoje.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 90, atencao: 75, comida: 50 }, false);
+    expect(texto(c)).toBe('Dany tá querendo bem mais carinho hoje.');
     expect(c.frase?.filter((p) => p.forte).map((p) => p.texto)).toEqual(['bem mais carinho']);
     expect(c.rotulo).toBe('O mais forte de hoje');
     expect(c.lista.map((l) => l.curto)).toEqual(['Um pouco de grude', 'No meio']);
@@ -42,72 +42,72 @@ describe('frases do cartão', () => {
   });
 
   it('empate de 2: os dois na frase, na ordem da lista, e fora da lista', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 90, atencao: 10, comida: 50 }, false);
-    expect(texto(c)).toBe('Lucas tá querendo bem mais carinho e bastante espaço hoje.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 90, atencao: 10, comida: 50 }, false);
+    expect(texto(c)).toBe('Dany tá querendo bem mais carinho e bastante espaço hoje.');
     expect(c.lista.map((l) => l.id)).toEqual(['comida']);
     expect(c.aviso).toBe(true);
   });
 
   it('empate de 3: sem item na frase, sem rótulo, todos na lista', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 80, atencao: 80, comida: 80 }, false);
-    expect(texto(c)).toBe('Lucas marcou várias coisas por igual hoje.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 80, atencao: 80, comida: 80 }, false);
+    expect(texto(c)).toBe('Dany marcou várias coisas por igual hoje.');
     expect(c.rotulo).toBeNull();
     expect(c.lista).toHaveLength(3);
     expect(c.aviso).toBe(false);
   });
 
   it('item íntimo mais forte fica fora do destaque, sem aviso', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 60, sexo: 95, intensidade: 10 }, true);
-    expect(texto(c)).toBe('Lucas tá querendo um pouco mais de carinho hoje.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 60, sexo: 95, intensidade: 10 }, true);
+    expect(texto(c)).toBe('Dany tá querendo um pouco mais de carinho hoje.');
     expect(c.intimas.map((l) => l.id)).toEqual(['sexo', 'intensidade']);
     expect(c.lista.map((l) => l.id)).toEqual([]);
   });
 
   it('parte íntima fechada pra quem não pode ver: não sai nada dela', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 60, sexo: 95 }, false);
+    const c = montarCartao('Dany', NAMORO, { carinho: 60, sexo: 95 }, false);
     expect(c.intimas).toEqual([]);
   });
 
   it('o que falta vira uma linha só', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 90, comida: 50 }, false);
+    const c = montarCartao('Dany', NAMORO, { carinho: 90, comida: 50 }, false);
     expect(c.faltam).toBe('Ainda sem marcar: Atenção / conversa.');
     expect(c.lista.map((l) => l.id)).toEqual(['comida']);
-    expect(montarCartao('Lucas', NAMORO, { carinho: 90 }, false).faltam).toBe('Ainda sem marcar: Atenção / conversa, Comida.');
+    expect(montarCartao('Dany', NAMORO, { carinho: 90 }, false).faltam).toBe('Ainda sem marcar: Atenção / conversa, Comida.');
   });
 
   it('tudo marcado e tudo no meio', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 50, atencao: 45, comida: 55 }, false);
-    expect(texto(c)).toBe('Lucas deixou tudo no meio hoje.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 50, atencao: 45, comida: 55 }, false);
+    expect(texto(c)).toBe('Dany deixou tudo no meio hoje.');
     expect(c.rotulo).toBeNull();
     expect(c.semPedido).toBe('Carinho, Atenção / conversa, Comida: nada pedindo mais nem menos.');
     expect(c.lista).toEqual([]);
   });
 
   it('parte marcada e no meio', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 50 }, false);
-    expect(texto(c)).toBe('O que Lucas marcou hoje ficou no meio.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 50 }, false);
+    expect(texto(c)).toBe('O que Dany marcou hoje ficou no meio.');
     expect(c.faltam).toBe('Ainda sem marcar: Atenção / conversa, Comida.');
   });
 
   it('para menos: avisa que vale pra hoje', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 10 }, false);
-    expect(texto(c)).toBe('Lucas tá preferindo bem menos carinho hoje.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 10 }, false);
+    expect(texto(c)).toBe('Dany tá preferindo bem menos carinho hoje.');
     expect(c.aviso).toBe(true);
   });
 
   it('última mudança de outro dia: sem "hoje" na frase, rótulo curto e sem aviso', () => {
-    const c = montarCartao('Lucas', NAMORO, { carinho: 10 }, false, false);
-    expect(texto(c)).toBe('Lucas tá preferindo bem menos carinho.');
+    const c = montarCartao('Dany', NAMORO, { carinho: 10 }, false, false);
+    expect(texto(c)).toBe('Dany tá preferindo bem menos carinho.');
     expect(c.rotulo).toBe('O mais forte');
     expect(c.aviso).toBe(false);
-    expect(texto(montarCartao('Lucas', NAMORO, { carinho: 50 }, false, false))).toBe('O que Lucas marcou ficou no meio.');
-    expect(texto(montarCartao('Lucas', NAMORO, { carinho: 80, atencao: 80, comida: 80 }, false, false))).toBe('Lucas marcou várias coisas por igual.');
+    expect(texto(montarCartao('Dany', NAMORO, { carinho: 50 }, false, false))).toBe('O que Dany marcou ficou no meio.');
+    expect(texto(montarCartao('Dany', NAMORO, { carinho: 80, atencao: 80, comida: 80 }, false, false))).toBe('Dany marcou várias coisas por igual.');
   });
 
   it('nada salvo: vazio; só íntimo fechado também', () => {
-    expect(montarCartao('Lucas', NAMORO, {}, true).vazio).toBe(true);
-    expect(montarCartao('Lucas', NAMORO, { sexo: 90 }, false).vazio).toBe(true);
-    const so = montarCartao('Lucas', NAMORO, { sexo: 90 }, true);
+    expect(montarCartao('Dany', NAMORO, {}, true).vazio).toBe(true);
+    expect(montarCartao('Dany', NAMORO, { sexo: 90 }, false).vazio).toBe(true);
+    const so = montarCartao('Dany', NAMORO, { sexo: 90 }, true);
     expect(so.vazio).toBe(false);
     expect(so.frase).toBeNull();
   });

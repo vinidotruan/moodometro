@@ -56,3 +56,6 @@ export function checkNewAccount(username: string, name: string, password: string
   if (isOffensive(name) || isOffensive(username)) throw new AuthError('Esse nome parece ofensa. Escolhe outro?', 'offensive-name');
   if (password.length < 6) throw new AuthError('A senha precisa ter pelo menos 6 caracteres.', 'weak-password');
 }
+
+/** Marca no histórico da aba: a conta (uid) que acabou de ser criada na tela de cadastro, já tendo lido o aviso do convite. */
+export const NEW_ACCOUNT = 'contaNova';

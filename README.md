@@ -21,8 +21,8 @@ Rotas (hash routing, `#/hoje` etc.):
 | `/hoje` | Escolher humor, assunto, quem vê, compartilhar |
 | `/pessoas` | Pedidos de conexão, novidades em cards que rolam de lado e o humor de cada um |
 | `/pessoas/:id` | O que a pessoa quer + o que eu quero (seção íntima só em namoro confirmado) |
-| `/convidar` | Cria convite (link de 7 dias, uso único) |
-| `/convite/:código` | Aceitar convite (se não estiver logado, entra e volta pra cá) |
+| `/convidar` | Um toque cria o convite (link de 7 dias, uso único) e abre o compartilhar |
+| `/convite/:código` | Aceitar convite (sem login, abre o cadastro; a conta criada ali conecta sozinha) |
 | `/perfil` | Tema, humores (nome, foto, criar e apagar), pessoas bloqueadas, sair |
 | `/excluir-conta` | Excluir a conta. É pública, pra servir de link na Play Store |
 
@@ -41,7 +41,7 @@ As telas só falam com `src/app/core/data.service.ts`, que escolhe o backend:
 
 - `npm run seed:staging` ou `npm run seed:emulators` cria as contas demo, ou devolve todas ao estado inicial depois
   de um teste. Precisa do Node 22.18 ou mais novo.
-- As contas (`mari.demo`, `lucas.demo`, `ana.demo`, `pedro.demo`, `caio.demo`) aparecem na tela de entrar, e um toque entra.
+- As contas (`mari.demo`, `dany.demo`, `ana.demo`, `pedro.demo`, `caio.demo`) aparecem na tela de entrar, e um toque entra.
   A senha vai dentro do app de propósito: **nunca** ponha dado real no staging.
 - **Chaves fora do git:** `src/environments/keys.alpha.json` e `keys.staging.json` são ignorados. Num clone novo, copie os
   modelos e preencha (a chave web está no console do Firebase, em Configurações do projeto):
@@ -81,6 +81,7 @@ Na barra do Storybook, o botão **Tema** troca entre Lavanda, Algodão, Brisa, M
 |---|---|---|---|
 | `users/{uid}` | nome, nomes personalizados dos humores | a própria pessoa e quem está conectado | a própria pessoa |
 | `users/{uid}/moodPhotos/{humor}` | a foto que a pessoa usa no lugar do emoji daquele humor (JPEG pequeno) | só a própria pessoa | a própria pessoa |
+| `users/{uid}/moodPhotos/perfil` | a foto de perfil (JPEG pequeno) | a própria pessoa e quem está conectado | a própria pessoa |
 | `statuses/{uid}` | humor compartilhado, a foto desse humor (se tiver), recado, assuntos, `viewers`, `sharedAt` | dono; quem está em `viewers` **e** ainda conectado (só doc a doc, sem `list`) | dono (`sharedAt` = hora do servidor) |
 | `invites/{código}` | quem convidou, apelido, relação, validade, `usedBy` | quem tem o código (`get`); dono lista os seus | dono cria/apaga; quem aceita marca `usedBy` |
 | `connections/{uidA_uidB}` | `members`, `relation`, `confirmedBy` | os dois membros | os dois (com regras de confirmação) |

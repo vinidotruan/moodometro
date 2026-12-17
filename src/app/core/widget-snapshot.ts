@@ -82,8 +82,8 @@ export function widgetContent(s: WidgetSource): Omit<WidgetSnapshot, 'cores' | '
   // Lista vazia por causa de erro não quer dizer que o namoro acabou.
   if (!p) return s.failed ? null : { v: 1, estado: 'sem_par' };
   if (!p.ready.status || !p.ready.mural || !p.ready.bell) return null;
-  // Desenho vencido não volta pro aparelho: gravar sem ele apaga a cópia que o widget tinha.
-  const posts = (s.murals[p.id] ?? []).filter((n) => !n.drawing || !drawingExpired(n.createdAt));
+  // Recado da amizade nunca sai do app, nem depois de virar namoro. Desenho vencido não volta pro aparelho: gravar sem ele apaga a cópia que o widget tinha.
+  const posts = (s.murals[p.id] ?? []).filter((n) => !n.friend && (!n.drawing || !drawingExpired(n.createdAt)));
   const note = posts.at(0);
   const drawing = posts.find((n) => !n.mine && n.drawing);
   const lockNote = s.lock.note ? posts.find((n) => !n.mine && !n.drawing) : undefined;

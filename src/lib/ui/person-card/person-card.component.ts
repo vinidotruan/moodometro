@@ -1,12 +1,13 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { Mood, moodColor, MoodDef, moodDef, Relation, RELATION_LABEL } from '../mood';
+import { AvatarComponent } from '../avatar/avatar.component';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
 import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
 
 @Component({
   selector: 'mm-person-card',
-  imports: [MoodIconComponent, NgTemplateOutlet, SkeletonComponent],
+  imports: [AvatarComponent, MoodIconComponent, NgTemplateOutlet, SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
@@ -34,6 +35,9 @@ import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
           @if (nameLoading()) {
             <span class="name"><mm-skeleton width="6.5em" /></span>
           } @else {
+            @if (photo() !== undefined) {
+              <mm-avatar [name]="name()" [photo]="photo()!" [size]="24" [class.arrive]="nameState.late()" />
+            }
             <span class="name" [class.arrive]="nameState.late()">{{ name() }}</span>
           }
           @if (relationLoading()) {
@@ -102,6 +106,8 @@ export class PersonCardComponent {
   readonly mood = input<Mood | null>(null);
   /** O humor já com a foto da pessoa (ex.: `personMood(p)`). Com foto, ela ocupa o círculo e a cor do humor vira o aro. */
   readonly def = input<MoodDef | null>(null);
+  /** Foto de perfil, pequena, ao lado do nome. null: mostra a inicial. Sem passar nada, não aparece. */
+  readonly photo = input<string | null | undefined>(undefined);
   readonly topic = input<string | null>(null);
   readonly when = input<string | null>(null);
   /** Texto quando a pessoa não tem humor hoje (ex.: convite pendente). */

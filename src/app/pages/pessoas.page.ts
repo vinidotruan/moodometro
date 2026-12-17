@@ -3,13 +3,14 @@ import { Router } from '@angular/router';
 import { ButtonComponent, FeedComponent, pending, PersonCardComponent, Relation, RELATION_LABEL, SkeletonGroupComponent, together } from '../../lib/ui';
 import { AskService } from '../core/ask.service';
 import { ConnectionRequest, DataService, personMood, relativeTime } from '../core/data.service';
+import { InviteButtonsComponent } from '../components/invite-buttons.component';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { HapticsService } from '../core/haptics.service';
 import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoas-page',
-  imports: [PersonCardComponent, FeedComponent, ButtonComponent, ReportDialogComponent, SkeletonGroupComponent],
+  imports: [PersonCardComponent, FeedComponent, ButtonComponent, InviteButtonsComponent, ReportDialogComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mm-page">
@@ -71,7 +72,10 @@ import { ToastService } from '../core/toast.service';
         }
 
         @if (data.people().length === 0) {
-          <p class="mm-muted" [class.mm-arrive]="list.late()">Ninguém por aqui ainda. Convida alguém!</p>
+          <div class="empty" [class.mm-arrive]="list.late()">
+            <p class="mm-muted" style="margin:0">Ninguém por aqui ainda. Convida alguém: a pessoa abre o link, cria a conta e vocês já ficam conectados.</p>
+            <mm-invite-buttons />
+          </div>
         }
         @if (data.feed().length) {
           <div [class.mm-arrive]="list.late()" [class.mm-grow-in]="feed.late()"><h2 class="mm-h2">Todo mundo</h2></div>
@@ -86,10 +90,11 @@ import { ToastService } from '../core/toast.service';
             [statusLoading]="!p.ready.status"
             [name]="p.name"
             [relation]="p.relation"
+            [photo]="p.photo"
             [mood]="p.mood"
             [def]="looks().get(p.id) ?? null"
             [topic]="p.topic"
-            [emptyText]="p.pending ? 'Convite enviado, esperando aceitar' : 'Ainda não marcou o humor hoje'"
+            [emptyText]="p.pending ? 'Esperando a pessoa abrir o link' : 'Ainda não marcou o humor hoje'"
             [when]="rel(p.when)"
             (open)="router.navigate(['/pessoas', p.id])"
           />
@@ -110,6 +115,7 @@ import { ToastService } from '../core/toast.service';
     .req-row { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--mm-space-3); }
     .req-title { margin: 0; }
     .req-text { margin: 0; font-size: var(--mm-text-sm); }
+    .empty { display: flex; flex-direction: column; gap: var(--mm-space-4); }
     .wait-list { display: flex; flex-direction: column; gap: var(--mm-page-gap); }
   `,
 })

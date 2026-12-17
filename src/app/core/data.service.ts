@@ -1,16 +1,16 @@
 import { computed, effect, inject, Injectable, untracked } from '@angular/core';
 import { FeedItem, Mood, MOODS, MoodDef, moodDef, Relation, spotifyTrackId } from '../../lib/ui';
 import { AuthService } from './auth/auth.service';
+import type { AuthUser } from './auth/auth.types';
 import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
-import { Backend, FACTS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
+import { Backend, FACTS, FEED_MAX_AGE_MS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
 import { isFirebaseMode } from './config';
 import { refuseOffense } from './offense';
 
 export * from './backend/types';
 
-/** Novidade mais velha que isso sai da faixa; e no máximo tantas, pra não virar lista sem fim. */
-const FEED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+/** No máximo tantas novidades, pra não virar lista sem fim. */
 const FEED_MAX_ITEMS = 12;
 
 /** Fachada que as telas usam. Escolhe demo (local) ou Firestore pelo config. */
@@ -44,7 +44,7 @@ export class DataService {
 
   /**
    * Novidades das outras pessoas, da mais nova pra mais antiga: o último humor de cada uma, os
-   * recados que deixaram no mural e o que mudaram no último "Salvar". Sai do que já está
+   * recados que deixaram no mural (do casal ou da amizade) e o que mudaram no último "Salvar". Sai do que já está
    * carregado, sem leitura nova no banco.
    */
   readonly feed = computed<FeedItem[]>(() => {
@@ -70,10 +70,31 @@ export class DataService {
     effect(() => {
       const user = this.auth.user();
       untracked(() => {
-        if (user) this.starting = this.backend.start(user);
-        else this.backend.stop();
+        if (user) void this.begin(user);
+        else this.stop();
       });
     });
+  }
+
+  private startedFor: string | null = null;
+
+  /** Liga o banco pra essa conta, uma vez só. Quem precisa dele logo depois do login espera por aqui. */
+  private begin(user: AuthUser): Promise<void> {
+    if (this.startedFor !== user.uid) {
+      this.startedFor = user.uid;
+      this.starting = this.backend.start(user);
+    }
+    return this.starting;
+  }
+
+  private stop(): void {
+    this.startedFor = null;
+    this.backend.stop();
+  }
+
+  private async started(): Promise<void> {
+    const user = this.auth.user();
+    if (user) await this.begin(user);
   }
 
   person(id: string): Person | undefined {
@@ -97,12 +118,15 @@ export class DataService {
     refuseOffense(label);
     await this.backend.renameMood(id, label);
   };
+  readonly myPhoto = this.backend.myPhoto;
+  setMyPhoto = (photo: string | null) => this.backend.setMyPhoto(photo);
   setMoodPhoto = (id: Mood, photo: string | null) => this.backend.setMoodPhoto(id, photo);
   addMood = async (label: string, emoji: string) => {
     refuseOffense(label);
     return this.backend.addMood(label, emoji);
   };
   removeMood = (id: Mood) => this.backend.removeMood(id);
+  openMural = (personId: string) => this.backend.openMural(personId);
   postToMural = async (personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null) => {
     refuseOffense(text);
     await this.backend.postToMural(personId, text, photo, emoji, drawing);
@@ -110,8 +134,15 @@ export class DataService {
   reactToMuralPost = (personId: string, postId: string, emoji: string | null) => this.backend.reactToMuralPost(personId, postId, emoji);
   deleteMuralPost = (personId: string, postId: string) => this.backend.deleteMuralPost(personId, postId);
   createInvite = (label: string, relation: Relation) => this.backend.createInvite(label, relation);
-  readInvite = (code: string) => this.backend.readInvite(code);
-  acceptInvite = (code: string) => this.backend.acceptInvite(code);
+  // O link do convite pode ser a primeira tela, logo depois do cadastro: espera o banco abrir e o meu perfil existir.
+  readInvite = async (code: string) => {
+    await this.started();
+    return this.backend.readInvite(code);
+  };
+  acceptInvite = async (code: string) => {
+    await this.started();
+    return this.backend.acceptInvite(code);
+  };
   cancelInvite = (code: string) => this.backend.cancelInvite(code);
   sendConnectionRequest = (username: string, relation: Relation) => this.backend.sendConnectionRequest(username, relation);
   acceptConnectionRequest = (requestId: string) => this.backend.acceptConnectionRequest(requestId);
@@ -135,7 +166,8 @@ export class DataService {
       await this.auth.deleteUser();
     } catch (e) {
       // Parou no meio: religa o app, e dá pra tentar de novo.
-      this.starting = this.backend.start(user);
+      this.startedFor = null;
+      void this.begin(user);
       throw e;
     }
     await this.backend.forgetDevice().catch((e) => console.warn('[conta] limpar aparelho', e));
@@ -179,9 +211,3 @@ export const personMood = (p: Pick<Person, 'mood' | 'moodPhoto'>): MoodDef | nul
 
 /** Barrinha em uma setinha: quer mais, quer menos, tanto faz. */
 export const wantArrow = (v: number) => (v >= 65 ? '↑' : v <= 35 ? '↓' : '=');
-
-/** Link público de um convite (hash routing). */
-export function inviteUrl(code: string): string {
-  const base = location.href.split('#')[0];
-  return `${base}#/convite/${code}`;
-}

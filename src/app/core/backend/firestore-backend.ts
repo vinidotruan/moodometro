@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { computed, signal, WritableSignal } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import type * as FS from 'firebase/firestore';
 import { Mood, Relation } from '../../../lib/ui';
@@ -7,8 +7,9 @@ import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { documentUrl } from '../config';
 import { eraseLocalFirestore, firestore } from '../firebase';
 import { storage } from '../storage';
+import { isProfileDoc, isProfilePhoto, ProfilePhotos } from './profile-photo';
 import {
-  ALL_READY, Backend, Bell, BlockedPerson, ConnectionRequest, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, intimateOpen, InvitePreview, isMoodPhoto, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newBellAddress, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
+  ALL_READY, Backend, Bell, BlockedPerson, ConnectionRequest, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, FEED_MAX_AGE_MS, intimateOpen, InvitePreview, isMoodPhoto, isMuralEmoji, isMuralPhoto, joinMurals, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newBellAddress, newInviteCode, Person, PersonChanges, REPORT_MAX_DETAILS, ReportInput, SavedChange, WANTS,
 } from './types';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
@@ -107,6 +108,11 @@ export class FirestoreBackend implements Backend {
   private globalSubs: Unsub[] = [];
   private connSubs = new Map<string, Unsub[]>();
   private intimateSubs = new Map<string, Unsub[]>();
+  private friendSubs = new Map<string, Unsub>();
+  /** Pessoas com a tela já aberta: o mural da amizade delas vem por inteiro até eu sair da conta. */
+  private readonly openedMurals = new Set<string>();
+  /** Desenhos vencidos que este app já mandou apagar. */
+  private readonly erasing = new Set<string>();
   private retryTimers: ReturnType<typeof setTimeout>[] = [];
   private answerTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -117,6 +123,12 @@ export class FirestoreBackend implements Backend {
   private readonly connections = signal<Record<string, ConnDoc>>({});
   private readonly names = signal<Record<string, string>>({});
   private readonly statuses = signal<Record<string, StatusDoc | null>>({});
+  /** Fotos de perfil. chave: uid da outra pessoa. */
+  private readonly faces = signal<Record<string, string | null>>({});
+  /** Hora do perfil que já busquei, ou estou buscando, de cada pessoa. */
+  private readonly faceVersions = new Map<string, string>();
+  private profilePhotos!: ProfilePhotos;
+  readonly myPhoto = signal<string | null>(null);
   /** chave: `${connId}/${uid}/${Part}` */
   private readonly partDocs = signal<Record<string, PartDoc | null>>({});
   private readonly invites = signal<{ code: string; data: InviteDoc }[]>([]);
@@ -130,7 +142,13 @@ export class FirestoreBackend implements Backend {
     this.outgoingRequestDocs().map(({ id, data }) => this.toRequest(id, data, false)),
   );
   /** chave: uid da outra pessoa. Só tem entrada enquanto o namoro está confirmado pelos dois. */
-  readonly murals = signal<Record<string, MuralPost[]>>({});
+  private readonly coupleMurals = signal<Record<string, MuralPost[]>>({});
+  /** chave: uid da outra pessoa. Só tem entrada enquanto a relação, qualquer que seja, está confirmada pelos dois. */
+  private readonly friendMurals = signal<Record<string, MuralPost[]>>({});
+  readonly murals = computed<Record<string, MuralPost[]>>(() => {
+    const [couple, friends] = [this.coupleMurals(), this.friendMurals()];
+    return Object.fromEntries(Object.keys({ ...couple, ...friends }).map((id) => [id, joinMurals(couple[id], friends[id])]));
+  });
   /** chave: id da conexão. */
   private readonly bells = signal<Record<string, Bell | null>>({});
 
@@ -168,7 +186,7 @@ export class FirestoreBackend implements Backend {
       const st = statuses[other];
       const answered = (...keys: string[]) => keys.every((k) => answers[`${id}/${k}`] !== false);
       const both = (part: Part) => answered(`${other}/${part}`, `${uid}/${part}`);
-      const ready = { name: answered('name'), status: answered('status'), wants: both('wants') && both('intimate'), facts: both('facts'), mural: answered('mural'), bell: answered('bell') };
+      const ready = { name: answered('name'), status: answered('status'), wants: both('wants') && both('intimate'), facts: both('facts'), mural: answered('mural', 'friendMural'), bell: answered('bell') };
       return {
         id: other,
         name: names[other] ?? (ready.name ? 'Alguém' : '…'),
@@ -177,6 +195,7 @@ export class FirestoreBackend implements Backend {
         confirmedByThem: !!c.confirmedBy[other],
         mood: st?.mood ?? null,
         moodPhoto: st?.photo ?? null,
+        photo: this.faces()[other] ?? null,
         topic: st ? st.note || st.topics.join(', ') || null : null,
         when: iso(st?.sharedAt),
         theirWants: wantsOf(id, other),
@@ -203,6 +222,7 @@ export class FirestoreBackend implements Backend {
       confirmedByThem: false,
       mood: null,
       moodPhoto: null,
+      photo: null,
       topic: null,
       when: null,
       theirWants: {},
@@ -231,6 +251,7 @@ export class FirestoreBackend implements Backend {
     if (this.uid !== user.uid) return;
     this.sdk = sdk;
     this.db = db;
+    this.profilePhotos = new ProfilePhotos(sdk, db, user.uid);
     const { doc, collection, query, where, orderBy, onSnapshot, getDoc, setDoc, serverTimestamp } = sdk;
 
     // Escuta antes de conferir o perfil: essa conferência espera a rede, e o que está no cache já pode aparecer.
@@ -240,7 +261,8 @@ export class FirestoreBackend implements Backend {
       // Documentos à parte, e não no perfil: o perfil é lido por todo mundo conectado, inclusive quem não vê o meu humor.
       onSnapshot(collection(db, 'users', this.uid, 'moodPhotos'), WITH_METADATA, (snap) => {
         if (!isAnswer(snap) && !this.photos()) return;
-        this.photos.set(Object.fromEntries(snap.docs.map((d) => [d.id, d.data()['photo'] as string])));
+        this.photos.set(Object.fromEntries(snap.docs.filter((d) => !isProfileDoc(d.id)).map((d) => [d.id, d.data()['photo'] as string])));
+        this.myPhoto.set(this.profilePhotos.mine(snap.docs));
         this.answer('photos');
       }, (e) => this.fail('fotos dos humores', e, 'photos')),
 
@@ -354,6 +376,7 @@ export class FirestoreBackend implements Backend {
     this.globalSubs.forEach((u) => u());
     this.connSubs.forEach((l) => l.forEach((u) => u()));
     this.intimateSubs.forEach((l) => l.forEach((u) => u()));
+    this.friendSubs.forEach((u) => u());
     this.retryTimers.forEach(clearTimeout);
     this.answerTimers.forEach(clearTimeout);
     this.answerTimers.clear();
@@ -361,6 +384,9 @@ export class FirestoreBackend implements Backend {
     this.globalSubs = [];
     this.connSubs.clear();
     this.intimateSubs.clear();
+    this.friendSubs.clear();
+    this.openedMurals.clear();
+    this.erasing.clear();
     this.retryTimers = [];
     this.uid = '';
     this.user = null;
@@ -369,12 +395,16 @@ export class FirestoreBackend implements Backend {
     this.connections.set({});
     this.names.set({});
     this.statuses.set({});
+    this.faces.set({});
+    this.faceVersions.clear();
+    this.myPhoto.set(null);
     this.partDocs.set({});
     this.invites.set([]);
     this.incomingRequestDocs.set([]);
     this.outgoingRequestDocs.set([]);
     this.blocked.set([]);
-    this.murals.set({});
+    this.coupleMurals.set({});
+    this.friendMurals.set({});
     this.bells.set({});
     this.labels.set({});
     this.photos.set(null);
@@ -412,16 +442,21 @@ export class FirestoreBackend implements Backend {
         subs.forEach((u) => u());
         this.connSubs.delete(id);
         this.closeIntimate(id);
+        this.closeFriendMural(id);
+        this.dropFace(this.connections()[id]?.members.find((m) => m !== this.uid));
         this.forgetAnswers((k) => k.startsWith(`${id}/`));
       }
     }
     for (const [id, c] of Object.entries(next)) {
       const other = c.members.find((m) => m !== this.uid)!;
       if (!this.connSubs.has(id)) this.connSubs.set(id, this.openConnection(id, other));
-      const open = c.relation === 'namoro' && c.members.every((m) => c.confirmedBy[m]);
+      const confirmed = c.members.every((m) => c.confirmedBy[m]);
+      const open = c.relation === 'namoro' && confirmed;
       // Só abre depois da confirmação do servidor; antes disso as regras negariam e os listeners morreriam.
       if (open && !unconfirmed.has(id) && !this.intimateSubs.has(id)) this.intimateSubs.set(id, this.openIntimate(id, other));
       if (!open) this.closeIntimate(id);
+      if (confirmed && !unconfirmed.has(id) && !this.friendSubs.has(id)) this.openFriendMural(id, other);
+      if (!confirmed) this.closeFriendMural(id);
     }
   }
 
@@ -434,11 +469,32 @@ export class FirestoreBackend implements Backend {
         const name = s.data()?.['name'] as string | undefined;
         if (name) this.names.update((n) => ({ ...n, [other]: name }));
         if (isAnswer(s)) this.answer(nameKey);
+        if (name) void this.loadFace(other, iso(s.data()?.['updatedAt'] as FS.Timestamp | undefined) ?? 'sem hora');
       }, () => this.answer(nameKey)),
       this.watchStatus(id, other),
       this.watchPart(id, other, 'wants'),
       this.watchPart(id, this.uid, 'wants'),
     ];
+  }
+
+  /** A foto de perfil dela, uma vez só; de novo, só quando a hora do perfil muda. É extra: sem ela, fica a inicial. */
+  private async loadFace(other: string, version: string): Promise<void> {
+    if (this.faceVersions.get(other) === version) return;
+    this.faceVersions.set(other, version);
+    const current = () => this.faceVersions.get(other) === version;
+    try {
+      const photo = await this.profilePhotos.load(other, version);
+      if (current()) this.faces.update((f) => ({ ...f, [other]: photo }));
+    } catch {
+      // Sem internet, ou sem acesso: o próximo aviso do perfil dela tenta de novo.
+      if (current()) this.faceVersions.delete(other);
+    }
+  }
+
+  private dropFace(other: string | undefined): void {
+    if (!other) return;
+    this.faceVersions.delete(other);
+    this.faces.update((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== other)));
   }
 
   /** Status do outro: se negar acesso (não sou viewer), esconde e tenta de novo depois. */
@@ -567,41 +623,90 @@ export class FirestoreBackend implements Backend {
     }
   }
 
+  /** Onde moram os recados: os do namoro e os da amizade ficam separados, e as regras de cada um também. */
+  private muralCol(connId: string, friend: boolean): FS.CollectionReference {
+    const { collection } = this.sdk;
+    return friend ? collection(this.db, 'connections', connId, 'friendship', 'wall', 'mural') : collection(this.db, 'connections', connId, 'mural');
+  }
+
   /** Mural do casal: os recados mais novos, em tempo real. Abre e fecha junto com a parte íntima. */
   private watchMural(connId: string, other: string): Unsub {
-    const { collection, query, orderBy, limit, onSnapshot } = this.sdk;
-    const key = `${connId}/mural`;
+    const { query, orderBy, limit } = this.sdk;
+    return this.watchNotes(`${connId}/mural`, other, false, query(this.muralCol(connId, false), orderBy('createdAt', 'desc'), limit(MURAL_PAGE)));
+  }
+
+  /**
+   * Mural da amizade. Quem tem muitos amigos não paga por todos a cada abertura: até a tela da pessoa abrir, vêm só
+   * os recados da última semana, que é o que as Novidades mostram.
+   */
+  private openFriendMural(connId: string, other: string): void {
+    const { query, where, orderBy, limit, Timestamp } = this.sdk;
+    this.friendSubs.get(connId)?.();
+    const col = this.muralCol(connId, true);
+    const newest = [orderBy('createdAt', 'desc'), limit(MURAL_PAGE)];
+    const notes = this.openedMurals.has(other)
+      ? query(col, ...newest)
+      : query(col, where('createdAt', '>=', Timestamp.fromMillis(Date.now() - FEED_MAX_AGE_MS)), ...newest);
+    this.friendSubs.set(connId, this.watchNotes(`${connId}/friendMural`, other, true, notes));
+  }
+
+  openMural(personId: string): void {
+    if (this.openedMurals.has(personId)) return;
+    this.openedMurals.add(personId);
+    const connId = pairId(this.uid, personId);
+    // Sem conexão ainda, ela já abre por inteiro quando chegar.
+    if (this.friendSubs.has(connId)) this.openFriendMural(connId, personId);
+  }
+
+  private watchNotes(key: string, other: string, friend: boolean, notes: FS.Query): Unsub {
+    const { onSnapshot, deleteDoc } = this.sdk;
+    const murals = friend ? this.friendMurals : this.coupleMurals;
     this.waitFor(key);
     return onSnapshot(
-      query(collection(this.db, 'connections', connId, 'mural'), orderBy('createdAt', 'desc'), limit(MURAL_PAGE)),
+      notes,
       WITH_METADATA,
       (snap) => {
-        const posts = snap.docs.map((d): MuralPost => {
+        const posts = snap.docs.flatMap((d): MuralPost[] => {
           // Recado recém-postado ainda sem a hora do servidor: usa a estimativa local.
           const data = d.data({ serverTimestamps: 'estimate' }) as MuralDoc;
-          return { id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt),
+          // Desenho vale 30 dias: some da tela e, no primeiro app que o vir, do banco.
+          if (data.drawing && drawingExpired(iso(data.createdAt))) {
+            // Uma tentativa por desenho: com o relógio do aparelho adiantado o banco recusa, e o recado volta pra cá.
+            if (!snap.metadata.fromCache && !this.erasing.has(d.id)) {
+              this.erasing.add(d.id);
+              void deleteDoc(d.ref).catch(() => {});
+            }
+            return [];
+          }
+          return [{ id: d.id, text: data.text, mine: data.author === this.uid, createdAt: iso(data.createdAt), ...(friend ? { friend } : {}),
             ...(data.photo ? { photo: data.photo } : {}), ...(data.emoji ? { emoji: data.emoji } : {}), ...(isDrawing(data.drawing) ? { drawing: data.drawing } : {}), ...(data.reaction ? { reaction: data.reaction } : {}),
-          };
+          }];
         });
-        this.murals.update((m) => ({ ...m, [other]: posts }));
+        murals.update((m) => ({ ...m, [other]: posts }));
         if (isAnswer(snap)) this.answer(key);
       },
       () => {
-        this.dropMural(other);
+        this.dropMural(murals, other);
         this.answer(key);
       },
     );
   }
 
-  private dropMural(other: string): void {
-    this.murals.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== other)));
+  private dropMural(murals: WritableSignal<Record<string, MuralPost[]>>, other: string | undefined): void {
+    murals.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== other)));
+  }
+
+  private closeFriendMural(id: string): void {
+    this.friendSubs.get(id)?.();
+    this.friendSubs.delete(id);
+    this.dropMural(this.friendMurals, this.connections()[id]?.members.find((m) => m !== this.uid));
+    this.forgetAnswers((k) => k === `${id}/friendMural`);
   }
 
   private closeIntimate(id: string): void {
     this.intimateSubs.get(id)?.forEach((u) => u());
     this.intimateSubs.delete(id);
-    const other = this.connections()[id]?.members.find((m) => m !== this.uid);
-    if (other) this.dropMural(other);
+    this.dropMural(this.coupleMurals, this.connections()[id]?.members.find((m) => m !== this.uid));
     this.bells.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
     // Some da memória também, não só da tela.
     this.partDocs.update((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith(`${id}/`) || k.endsWith('/wants'))));
@@ -713,6 +818,11 @@ export class FirestoreBackend implements Backend {
     await batch.commit();
   }
 
+  async setMyPhoto(photo: string | null): Promise<void> {
+    if (photo !== null && !isProfilePhoto(photo)) throw new Error('Não deu pra usar essa foto. Tenta outra?');
+    await this.profilePhotos.save(photo);
+  }
+
   // Humores novos ainda não existem no Firestore (regras só aceitam os 6 padrão).
   async addMood(): Promise<Mood> {
     throw new Error('Humores novos ainda não funcionam com o Firebase.');
@@ -729,8 +839,10 @@ export class FirestoreBackend implements Backend {
     const emo = isMuralEmoji(emoji) ? emoji : undefined;
     const art = isDrawing(drawing) ? drawing : undefined;
     if (!clean && !pic && !emo && !art) return;
-    const { collection, addDoc, serverTimestamp } = this.sdk;
-    const sent = addDoc(collection(this.db, 'connections', pairId(this.uid, personId), 'mural'), {
+    const { addDoc, serverTimestamp } = this.sdk;
+    const connId = pairId(this.uid, personId);
+    const friend = this.connections()[connId]?.relation === 'amizade';
+    const sent = addDoc(this.muralCol(connId, friend), {
       author: this.uid,
       text: clean,
       ...(pic ? { photo: pic } : {}),
@@ -738,40 +850,47 @@ export class FirestoreBackend implements Backend {
       ...(art ? { drawing: art } : {}),
       createdAt: serverTimestamp(),
     });
-    void this.ring(personId);
+    // O sininho avisa o widget, que é só do casal.
+    if (!friend) void this.ring(personId);
     await sent;
+  }
+
+  /** No namoro o mural pode ter também recados de quando era amizade. */
+  private noteRef(personId: string, postId: string): FS.DocumentReference {
+    const friend = !!this.friendMurals()[personId]?.some((n) => n.id === postId);
+    return this.sdk.doc(this.muralCol(pairId(this.uid, personId), friend), postId);
   }
 
   /** As regras só deixam mexer no campo reaction, e só no recado da outra pessoa. */
   async reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void> {
-    const { doc, updateDoc, deleteField } = this.sdk;
-    await updateDoc(doc(this.db, 'connections', pairId(this.uid, personId), 'mural', postId), {
+    const { updateDoc, deleteField } = this.sdk;
+    await updateDoc(this.noteRef(personId, postId), {
       reaction: isMuralEmoji(emoji) ? emoji : deleteField(),
     });
   }
 
   async deleteMuralPost(personId: string, postId: string): Promise<void> {
-    const { doc, deleteDoc } = this.sdk;
-    await deleteDoc(doc(this.db, 'connections', pairId(this.uid, personId), 'mural', postId));
+    await this.sdk.deleteDoc(this.noteRef(personId, postId));
   }
 
-  /** Apaga os meus recados dessa conexão (as regras sempre deixam o autor ler e apagar os seus). */
+  /** Apaga os meus recados dessa conexão, os do namoro e os da amizade (as regras sempre deixam o autor ler e apagar os seus). */
   private async deleteMyMuralPosts(connId: string): Promise<void> {
-    const { collection, query, where, getDocs, writeBatch } = this.sdk;
-    const mine = await getDocs(query(collection(this.db, 'connections', connId, 'mural'), where('author', '==', this.uid)));
+    const { query, where, getDocs, writeBatch } = this.sdk;
+    const found = await Promise.all([false, true].map((friend) => getDocs(query(this.muralCol(connId, friend), where('author', '==', this.uid)))));
+    const mine = found.flatMap((s) => s.docs);
     // Um batch aceita até 500 escritas.
-    for (let i = 0; i < mine.docs.length; i += 400) {
+    for (let i = 0; i < mine.length; i += 400) {
       const batch = writeBatch(this.db);
-      mine.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+      mine.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
       await batch.commit();
     }
   }
 
   // ---------- convites ----------
-  async createInvite(label: string, relation: Relation): Promise<string> {
+  createInvite(label: string, relation: Relation): { code: string; saved: Promise<void> } {
     const code = newInviteCode();
     const { doc, setDoc, serverTimestamp, Timestamp } = this.sdk;
-    await setDoc(doc(this.db, 'invites', code), {
+    const saved = setDoc(doc(this.db, 'invites', code), {
       from: this.uid,
       fromName: (this.user?.name ?? 'Alguém').slice(0, 60),
       label: label.slice(0, 60),
@@ -780,26 +899,26 @@ export class FirestoreBackend implements Backend {
       expiresAt: Timestamp.fromMillis(Date.now() + INVITE_TTL_MS),
       usedBy: null,
     });
-    return code;
+    return { code, saved };
   }
 
   async readInvite(code: string): Promise<InvitePreview | null> {
     const { doc, getDoc } = this.sdk;
-    try {
-      const s = await getDoc(doc(this.db, 'invites', code));
-      if (!s.exists()) return null;
-      const d = s.data() as InviteDoc;
-      return {
-        code,
-        fromName: d.fromName,
-        relation: d.relation,
-        expired: d.expiresAt.toMillis() < Date.now(),
-        used: d.usedBy !== null,
-        mine: d.from === this.uid,
-      };
-    } catch {
-      return null;
-    }
+    const s = await getDoc(doc(this.db, 'invites', code));
+    if (!s.exists()) return null;
+    const d = s.data() as InviteDoc;
+    const mine = d.from === this.uid;
+    return {
+      code,
+      fromName: d.fromName,
+      relation: d.relation,
+      expired: d.expiresAt.toMillis() < Date.now(),
+      used: d.usedBy !== null,
+      mine,
+      from: d.from,
+      // Conexão que não existe também é recusada pelas regras: vale como "não".
+      connected: !mine && await getDoc(doc(this.db, 'connections', pairId(this.uid, d.from))).then((c) => c.exists(), () => false),
+    };
   }
 
   async acceptInvite(code: string): Promise<string> {
@@ -811,6 +930,7 @@ export class FirestoreBackend implements Backend {
     if (inv.from === this.uid) throw new Error('Esse convite é seu');
     if (inv.usedBy) throw new Error('Esse convite já foi usado');
     if (inv.expiresAt.toMillis() < Date.now()) throw new Error('Esse convite expirou');
+    if (this.blocked().some((b) => b.id === inv.from)) throw new Error('Você bloqueou essa pessoa. Pra aceitar, desbloqueie em Perfil.');
 
     // Os dois writes vão juntos: as regras checam um contra o outro (getAfter / existsAfter).
     const batch = writeBatch(this.db);
@@ -826,7 +946,8 @@ export class FirestoreBackend implements Backend {
     try {
       await batch.commit();
     } catch {
-      throw new Error('Não deu pra aceitar. Vocês já estão conectados?');
+      // Pode ser bloqueio do outro lado: a mensagem não conta isso.
+      throw new Error('Não deu pra aceitar esse convite. Pede um link novo?');
     }
     return inv.from;
   }
@@ -981,11 +1102,12 @@ export class FirestoreBackend implements Backend {
   async report(r: ReportInput): Promise<void> {
     const { doc, collection, addDoc, getDoc, serverTimestamp } = this.sdk;
     // A cópia do recado sai direto do banco: as regras conferem se é igual ao original.
-    const post = r.postId ? await getDoc(doc(this.db, 'connections', pairId(this.uid, r.personId), 'mural', r.postId)) : null;
+    const post = r.postId ? await getDoc(this.noteRef(r.personId, r.postId)) : null;
     if (post && !post.exists()) throw new Error('Esse recado já foi apagado. Dá pra denunciar a pessoa.');
-    // Denúncia da pessoa: se eu vejo uma foto no humor dela, vai junto. Ela pode trocar a foto depois.
+    // Denúncia da pessoa: se eu vejo foto no humor ou no perfil dela, vai junto. Ela pode trocar a foto depois.
     const status = r.postId ? null : await getDoc(doc(this.db, 'statuses', r.personId)).catch(() => null);
     const moodPhoto = status?.data()?.['photo'] as string | undefined;
+    const profilePhoto = r.postId ? null : await this.profilePhotos.current(r.personId);
     await addDoc(collection(this.db, 'reports'), {
       from: this.uid,
       against: r.personId,
@@ -994,6 +1116,7 @@ export class FirestoreBackend implements Backend {
       details: r.details.trim().slice(0, REPORT_MAX_DETAILS),
       ...(post ? { postId: post.id, post: post.data() } : {}),
       ...(moodPhoto ? { moodPhoto } : {}),
+      ...(profilePhoto ? { profilePhoto } : {}),
       createdAt: serverTimestamp(),
     });
   }
@@ -1036,6 +1159,7 @@ export class FirestoreBackend implements Backend {
       if (uname.exists() && uname.data()['uid'] === uid) await deleteDoc(unameRef);
       await deleteDoc(doc(db, 'users', uid));
       storage.remove(draftKey(uid));
+      this.profilePhotos.forget();
     } finally {
       this.uid = '';
     }

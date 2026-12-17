@@ -50,6 +50,8 @@ export interface AppConfig {
    * ponta a ponta (decisão do Ruan em 17/12/2026).
    */
   drawing?: boolean;
+  /** Endereço do site, com barra no fim. Entra nos convites criados dentro do app, onde o endereço da página é local. */
+  siteUrl?: string;
   /** Nome do ambiente de teste. Aparece na tela, pra ninguém confundir com o app de verdade. */
   testLabel?: string;
   /** Contas demo com entrada em um toque. NUNCA no ambiente de verdade: a senha vai dentro do app. */

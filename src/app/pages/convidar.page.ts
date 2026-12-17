@@ -1,23 +1,35 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonComponent, Relation, RELATION_LABEL } from '../../lib/ui';
+import { InviteButtonsComponent } from '../components/invite-buttons.component';
 import { normalizeUsername } from '../core/auth/auth.types';
 import { DataService } from '../core/data.service';
 import { HapticsService } from '../core/haptics.service';
 
 @Component({
   selector: 'mm-convidar-page',
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, InviteButtonsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!sentTo()) {
       <form class="mm-page" (submit)="submit($event)">
         <h1 class="mm-h1">Adicionar pessoa</h1>
-        <p class="mm-muted">Digita o @ de alguém que já usa o Moodômetro e manda um pedido. A pessoa aceita ou recusa no app.</p>
+        <p class="mm-muted">Manda um convite: a pessoa abre o link, cria a conta e vocês já ficam conectados.</p>
+        <mm-invite-buttons [nickname]="nickname()" />
+        <details class="nick">
+          <summary>Dar um apelido pro convite (opcional)</summary>
+          <label class="mm-sr-only" for="apelido">Apelido do convite</label>
+          <input id="apelido" class="mm-input" placeholder="Pra lembrar pra quem foi" autocomplete="off" maxlength="40"
+            [value]="nickname()" (input)="nickname.set($any($event.target).value)" (keydown.enter)="$event.preventDefault()" />
+          <span class="mm-muted" style="font-size:var(--mm-text-xs)">Escreve antes de tocar em convidar. Só você vê.</span>
+        </details>
+
+        <h2 class="mm-h2">Já usa o Moodômetro?</h2>
+        <p class="mm-muted">Manda um pedido pelo @. A pessoa aceita ou recusa no app.</p>
 
         <div class="mm-field">
           <label class="mm-label" for="username">@ da pessoa</label>
-          <input id="username" class="mm-input" placeholder="@lucas" autocomplete="off" autocapitalize="none"
+          <input id="username" class="mm-input" placeholder="@dany" autocomplete="off" autocapitalize="none"
             spellcheck="false" maxlength="21" [value]="username()"
             (input)="username.set($any($event.target).value); error.set('')" />
           <span class="mm-muted" style="font-size:var(--mm-text-xs)">É o mesmo @ que a pessoa usa pra entrar no app.</span>
@@ -42,7 +54,7 @@ import { HapticsService } from '../core/haptics.service';
           <p class="error" role="alert" aria-live="assertive">{{ error() }}</p>
         }
 
-        <mm-button size="lg" type="submit" [block]="true" [loading]="busy()" [disabled]="!username().trim()">Enviar pedido</mm-button>
+        <mm-button size="lg" type="submit" variant="secondary" [block]="true" [loading]="busy()" [disabled]="!username().trim()">Enviar pedido</mm-button>
       </form>
     } @else {
       <div class="mm-page">
@@ -57,6 +69,8 @@ import { HapticsService } from '../core/haptics.service';
     }
   `,
   styles: `
+    .nick summary { line-height: var(--mm-touch); color: var(--mm-text-muted); font-size: var(--mm-text-sm); cursor: pointer; }
+    .nick .mm-input { width: 100%; box-sizing: border-box; margin-bottom: var(--mm-space-2); }
     .opts { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--mm-space-3); }
     .opts legend { padding: 0; margin-bottom: var(--mm-space-3); }
     .opt {
@@ -75,6 +89,7 @@ export class ConvidarPage {
   protected readonly router = inject(Router);
   private readonly haptics = inject(HapticsService);
 
+  protected readonly nickname = signal('');
   protected readonly username = signal('');
   protected readonly relation = signal<Relation>('amizade');
   protected readonly sentTo = signal<string | null>(null);
