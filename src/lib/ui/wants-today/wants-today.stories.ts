@@ -34,5 +34,6 @@ export const TudoNoMeio: Story = { args: { values: { carinho: 50, atencao: 50, c
 export const FaltaMarcar: Story = { args: { values: { carinho: 70 } } };
 export const IntimoNaoConfirmado: Story = { name: 'Namoro não confirmado', args: { intimateOpen: false } };
 export const DiaAnterior: Story = { args: { changes: [{ kind: 'quero', at: new Date(agora.getTime() - 26 * 3_600_000).toISOString() }] } };
+export const SemHora: Story = { args: { changes: [] } };
 export const SemNada: Story = { args: { values: {}, changes: [] } };
 export const Carregando: Story = { args: { loading: true } };

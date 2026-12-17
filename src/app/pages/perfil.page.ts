@@ -5,6 +5,7 @@ import { AskService } from '../core/ask.service';
 import { AuthService } from '../core/auth/auth.service';
 import { PRIVACY_URL } from '../core/config';
 import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE } from '../core/data.service';
+import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
 import { HapticsService } from '../core/haptics.service';
 import { ThemeService } from '../core/theme.service';
@@ -72,7 +73,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
             <input type="file" accept="image/*" class="mm-sr-only" (change)="pickPhoto(m.id, $event)" />
           </label>
           <label class="mm-sr-only" [attr.for]="'mood-' + m.id">Nome do humor {{ m.label }}</label>
-          <input class="mm-input" [id]="'mood-' + m.id" [value]="m.label" maxlength="30" (change)="data.renameMood(m.id, $any($event.target).value)" />
+          <input class="mm-input" [id]="'mood-' + m.id" [value]="m.label" maxlength="30" (change)="rename(m.id, m.label, $any($event.target))" />
           @if (m.photo) {
             <button type="button" class="mini" (click)="clearPhoto(m.id)">Tirar foto</button>
           }
@@ -225,12 +226,26 @@ export class PerfilPage {
     }
   }
 
+  protected async rename(id: Mood, label: string, field: HTMLInputElement): Promise<void> {
+    try {
+      await this.data.renameMood(id, field.value);
+    } catch (e) {
+      field.value = label;
+      this.toast.show(sendProblem(e, 'Não deu pra mudar o nome agora. Tenta de novo?'));
+    }
+  }
+
   protected async add(emoji: HTMLInputElement, nome: HTMLInputElement): Promise<void> {
     if (!nome.value.trim()) {
       this.toast.show('Dá um nome pro humor');
       return;
     }
-    await this.data.addMood(nome.value, emoji.value);
+    try {
+      await this.data.addMood(nome.value, emoji.value);
+    } catch (e) {
+      this.toast.show(sendProblem(e, 'Não deu pra adicionar agora. Tenta de novo?'));
+      return;
+    }
     emoji.value = nome.value = '';
     this.toast.show('Humor adicionado');
   }

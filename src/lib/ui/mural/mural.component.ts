@@ -299,6 +299,13 @@ export class MuralComponent {
     if (file) this.pickPhoto.emit(file);
   }
 
+  /** O envio falhou: o que a pessoa escreveu volta pro campo, se ela ainda não começou outro recado. */
+  restore(d: MuralDraft): void {
+    if (this.draft() || this.pick()) return;
+    this.draft.set(d.text);
+    this.pick.set(d.emoji);
+  }
+
   protected send(): void {
     if (!this.canSend() || this.busy()) return;
     this.post.emit({ text: this.draft().trim(), emoji: this.pick() });

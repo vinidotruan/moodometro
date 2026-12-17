@@ -15,9 +15,6 @@ export interface ChangeStamp {
   at: string | null;
 }
 
-/** Decisão de produto: quando a última mudança não é de hoje, a frase do destaque não diz "hoje". Pra desligar, `false`. */
-export const TIRAR_HOJE_SE_ANTIGO = true;
-
 /** Trecho da frase; `forte` sai em peso maior. */
 export interface Parte {
   texto: string;

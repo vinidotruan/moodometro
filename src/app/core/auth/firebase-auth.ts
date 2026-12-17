@@ -35,7 +35,7 @@ export class FirebaseAuthBackend implements AuthBackend {
 
   async signUp(rawUsername: string, name: string, password: string): Promise<AuthUser> {
     const username = normalizeUsername(rawUsername);
-    checkNewAccount(name, password);
+    checkNewAccount(username, name, password);
     const { auth, sdk } = this.ready();
     this.creating = true;
     try {

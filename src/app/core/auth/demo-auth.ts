@@ -40,7 +40,7 @@ export class DemoAuthBackend implements AuthBackend {
 
   async signUp(rawUsername: string, name: string, password: string): Promise<AuthUser> {
     const username = normalizeUsername(rawUsername);
-    checkNewAccount(name, password);
+    checkNewAccount(username, name, password);
     await wait(300);
     const accounts = storage.get<Record<string, DemoAccount>>(ACCOUNTS, {});
     if (accounts[username]) throw new AuthError('Esse usuário já existe. Escolhe outro?', 'username-taken');

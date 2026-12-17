@@ -5,6 +5,7 @@ import { InstallBalloonComponent } from '../components/install-balloon.component
 import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
 import { HapticsService } from '../core/haptics.service';
+import { sendProblem } from '../core/offense';
 import { ToastService } from '../core/toast.service';
 
 const TOPICS = ['Trabalho', 'Nós dois', 'Família', 'Saúde', 'Prefiro não falar'];
@@ -236,8 +237,8 @@ export class HojePage {
       this.justShared.set(true);
       clearTimeout(this.sharedTimer);
       this.sharedTimer = setTimeout(() => this.justShared.set(false), SHARED_MS);
-    } catch {
-      this.toast.show('Não deu pra compartilhar agora');
+    } catch (e) {
+      this.toast.show(sendProblem(e, 'Não deu pra compartilhar agora'));
     } finally {
       this.sharing.set(false);
     }

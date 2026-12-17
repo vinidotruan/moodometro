@@ -46,8 +46,8 @@ export interface AppConfig {
    */
   spotifyClientId?: string;
   /**
-   * Mandar desenho pelo mural. Só liga onde não existe dado real, até o mural ser cifrado de ponta a ponta:
-   * o desenho é íntimo e não vai em aberto pro banco de verdade (as regras de lá também recusam).
+   * Mandar desenho pelo mural. Vai legível pro banco, como os recados e as fotos, até o mural ser cifrado de
+   * ponta a ponta (decisão do Ruan em 17/12/2026).
    */
   drawing?: boolean;
   /** Nome do ambiente de teste. Aparece na tela, pra ninguém confundir com o app de verdade. */

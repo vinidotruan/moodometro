@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { DrawingComponent } from './drawing.component';
 import { DrawingPadComponent } from './drawing-pad.component';
-import { DRAWING_MAX_CHARS, encodeDrawing, isDrawing, parseDrawing, strokePath } from './drawing';
+import { DRAWING_MAX_CHARS, encodeDrawing, isDrawing, parseDrawing, SHAKY_MS, shakyPaths, strokePath } from './drawing';
 
 describe('formato do desenho', () => {
   it('ida e volta sem perder nada', () => {
@@ -15,6 +16,26 @@ describe('formato do desenho', () => {
       expect(isDrawing(bad), String(bad)).toBe(false);
     }
     expect(isDrawing('1;00' + ',10,10'.repeat(DRAWING_MAX_CHARS / 6))).toBe(false);
+  });
+
+  it('o tremidinho é o primeiro ponto repetido: a versão antiga lê como traço normal', () => {
+    const strokes = [{ ink: 4, width: 2, points: [500, 330, 480, 230], shaky: true as const }, { ink: 0, width: 0, points: [7, 7], shaky: true as const }, { ink: 0, width: 1, points: [1, 2, 30, 40] }];
+    const text = encodeDrawing(strokes);
+    expect(text).toBe('1;42,500,330,500,330,480,230;00,7,7,7,7;01,1,2,30,40');
+    expect(text).toMatch(/^1(?:;[0-5][0-2](?:,\d{1,4},\d{1,4})+)+$/);
+    expect(parseDrawing(text)).toEqual(strokes);
+  });
+
+  it('tremer dá 3 linhas diferentes, sempre as mesmas, perto da original', () => {
+    const p = [100, 500, 900, 500];
+    const frames = shakyPaths(p, 26);
+    expect(new Set(frames).size).toBe(3);
+    expect(shakyPaths(p, 26)).toEqual(frames);
+    for (const d of frames) {
+      const ys = d.slice(1).split(/[QL]/).map((c) => +c.trim().split(' ').at(-1)!);
+      expect(ys.length).toBeGreaterThan(10);
+      for (const y of ys) expect(Math.abs(y - 500)).toBeLessThan(9);
+    }
   });
 
   it('um toque só vira uma bolinha', () => {
@@ -70,6 +91,29 @@ describe('papel de desenhar', () => {
     expect(out.at(-1)).toBe('1;01,100,100');
   });
 
+  it('o tremidinho vale do próximo traço em diante, e desfazer funciona igual', () => {
+    const { out, line, press } = setup();
+    line([10, 10], [20, 20]);
+    press('tremidinho');
+    line([50, 50], [60, 60]);
+    press('tremidinho');
+    line([70, 70]);
+    expect(out.at(-1)).toBe('1;01,100,100,200,200;01,500,500,500,500,600,600;01,700,700');
+    press('Desfazer');
+    expect(out.at(-1)).toBe('1;01,100,100,200,200;01,500,500,500,500,600,600');
+  });
+
+  it('o dedo no papel não rola a página; fora do papel, rola', () => {
+    const { el } = setup();
+    const touch = (sel: string) => {
+      const e = new Event('touchstart', { bubbles: true, cancelable: true });
+      el.querySelector(sel)!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(touch('.paper svg')).toBe(true);
+    expect(touch('.row')).toBe(false);
+  });
+
   it('a palma encostada não risca', () => {
     const { out, fire } = setup();
     fire('pointerdown', 10, 10, 1);
@@ -90,5 +134,65 @@ describe('papel de desenhar', () => {
     line(...zigzag);
     expect(out.every(isDrawing)).toBe(true);
     expect(el.textContent).toContain('O papel encheu');
+  });
+});
+
+describe('desenho pronto', () => {
+  const show = (value: string) => {
+    const fixture = TestBed.createComponent(DrawingComponent);
+    fixture.componentRef.setInput('value', value);
+    fixture.detectChanges();
+    const lines = () => [...(fixture.nativeElement as HTMLElement).querySelectorAll('path')].map((p) => p.getAttribute('d'));
+    const later = () => {
+      vi.advanceTimersByTime(SHAKY_MS);
+      fixture.detectChanges();
+      return lines();
+    };
+    return { fixture, lines, later };
+  };
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('só o traço tremidinho treme', () => {
+    const { lines, later } = show('1;01,100,100,900,100;01,100,500,100,500,900,500');
+    const [plain, shaky] = lines();
+    const next = later();
+    expect(next[0]).toBe(plain);
+    expect(next[1]).not.toBe(shaky);
+    later();
+    expect(later()).toEqual([plain, shaky]);
+  });
+
+  it('desenho antigo não liga relógio nenhum', () => {
+    show('1;01,100,100,900,100');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('com menos movimento, fica parado', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+    const { lines, later } = show('1;01,100,500,100,500,900,500');
+    const before = lines();
+    expect(later()).toEqual(before);
+  });
+
+  it('fora da tela para, de volta treme, e fechar desliga', () => {
+    let see!: (on: boolean) => void;
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(cb: (e: { isIntersecting: boolean }[]) => void) { see = (on) => cb([{ isIntersecting: on }]); }
+      observe() {}
+      disconnect() {}
+    });
+    const { fixture } = show('1;01,100,500,100,500,900,500');
+    const timers = () => vi.getTimerCount();
+    see(true);
+    expect(timers()).toBe(1);
+    see(false);
+    expect(timers()).toBe(0);
+    see(true);
+    fixture.destroy();
+    expect(timers()).toBe(0);
   });
 });

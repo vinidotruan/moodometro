@@ -13,6 +13,7 @@ export const environment: AppConfig = {
     appId: '1:596181943122:web:823340947cf5675e85b08b',
   },
   useEmulators: false,
+  drawing: true,
   // Vazio até o primeiro login real funcionar no staging: sem ele o botão do Spotify não aparece.
   spotifyClientId: '',
 };

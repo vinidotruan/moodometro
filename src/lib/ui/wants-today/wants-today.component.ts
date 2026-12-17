@@ -1,18 +1,23 @@
-import { ChangeDetectionStrategy, Component, computed, input, linkedSignal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, linkedSignal, signal } from '@angular/core';
 import { SkeletonComponent } from '../skeleton/skeleton.component';
-import { ChangeStamp, Cartao, montarCartao, quandoMudou, TIRAR_HOJE_SE_ANTIGO, ultimaMudanca, WantItem } from './wants-today.logic';
+import { ChangeStamp, Cartao, montarCartao, quandoMudou, ultimaMudanca, WantItem } from './wants-today.logic';
 
 let nextId = 0;
 
-/** "O que {nome} quer hoje": uma frase de destaque, o resto em lista e a parte íntima fechada. Só leitura. */
+/**
+ * "O que {nome} quer hoje": uma frase de destaque, o resto em lista e a parte íntima fechada. Só leitura.
+ * Só diz "hoje" quando a última mudança é de hoje, no dia do aparelho; sem hora, não diz.
+ */
 @Component({
   selector: 'mm-wants-today',
   imports: [SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // App aberto de um dia pro outro: ao voltar pra tela, confere o dia de novo.
+  host: { '(document:visibilitychange)': 'voltou.set({})' },
   template: `
     <section class="card" [attr.aria-busy]="loading() ? true : null">
       <div class="cab">
-        <h2 class="mm-h2 titulo">O que {{ name() }} quer hoje</h2>
+        <h2 class="mm-h2 titulo">O que {{ name() }} quer{{ hoje() ? ' hoje' : '' }}</h2>
         <span class="tag">Só pra ver</span>
       </div>
       @if (loading()) {
@@ -33,7 +38,7 @@ let nextId = 0;
           @if (c.frase; as frase) {
             <div class="caixa">
               @if (c.rotulo) { <small>{{ c.rotulo }}</small> }
-              <p class="frase">@for (p of frase; track $index) { @if (p.forte) { <b>{{ p.texto }}</b> } @else { {{ p.texto }} } }</p>
+              <p class="frase">@for (p of frase; track $index) { @if (p.forte) { <b>{{ p.texto }}</b> } @else { <ng-container>{{ p.texto }}</ng-container> } }</p>
               @if (c.aviso) { <span class="apoio">Vale pra hoje. Amanhã pode mudar.</span> }
             </div>
           }
@@ -120,16 +125,17 @@ export class WantsTodayComponent {
   protected readonly intimaId = `mm-wants-today-${nextId++}`;
   protected readonly aberta = linkedSignal({ source: this.personId, computation: () => false });
 
-  private readonly at = computed(() => ultimaMudanca(this.changes(), this.intimateOpen()));
-  protected readonly quando = computed(() => {
-    const at = this.at();
+  protected readonly voltou = signal({});
+  protected readonly quando = computed(() => this.mudou(this.intimateOpen()));
+  // Conta só a hora das barrinhas comuns, que é do que a frase fala: salvar a parte íntima hoje não faz
+  // um pedido de ontem virar de hoje.
+  protected readonly hoje = computed(() => this.mudou(false)?.hoje ?? false);
+  protected readonly cartao = computed<Cartao>(() =>
+    montarCartao(this.name(), this.wants(), this.values(), this.intimateOpen(), this.hoje()));
+
+  private mudou(intimaAberta: boolean) {
+    this.voltou();
+    const at = ultimaMudanca(this.changes(), intimaAberta);
     return at ? quandoMudou(at, new Date()) : null;
-  });
-  protected readonly cartao = computed<Cartao>(() => {
-    // Sem hora não dá pra dizer que é de ontem: segue "hoje". Conta só a hora das barrinhas comuns, que é
-    // do que a frase fala: salvar a parte íntima hoje não faz um pedido de ontem virar de hoje.
-    const at = ultimaMudanca(this.changes(), false);
-    const hoje = !TIRAR_HOJE_SE_ANTIGO || !at || quandoMudou(at, new Date()).hoje;
-    return montarCartao(this.name(), this.wants(), this.values(), this.intimateOpen(), hoje);
-  });
+  }
 }

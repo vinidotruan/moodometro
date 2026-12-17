@@ -5,6 +5,7 @@ import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
 import { Backend, FACTS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
 import { isFirebaseMode } from './config';
+import { refuseOffense } from './offense';
 
 export * from './backend/types';
 
@@ -83,14 +84,29 @@ export class DataService {
     this.backend.updateDraft(patch);
   }
 
-  shareMood = () => this.backend.shareMood();
-  saveChanges = (personId: string, changes: PersonChanges) => this.backend.saveChanges(personId, changes);
-  renameMood = (id: Mood, label: string) => this.backend.renameMood(id, label);
+  // Todo texto que outra pessoa vai ler passa pelo filtro de ofensas antes de sair daqui.
+  shareMood = async () => {
+    refuseOffense(this.me().note);
+    await this.backend.shareMood();
+  };
+  saveChanges = async (personId: string, changes: PersonChanges) => {
+    refuseOffense(...Object.values(changes.facts));
+    return this.backend.saveChanges(personId, changes);
+  };
+  renameMood = async (id: Mood, label: string) => {
+    refuseOffense(label);
+    await this.backend.renameMood(id, label);
+  };
   setMoodPhoto = (id: Mood, photo: string | null) => this.backend.setMoodPhoto(id, photo);
-  addMood = (label: string, emoji: string) => this.backend.addMood(label, emoji);
+  addMood = async (label: string, emoji: string) => {
+    refuseOffense(label);
+    return this.backend.addMood(label, emoji);
+  };
   removeMood = (id: Mood) => this.backend.removeMood(id);
-  postToMural = (personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null) =>
-    this.backend.postToMural(personId, text, photo, emoji, drawing);
+  postToMural = async (personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null) => {
+    refuseOffense(text);
+    await this.backend.postToMural(personId, text, photo, emoji, drawing);
+  };
   reactToMuralPost = (personId: string, postId: string, emoji: string | null) => this.backend.reactToMuralPost(personId, postId, emoji);
   deleteMuralPost = (personId: string, postId: string) => this.backend.deleteMuralPost(personId, postId);
   createInvite = (label: string, relation: Relation) => this.backend.createInvite(label, relation);

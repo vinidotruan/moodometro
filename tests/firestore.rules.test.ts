@@ -621,6 +621,21 @@ describe('mural (recados do casal)', () => {
     await assertFails(addDoc(col(as('eve')), { ...note('eve'), photo: jpeg(2000) }));
   });
 
+  it('aceita desenho em traços, sozinho, e recusa o resto', async () => {
+    const drawing = '1;10,500,330,480,230;42,425,375';
+    const full = '1;00' + ',1000,1000'.repeat(3199);
+    await assertSucceeds(addDoc(col(as('alice')), { ...note('alice', ''), drawing }));
+    await assertSucceeds(addDoc(col(as('bob')), { ...note('bob', ''), drawing: full }));
+    for (const bad of ['', '1', '1;', '2;10,500,330', '1;60,500,330', '1;13,500,330', '1;10,500', '1;10,5,5;', `${drawing}<svg>`, `<svg>${drawing}`, full + ',1000,1000', 123]) {
+      await assertFails(addDoc(col(as('alice')), { ...note('alice', ''), drawing: bad }));
+    }
+    // O que já existia continua igual pra quem está na versão anterior do app.
+    await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), photo: jpeg(2000), emoji: '💜' }));
+    await assertFails(addDoc(col(as('eve')), { ...note('eve', ''), drawing }));
+    await closeAB();
+    await assertFails(addDoc(col(as('alice')), { ...note('alice', ''), drawing }));
+  });
+
   it('aceita emoji em destaque, sozinho ou com texto, e recusa o que não é um emoji curto', async () => {
     await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), emoji: '💜' }));
     await assertSucceeds(addDoc(col(as('bob')), { ...note('bob', ''), emoji: '👨‍👩‍👧' }));
@@ -798,6 +813,15 @@ describe('denúncias', () => {
     await assertFails(send('alice', { ...report('alice', 'bob'), post }));
     await assertFails(send('alice', { ...report('alice', 'bob'), postId: 'p1' }));
     await assertFails(send('bob', { ...report('bob', 'alice'), postId: 'p1', post }));
+  });
+
+  it('desenho denunciado vai copiado, e a cópia não pode ser trocada', async () => {
+    const art = { author: 'bob', text: '', drawing: '1;10,500,330,480,230', createdAt: Timestamp.fromMillis(1_700_000_000_000) };
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore() as unknown as Firestore, 'connections', AB, 'mural', 'd1'), art);
+    });
+    await assertSucceeds(send('alice', { ...report('alice', 'bob'), postId: 'd1', post: art }));
+    await assertFails(send('alice', { ...report('alice', 'bob'), postId: 'd1', post: { ...art, drawing: '1;10,1,1' } }));
   });
 
   it('foto do humor só vai se for a que a pessoa está mostrando pra quem denuncia', async () => {

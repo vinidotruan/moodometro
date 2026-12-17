@@ -19,7 +19,7 @@ function criar(inputs: Record<string, unknown>) {
 describe('mm-wants-today', () => {
   it('nada salvo: avisa que ainda não marcou', () => {
     const { el } = criar({ values: {} });
-    expect(el.querySelector('h2')?.textContent).toContain('O que Lucas quer hoje');
+    expect(el.querySelector('h2')?.textContent).toBe('O que Lucas quer');
     expect(el.textContent).toContain('Lucas ainda não marcou as barrinhas. Quando marcar, aparece aqui.');
   });
 
@@ -35,6 +35,41 @@ describe('mm-wants-today', () => {
     const { el } = criar({ values: { carinho: 90 }, changes: [{ kind: 'quero', at }] });
     expect(el.querySelector('.frase')?.textContent?.replace(/\s+/g, ' ').trim()).toContain('Lucas tá querendo bem mais carinho hoje.');
     expect(el.querySelector('.quando')?.textContent).toContain('Lucas mudou hoje, ');
+    expect(el.querySelector('h2')?.textContent).toBe('O que Lucas quer hoje');
+  });
+
+  describe('virada de dia', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const changes = [{ kind: 'quero', at: new Date(2026, 11, 17, 23, 58).toISOString() }];
+
+    it('23:59 ainda é hoje; 00:01 tira o "hoje" do título, do rótulo, da frase e do aviso', () => {
+      vi.setSystemTime(new Date(2026, 11, 17, 23, 59));
+      const a = criar({ values: { carinho: 10 }, changes }).el.textContent!.replace(/\s+/g, ' ');
+      expect(a).toContain('O que Lucas quer hoje');
+      expect(a).toContain('O mais forte de hoje');
+      expect(a).toContain('bem menos carinho hoje.');
+      expect(a).toContain('Vale pra hoje.');
+      expect(a).toContain('Lucas mudou hoje, 23:58');
+
+      vi.setSystemTime(new Date(2026, 11, 18, 0, 1));
+      const b = criar({ values: { carinho: 10 }, changes }).el.textContent!.replace(/\s+/g, ' ');
+      expect(b).not.toContain('hoje');
+      expect(b).toContain('O mais forte');
+      expect(b).toContain('bem menos carinho.');
+      expect(b).toContain('Lucas mudou ontem, 23:58');
+    });
+
+    it('app aberto de um dia pro outro: corrige ao voltar pra tela', () => {
+      vi.setSystemTime(new Date(2026, 11, 17, 23, 59));
+      const { f, el } = criar({ values: { carinho: 90 }, changes });
+      expect(el.querySelector('h2')?.textContent).toContain('hoje');
+      vi.setSystemTime(new Date(2026, 11, 18, 8, 0));
+      document.dispatchEvent(new Event('visibilitychange'));
+      f.detectChanges();
+      expect(el.textContent).not.toContain('hoje');
+      expect(el.textContent).toContain('Lucas mudou ontem, 23:58');
+    });
   });
 
   it('parte íntima salva hoje não põe "hoje" num pedido de outro dia', () => {
@@ -45,8 +80,9 @@ describe('mm-wants-today', () => {
     expect(el.querySelector('.quando')?.textContent).toContain('mudou hoje, ');
   });
 
-  it('sem hora, a linha "mudou" não aparece', () => {
-    const { el } = criar({ values: { carinho: 90 } });
+  it('sem hora: não diz "hoje" e a linha "mudou" não aparece', () => {
+    const { el } = criar({ values: { carinho: 10 }, changes: [{ kind: 'quero', at: null }] });
+    expect(el.textContent).not.toContain('hoje');
     expect(el.querySelector('.quando')).toBeNull();
   });
 

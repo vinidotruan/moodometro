@@ -12,6 +12,7 @@ import { SpotifyPickerComponent } from '../components/spotify-picker.component';
 import { AskService } from '../core/ask.service';
 import { APP_CONFIG } from '../core/config';
 import { HapticsService } from '../core/haptics.service';
+import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
 import { SpotifyLoginService } from '../core/spotify/spotify-login.service';
 import { ToastService } from '../core/toast.service';
@@ -346,9 +347,9 @@ export class PessoaPage {
       this.discard();
       this.haptics.success();
       this.toast.show(result === 'queued' ? 'Salvo. Envio quando a internet voltar' : `Salvo! ${name} já consegue ver`);
-    } catch {
+    } catch (e) {
       // O rascunho continua aqui: dá pra tocar em Salvar de novo.
-      this.toast.show('Não deu pra salvar agora. Tenta de novo?');
+      this.toast.show(sendProblem(e, 'Não deu pra salvar agora. Tenta de novo?'));
     } finally {
       this.saving.set(false);
     }
@@ -390,13 +391,16 @@ export class PessoaPage {
     }
   }
 
+  private readonly muralBox = viewChild(MuralComponent);
+
   protected async postNote(draft: MuralDraft): Promise<void> {
     this.posting.set(true);
     try {
       await this.data.postToMural(this.id(), draft.text, this.notePhoto(), draft.emoji);
       this.notePhoto.set(null);
-    } catch {
-      this.toast.show('Não deu pra postar agora. Tenta de novo?');
+    } catch (e) {
+      this.muralBox()?.restore(draft);
+      this.toast.show(sendProblem(e, 'Não deu pra postar agora. Tenta de novo?'));
     } finally {
       this.posting.set(false);
     }
