@@ -50,6 +50,39 @@ export class ThemeService {
     });
   }
 
+  /**
+   * Troca de tema escolhida num botão: o tema novo se espalha em círculo a partir dele (styles.scss, data-mm-vt).
+   * Sem View Transitions (iPhone antigo) ou com movimento reduzido, troca na hora.
+   */
+  pick(id: Theme, from?: Element | null): void {
+    if (id === this.theme()) return;
+    const root = this.doc.documentElement;
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!from || still || typeof this.doc.startViewTransition !== 'function') {
+      this.theme.set(id);
+      return;
+    }
+    const r = from.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const view = this.doc.defaultView;
+    const w = view?.innerWidth ?? 0, h = view?.innerHeight ?? 0;
+    root.style.setProperty('--mm-vt-x', `${x}px`);
+    root.style.setProperty('--mm-vt-y', `${y}px`);
+    // Até o canto mais longe do toque.
+    root.style.setProperty('--mm-vt-r', `${Math.hypot(Math.max(x, w - x), Math.max(y, h - y))}px`);
+    root.dataset['mmVt'] = 'tema';
+    const t = this.doc.startViewTransition(() => {
+      // A foto nova é tirada logo depois: o atributo tem que mudar aqui, sem esperar o effect.
+      root.setAttribute('data-theme', id);
+      this.theme.set(id);
+    });
+    const done = () => {
+      delete root.dataset['mmVt'];
+      for (const v of ['--mm-vt-x', '--mm-vt-y', '--mm-vt-r']) root.style.removeProperty(v);
+    };
+    t.finished.then(done, done);
+  }
+
   /** Passa pro próximo tema da lista (botão da tela de entrada). */
   toggle(): void {
     this.theme.update((t) => THEMES[(THEMES.findIndex((x) => x.id === t) + 1) % THEMES.length].id);

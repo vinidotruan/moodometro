@@ -20,7 +20,11 @@ const fake = vi.hoisted(() => {
     },
     // Conferir o perfil depende da rede: aqui ela nunca responde, e os dados do cache têm que aparecer assim mesmo.
     getDoc: vi.fn(() => new Promise(() => undefined)),
+    getDocFromServer: vi.fn(async () => ({})),
+    getDocsFromServer: vi.fn(async () => ({ docs: [] })),
     setDoc: vi.fn(async () => undefined),
+    updateDoc: vi.fn(async () => undefined),
+    runTransaction: vi.fn(),
     serverTimestamp: () => null,
     initializeFirestore: () => ({}),
     persistentLocalCache: () => ({}),
@@ -34,9 +38,12 @@ vi.mock('firebase/firestore', () => fake.sdk);
 
 import { FirestoreBackend, pairId } from './firestore-backend';
 import { LocalBackend } from './local-backend';
+import type { Identity } from '../e2e/e2e';
 
 const ME = { uid: 'eu', name: 'Eu', username: 'eu' };
 const ID = pairId('eu', 'lu');
+/** Aqui nada chega cifrado (isso é no emulador: tests/seguranca), então a chave não precisa abrir nada. */
+const KEY = { uid: 'eu', publicKey: new Uint8Array(32) } as Identity;
 
 const active = (path: string) => fake.listeners.filter((l) => l.on && l.path === path);
 const last = (path: string) => {
@@ -48,10 +55,18 @@ const last = (path: string) => {
 const doc = (path: string, data: object | null, fromCache = false) =>
   last(path).next({ metadata: { fromCache }, exists: () => !!data, data: () => data ?? undefined });
 const list = (path: string, docs: Record<string, object>, fromCache = false) => {
-  const all = Object.entries(docs).map(([id, data]) => ({ id, data: () => data, metadata: { hasPendingWrites: false } }));
+  const all = Object.entries(docs).map(([id, data]) => ({ id, ref: { path: `${path}/${id}` }, data: () => data, metadata: { hasPendingWrites: false } }));
   last(path).next({ metadata: { fromCache }, empty: !all.length, docs: all, forEach: (f: (d: unknown) => void) => all.forEach(f) });
 };
 const deny = (path: string) => last(path).error({ code: 'permission-denied' });
+const NAME = `connections/${ID}/names/lu`;
+const MOOD = `connections/${ID}/mood/lu`;
+/** Lu ainda não abriu a versão nova do app: sem chave, sem nome e sem humor pra mim. */
+const luWithoutKey = () => {
+  doc('publicKeys/lu', null);
+  doc(NAME, null);
+  doc(MOOD, null);
+};
 
 const CONNS = 'connections?members';
 const FRIEND_WALL = `connections/${ID}/friendship/wall/mural?createdAt`;
@@ -67,8 +82,9 @@ describe('o que já chegou (Firestore)', () => {
     localStorage.clear();
     fake.listeners.length = 0;
     b = new FirestoreBackend();
-    void b.start(ME as never);
+    void b.start(ME, KEY);
     await vi.waitFor(() => last('users/eu/blocks'));
+    list('users/eu/keys', {});
   });
   afterEach(() => {
     b.stop();
@@ -105,30 +121,24 @@ describe('o que já chegou (Firestore)', () => {
     expect(b.moodPrefs().photos).toEqual({});
   });
 
-  it('a foto do humor da outra pessoa vem e some junto com o humor', () => {
-    list(CONNS, conn('amizade'));
-    const seen = () => [b.people()[0].mood, b.people()[0].moodPhoto, ready().status];
-    expect(seen()).toEqual([null, null, false]);
-    const status = { mood: 'carente', note: '', topics: [], viewers: [], sharedAt: null };
-    doc('statuses/lu', { ...status, photo: 'foto' });
-    expect(seen()).toEqual(['carente', 'foto', true]);
-    doc('statuses/lu', status);
-    expect(seen()).toEqual(['carente', null, true]);
-    doc('statuses/lu', { ...status, photo: 'foto' });
-    deny('statuses/lu');
-    expect(seen()).toEqual([null, null, true]);
+  it('quem ainda usa a versão antiga aparece sem nome e sem humor, e ninguém tenta ler o que está aberto', () => {
+    list(CONNS, conn('namoro'));
+    luWithoutKey();
+    expect(b.people()[0]).toMatchObject({ name: 'Contato', mood: null, moodPhoto: null, topic: null, security: { state: 'waiting' } });
+    for (const p of ['users/lu', 'statuses/lu']) expect(active(p)).toEqual([]);
   });
 
   it('cada parte de uma pessoa chega por conta própria', () => {
     list(CONNS, conn('namoro'));
+    doc('publicKeys/lu', null);
     expect(b.people()[0].name).toBe('…');
     expect(ready()).toEqual({ name: false, status: false, wants: false, facts: false, mural: false, bell: true });
 
-    doc('users/lu', { name: 'Lu' });
-    expect(b.people()[0].name).toBe('Lu');
+    doc(NAME, null);
+    expect(b.people()[0].name).toBe('Contato');
     expect(ready()).toEqual({ name: true, status: false, wants: false, facts: false, mural: false, bell: true });
 
-    doc('statuses/lu', { mood: 'alegre', note: '', topics: [], viewers: [], sharedAt: null });
+    doc(MOOD, null);
     expect(ready().status).toBe(true);
 
     for (const part of ['wants', 'intimate']) for (const who of ['eu', 'lu']) {
@@ -150,29 +160,27 @@ describe('o que já chegou (Firestore)', () => {
 
   it('amizade não espera o que só existe no namoro', () => {
     list(CONNS, conn('amizade'));
+    doc('publicKeys/lu', null);
     expect(ready()).toEqual({ name: false, status: false, wants: false, facts: true, mural: false, bell: true });
     list(FRIEND_WALL, {});
     expect(ready().mural).toBe(true);
   });
 
-  it('sem acesso ao humor fica idêntico a quem não marcou, também na nova tentativa', () => {
+  it('sem acesso ao humor fica idêntico a quem não marcou', () => {
     list(CONNS, conn('amizade'));
-    doc('users/lu', { name: 'Lu' });
-    doc('statuses/lu', null);
+    luWithoutKey();
     const notShared = b.people()[0];
 
     b.stop();
-    void b.start(ME as never);
+    void b.start(ME, KEY);
     return vi.waitFor(() => last('users/eu/blocks')).then(() => {
+      list('users/eu/keys', {});
       list(CONNS, conn('amizade'));
-      doc('users/lu', { name: 'Lu' });
-      deny('statuses/lu');
+      doc('publicKeys/lu', null);
+      doc(NAME, null);
+      deny(MOOD);
       // As outras partes ainda esperam nos dois casos.
       expect(b.people()[0]).toEqual(notShared);
-      expect(ready().status).toBe(true);
-      const tries = active('statuses/lu').length;
-      vi.advanceTimersByTime(60_000);
-      expect(active('statuses/lu').length).toBe(tries + 1);
       expect(ready().status).toBe(true);
     });
   });
@@ -185,16 +193,20 @@ describe('o que já chegou (Firestore)', () => {
     expect([b.loading(), b.meReady(), b.requestsReady()]).toEqual([false, true, true]);
 
     list(CONNS, conn('namoro'));
-    for (const p of ['users/lu', 'statuses/lu', `connections/${ID}/mural`, FRIEND_WALL]) deny(p);
+    doc('publicKeys/lu', null);
+    for (const p of ['names', 'mood']) deny(`connections/${ID}/${p}/lu`);
+    deny(`connections/${ID}/mural`);
+    deny(FRIEND_WALL);
     for (const part of ['wants', 'intimate', 'facts']) for (const who of ['eu', 'lu']) deny(`connections/${ID}/${part}/${who}`);
     expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
-    expect(b.people()[0].name).toBe('Alguém');
+    expect(b.people()[0].name).toBe('Contato');
   });
 
   it('dado do cache já vale, mesmo sem o servidor', () => {
     list(CONNS, conn('amizade'), true);
+    doc('publicKeys/lu', { key: 'k' }, true);
+    doc(NAME, { sealed: 'v1.k.A' }, true);
     doc('statuses/eu', { mood: 'alegre', note: '', topics: [], viewers: [], sharedAt: null }, true);
-    doc('users/lu', { name: 'Lu' }, true);
     expect(b.meReady()).toBe(true);
     expect(ready().name).toBe(true);
   });
@@ -209,9 +221,10 @@ describe('o que já chegou (Firestore)', () => {
 
     list(CONNS, conn('namoro'));
     for (const l of fake.listeners.filter((x) => /lu|eu_lu/.test(x.path))) expect(l.opts, l.path).toEqual({ includeMetadataChanges: true });
-    doc('statuses/lu', null, true);
+    doc('publicKeys/lu', null);
+    doc(MOOD, null, true);
     expect(ready().status).toBe(false);
-    doc('statuses/lu', null);
+    doc(MOOD, null);
     expect(ready().status).toBe(true);
   });
 
@@ -224,8 +237,7 @@ describe('o que já chegou (Firestore)', () => {
     vi.advanceTimersByTime(500);
     expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
     expect([b.meReady(), b.requestsReady()]).toEqual([true, true]);
-    doc('users/lu', { name: 'Lu' });
-    expect(b.people()[0].name).toBe('Lu');
+    expect(b.people()[0].name).toBe('Contato');
   });
 
   it('sem internet, o limite é mais curto', () => {
@@ -237,7 +249,7 @@ describe('o que já chegou (Firestore)', () => {
 
   it('virar namoro espera só o que abriu agora; desfazer e voltar recomeça do zero', () => {
     list(CONNS, conn('amizade'));
-    doc('users/lu', { name: 'Lu' });
+    luWithoutKey();
     list(CONNS, conn('namoro'));
     expect(ready()).toMatchObject({ name: true, facts: false, mural: false, bell: true });
     list(CONNS, {});
@@ -268,7 +280,7 @@ describe('o que já chegou (demo)', () => {
 
   it('nasce tudo pronto', () => {
     const b = new LocalBackend();
-    void b.start(ME as never);
+    void b.start(ME);
     expect([b.loading(), b.meReady(), b.requestsReady()]).toEqual([false, true, true]);
     expect(b.people().every((p) => Object.values(p.ready).every(Boolean))).toBe(true);
   });
@@ -276,7 +288,7 @@ describe('o que já chegou (demo)', () => {
   it('com atraso, cada parte chega na sua hora', () => {
     localStorage.setItem('mm.dev.atrasos', '{"me":100,"name":200,"status":300,"requests":400,"mural":500}');
     const b = new LocalBackend();
-    void b.start(ME as never);
+    void b.start(ME);
     expect([b.meReady(), b.people().length]).toEqual([false, 0]);
     vi.advanceTimersByTime(100);
     const dany = () => b.people().find((p) => p.id === 'dany')!;
@@ -293,7 +305,7 @@ describe('o que já chegou (demo)', () => {
   it('fotos: as da outra pessoa atrasam com o humor; as minhas, com `photos`', () => {
     const b = new LocalBackend({ status: 100, photos: 200 });
     void b.setMoodPhoto('alegre', 'foto');
-    void b.start(ME as never);
+    void b.start(ME);
     const dany = () => b.people().find((p) => p.id === 'dany')!;
     expect([dany().moodPhoto, b.moodPhotosReady(), b.moodPrefs().photos]).toEqual([null, false, {}]);
     vi.advanceTimersByTime(100);
@@ -309,10 +321,71 @@ describe('o que já chegou (demo)', () => {
 
   it('o atraso nunca vai pro que fica salvo', () => {
     const b = new LocalBackend({ name: 1000, status: 1000 });
-    void b.start(ME as never);
+    void b.start(ME);
     b.updateDraft({ note: 'oi' });
     const saved = JSON.parse(localStorage.getItem('mm.data.v2')!) as { people: object[] };
     expect(saved.people[0]).toMatchObject({ name: 'Dany', mood: 'carente' });
     expect(saved.people[0]).not.toHaveProperty('ready');
+  });
+});
+
+describe('puxar para recarregar', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    localStorage.clear();
+    fake.listeners.length = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const started = async () => {
+    const b = new FirestoreBackend();
+    void b.start(ME, KEY);
+    await vi.waitFor(() => last('users/eu/blocks'));
+    return b;
+  };
+
+  it('pergunta ao servidor e não religa nada quando está tudo certo', async () => {
+    const b = await started();
+    const before = active('statuses/eu').length;
+    await b.refresh();
+    expect(fake.sdk.getDocFromServer).toHaveBeenCalled();
+    expect(fake.sdk.getDocsFromServer).toHaveBeenCalled();
+    expect(active('statuses/eu').length).toBe(before);
+    b.stop();
+  });
+
+  it('sem internet, rejeita', async () => {
+    const b = await started();
+    fake.sdk.getDocFromServer.mockRejectedValueOnce(new Error('offline'));
+    await expect(b.refresh()).rejects.toThrow('offline');
+    b.stop();
+  });
+
+  it('escuta que caiu com erro volta a escutar', async () => {
+    const b = await started();
+    deny('users/eu/blocks');
+    expect(b.error()).not.toBeNull();
+    const old = last('statuses/eu');
+    await b.refresh();
+    await vi.waitFor(() => last('users/eu/blocks'));
+    expect(old.on).toBe(false);
+    expect(last('statuses/eu')).not.toBe(old);
+    expect(b.error()).toBeNull();
+    b.stop();
+  });
+
+  it('modo demonstração: resolve em ~600 ms', async () => {
+    const b = new LocalBackend();
+    void b.start(ME as never);
+    let done = false;
+    void b.refresh().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(done).toBe(true);
   });
 });

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { ButtonComponent } from '../button/button.component';
 import { DrawingComponent } from '../drawing/drawing.component';
 import { pending, SkeletonComponent, SkeletonGroupComponent } from '../skeleton/skeleton.component';
+import { postSpace } from './post-space';
 
 /** Um recado no mural de duas pessoas. */
 export interface MuralNote {
@@ -9,6 +10,8 @@ export interface MuralNote {
   text: string;
   /** Foto do recado (data URL), opcional. */
   photo?: string;
+  /** Tem foto, mas ela ainda não chegou neste aparelho. */
+  photoAway?: boolean;
   /** Emoji em destaque, opcional: aparece grande. */
   emoji?: string;
   /** Desenho em traços, opcional. */
@@ -32,6 +35,18 @@ export interface MuralReaction {
   id: string;
   emoji: string | null;
 }
+
+/** Reações da fileira (tocar e segurar, ou o botão ao lado). A primeira é a do toque rápido. */
+export const REACTIONS = ['💜', '😂', '😮', '😢', '🔥', '👏', '🥺', '🙏'] as const;
+/** Mesmo limite das regras do banco. */
+const REACTION_MAX = 16;
+/** Primeiro emoji do texto, ou null se não começa com um (letra, número, espaço…). */
+export function firstEmoji(text: string): string | null {
+  const first = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text.trim())][0]?.segment;
+  if (!first || first.length > REACTION_MAX) return null;
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(first) ? first : null;
+}
+const HOLD_MS = 450;
 
 let nextId = 0;
 
@@ -113,12 +128,14 @@ let nextId = 0;
       } @else {
         <ul class="notes" [class.arrive]="state.late()">
           @for (n of shown(); track n.id) {
-            <li class="note" [class.mine]="n.mine">
+            <li class="note" [class.mine]="n.mine" (animate.enter)="space.in($event)" (animate.leave)="space.out($event)">
               @if (n.photo; as src) {
                 <img class="pic" [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : partnerName())" loading="lazy" />
+              } @else if (n.photoAway) {
+                <p class="meta">A foto não está neste aparelho. Ela chega quando {{ partnerName() }} abrir o app.</p>
               }
               @if (n.drawing; as d) {
-                <mm-drawing class="pic" [value]="d" [label]="'Desenho de ' + (n.mine ? 'você' : partnerName())" />
+                <mm-drawing class="pic" [value]="d" [draw]="!n.mine" [label]="'Desenho de ' + (n.mine ? 'você' : partnerName())" />
               }
               @if (n.emoji; as e) {
                 <p class="big" role="img" [attr.aria-label]="'Emoji em destaque: ' + e">{{ e }}</p>
@@ -139,10 +156,30 @@ let nextId = 0;
                   <p class="react static"><span class="emo" aria-hidden="true">{{ r }}</span> {{ partnerName() }} reagiu</p>
                 }
               } @else {
-                <button type="button" class="react" data-haptic [class.on]="!!n.reaction" [class.pop]="popped() === n.id"
-                  [attr.aria-pressed]="!!n.reaction" (click)="toggleReaction(n)">
-                  <span class="emo" aria-hidden="true" (animationend)="popped.set(null)">{{ n.reaction || reaction() }}</span> {{ n.reaction ? 'Você amou' : 'Amei' }}
-                </button>
+                <div class="reacts">
+                  <button type="button" class="react" data-haptic [class.on]="!!n.reaction" [class.pop]="popped() === n.id"
+                    [attr.aria-pressed]="!!n.reaction" (click)="tap(n)" (pointerdown)="hold(n)" (pointerup)="letGo()"
+                    (pointerleave)="letGo()" (pointercancel)="letGo()" (contextmenu)="$event.preventDefault()">
+                    <span class="emo" aria-hidden="true" (animationend)="popped.set(null)">{{ n.reaction || reaction() }}</span> {{ label(n) }}
+                  </button>
+                  <button type="button" class="more-r" data-haptic [attr.aria-expanded]="choosing() === n.id" [attr.aria-controls]="id + '-r-' + n.id"
+                    aria-label="Escolher outra reação" (click)="choosing.set(choosing() === n.id ? null : n.id)">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                      <path d="M20 11.5A8.5 8.5 0 1 1 12.5 3" /><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0" /><path d="M9 9.5h.01M15 9.5h.01" /><path d="M19 2v6M16 5h6" />
+                    </svg>
+                  </button>
+                </div>
+                @if (choosing() === n.id) {
+                  <div class="picker" role="group" aria-label="Escolher reação" [id]="id + '-r-' + n.id" (keydown.escape)="choosing.set(null)">
+                    @for (e of reactions(); track e) {
+                      <button type="button" class="emoji" data-haptic [class.on]="n.reaction === e" [attr.aria-pressed]="n.reaction === e"
+                        [attr.aria-label]="(n.reaction === e ? 'Tirar a reação ' : 'Reagir com ') + e" (click)="choose(n, e)">{{ e }}</button>
+                    }
+                    <!-- Um campo com cara de botão: tocar nele já abre o teclado, onde fica o de emojis. -->
+                    <input class="emoji other" type="text" placeholder="+" autocomplete="off" enterkeyhint="done"
+                      [attr.maxlength]="16" aria-label="Outro emoji, pelo teclado" (input)="typed(n, $event)" />
+                  </div>
+                }
               }
             </li>
           }
@@ -203,6 +240,26 @@ let nextId = 0;
     button.react:active { transform: scale(var(--mm-press)); }
     .react.on { background: var(--mm-primary); color: var(--mm-on-primary); }
     .react.static { cursor: default; min-height: 28px; }
+    .reacts { display: flex; align-items: center; gap: var(--mm-space-1); margin-top: var(--mm-space-1); }
+    .reacts .react { margin: 0; -webkit-touch-callout: none; user-select: none; }
+    .more-r {
+      display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%;
+      background: var(--mm-surface); color: var(--mm-text-muted); cursor: pointer;
+    }
+    .more-r[aria-expanded="true"] { color: var(--mm-primary-strong); }
+    .picker {
+      /* O balão tem a largura do recado: os emojis quebram linha quando não cabem. */
+      display: flex; flex-wrap: wrap; gap: var(--mm-space-1); margin-top: var(--mm-space-1);
+      padding: var(--mm-space-1); border-radius: var(--mm-radius-md); background: var(--mm-surface); box-shadow: var(--mm-shadow-md);
+      animation: open-row 160ms var(--mm-ease); transform-origin: left center;
+    }
+    @keyframes open-row { from { opacity: 0; transform: scale(0.92); } }
+    .picker .emoji { width: 40px; font-size: 1.35rem; }
+    .picker .emoji.on { transform: scale(1.12); }
+    .picker .other { box-sizing: border-box; text-align: center; color: var(--mm-text); font-size: 1.1rem; caret-color: transparent; }
+    .picker .other::placeholder { color: var(--mm-text-muted); font-weight: 700; }
+    .picker .other:focus { outline: 2px solid var(--mm-focus); outline-offset: 1px; }
+    @media (prefers-reduced-motion: reduce) { .picker { animation: none; } }
     .react .emo { display: inline-block; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
     /* Só quando a pessoa acabou de reagir: o coração dá um pulo. Tirar a reação não comemora. */
     .react.pop .emo { animation: heart 300ms var(--mm-ease); }
@@ -222,6 +279,12 @@ let nextId = 0;
       border-radius: var(--mm-radius-md); border-bottom-left-radius: var(--mm-space-1);
       background: var(--mm-surface-raised); color: var(--mm-text);
       display: flex; flex-direction: column; gap: var(--mm-space-1);
+    }
+    /* Recados mais antigos sobem de leve quando entram na tela ao rolar. Os que já estão à vista ficam parados.
+       Só onde o navegador sabe ligar a animação à rolagem; nos outros, aparecem como sempre. */
+    @supports (animation-timeline: view()) {
+      .notes > li.note { animation: mm-note-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+      @keyframes mm-note-rise { from { opacity: 0; translate: 0 16px; } }
     }
     .note.mine {
       align-self: flex-end; background: var(--mm-primary); color: var(--mm-on-primary);
@@ -265,6 +328,8 @@ export class MuralComponent {
   readonly emojis = input<readonly string[]>(['💜', '🥰', '😘', '🥺', '😂', '🔥']);
   /** Emoji usado no botão de reagir. */
   readonly reaction = input('💜');
+  /** Emojis da fileira de reações. */
+  readonly reactions = input<readonly string[]>(REACTIONS);
   readonly post = output<MuralDraft>();
   /** Reagir (ou tirar a reação) a um recado da outra pessoa. */
   readonly react = output<MuralReaction>();
@@ -283,13 +348,61 @@ export class MuralComponent {
   protected readonly left = computed(() => this.maxLength() - this.draft().length);
   protected readonly canSend = computed(() => (this.draft().trim().length > 0 || !!this.photo() || !!this.pick()) && this.left() >= 0);
   protected readonly shown = computed(() => (this.all() ? this.notes() : this.notes().slice(0, this.preview())));
+  /** Recado novo abre o lugar dele, apagado fecha (post-space.ts). */
+  protected readonly space = postSpace();
   /** Recado em que a pessoa acabou de reagir: o coração pula uma vez. */
   protected readonly popped = signal<string | null>(null);
 
-  protected toggleReaction(n: MuralNote): void {
-    const on = !n.reaction;
+  /** Recado com a fileira de reações aberta. */
+  protected readonly choosing = signal<string | null>(null);
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
+  /** O dedo segurou até abrir a fileira: o toque que vem junto não reage. */
+  private held = false;
+
+  protected label(n: MuralNote): string {
+    if (!n.reaction) return 'Amei';
+    return n.reaction === this.reaction() ? 'Você amou' : 'Você reagiu';
+  }
+
+  /** Toque rápido: o "amei" de sempre, ou tira a reação que já tem. */
+  protected tap(n: MuralNote): void {
+    if (this.held) {
+      this.held = false;
+      return;
+    }
+    this.choose(n, n.reaction ?? this.reaction());
+  }
+
+  protected hold(n: MuralNote): void {
+    this.letGo();
+    this.held = false;
+    this.holdTimer = setTimeout(() => {
+      this.held = true;
+      this.choosing.set(n.id);
+    }, HOLD_MS);
+  }
+
+  protected letGo(): void {
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+  }
+
+  /** Uma reação por pessoa: escolher a mesma tira, outra troca. */
+  protected choose(n: MuralNote, emoji: string): void {
+    const on = n.reaction !== emoji;
     this.popped.set(on ? n.id : null);
-    this.react.emit({ id: n.id, emoji: on ? this.reaction() : null });
+    this.choosing.set(null);
+    this.react.emit({ id: n.id, emoji: on ? emoji : null });
+  }
+
+  /** Emoji digitado no teclado: usa o primeiro; letra ou número é ignorado. */
+  protected typed(n: MuralNote, event: Event): void {
+    const el = event.target as HTMLInputElement;
+    const emoji = firstEmoji(el.value);
+    el.value = '';
+    if (!emoji) return;
+    el.blur();
+    this.choose(n, emoji);
   }
 
   protected onFile(event: Event): void {

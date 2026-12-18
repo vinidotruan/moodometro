@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
-  AvatarComponent, ButtonComponent, CoupleFactsComponent, FactChange, MuralComponent, MuralDraft, MuralNote, MuralReaction, pending, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL,
+  AvatarComponent, ButtonComponent, CoupleFactsComponent, FactChange, HoldButtonComponent, MuralComponent, MuralDraft, MuralNote, MuralReaction, pending, PersonCardComponent, PrivateSectionComponent, Relation, RELATION_LABEL,
   SkeletonComponent, SkeletonGroupComponent, spotifyTrackUrl, together, WantSliderComponent, WantsTodayComponent,
 } from '../../lib/ui';
 import {
@@ -20,7 +20,7 @@ import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-pessoa-page',
-  imports: [AvatarComponent, RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SpotifyPickerComponent, SkeletonComponent, SkeletonGroupComponent, WantsTodayComponent],
+  imports: [AvatarComponent, RouterLink, PersonCardComponent, WantSliderComponent, PrivateSectionComponent, ButtonComponent, MuralComponent, CoupleFactsComponent, ReportDialogComponent, SpotifyPickerComponent, SkeletonComponent, SkeletonGroupComponent, WantsTodayComponent, HoldButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visible(); as p) {
@@ -44,7 +44,7 @@ import { ToastService } from '../core/toast.service';
             Convite de <strong>{{ relationLabel(p.relation).toLowerCase() }}</strong>. A pessoa abre o link, cria a conta e vocês já ficam
             conectados. O link vale por 7 dias, pra uma pessoa só.
           </p>
-          <div class="box">
+          <div class="box invite-card">
             <div class="mm-muted" style="font-size:var(--mm-text-xs)">Link do convite</div>
             <div class="link">{{ link() }}</div>
             <div class="mm-row">
@@ -55,7 +55,31 @@ import { ToastService } from '../core/toast.service';
           </div>
         } @else {
           <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [def]="moodLook()" [topic]="p.topic" [when]="when()" [interactive]="false"
-            [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status" />
+            [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status"
+            [emptyText]="p.security?.state === 'waiting' ? 'Ainda não atualizou o app' : 'Ainda não marcou o humor hoje'" />
+
+          <!-- Estado da chave: sem a chave certa, nada meu vai pra essa pessoa. -->
+          @if (p.security?.state === 'changed') {
+            <div class="box warn" role="alert">
+              <strong>A chave de {{ p.name }} mudou</strong>
+              <span class="mm-muted">
+                Acontece quando a pessoa perde o código e começa do zero. Também pode ser alguém se passando por ela.
+                Pergunta pra {{ p.name }} por outro caminho, tipo uma ligação. Até lá, nada seu vai pra ela.
+              </span>
+              @if (p.security?.safetyNumber; as n) {
+                <span class="mm-muted">Na ligação, pede pra {{ p.name }} abrir a sua página e tocar em "Conferir a segurança". O número tem que ser este:</span>
+                <p class="number">{{ n }}</p>
+              }
+              <div class="mm-row">
+                <mm-button [loading]="busy()" (click)="trust(p.name, p.security!.newKey!)">É {{ p.name }} mesmo</mm-button>
+              </div>
+            </div>
+          } @else if (p.security?.state === 'waiting') {
+            <div class="box" role="status">
+              <strong>{{ p.name }} precisa atualizar o app</strong>
+              <span class="mm-muted">Quando atualizar, tudo de vocês aparece aqui. Até lá, nada seu vai pra essa pessoa: só mandamos trancado.</span>
+            </div>
+          }
 
           <!-- Estado da relação -->
           @if (!both()) {
@@ -120,8 +144,8 @@ import { ToastService } from '../core/toast.service';
                   Propor mudar pra {{ relationLabel(other(p.relation)).toLowerCase() }}
                 </mm-button>
                 <span class="mm-muted" style="font-size:var(--mm-text-xs)">
-                  @if (open()) {
-                    Mudar a relação fecha a parte íntima e o mural até {{ p.name }} confirmar. Na amizade o mural começa vazio: os recados do namoro só voltam se vocês confirmarem o namoro de novo.
+                  @if (p.relation === 'namoro') {
+                    Virar amizade apaga o mural do namoro, as coisinhas e a parte íntima de vocês. Na amizade, o mural começa vazio.
                   } @else {
                     Mudar a relação fecha o mural de vocês até {{ p.name }} confirmar.
                   }
@@ -130,7 +154,15 @@ import { ToastService } from '../core/toast.service';
               @if (p.confirmedByMe && p.relation === 'namoro') {
                 <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="confirm(false)">Retirar minha confirmação</mm-button>
               }
-              <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="disconnect()">Desfazer conexão</mm-button>
+              @if (p.security?.state !== 'changed' && p.security?.safetyNumber; as n) {
+                <details class="safety">
+                  <summary>Conferir a segurança</summary>
+                  <p class="mm-muted">Abre esta parte no celular de {{ p.name }} também. Se os números forem iguais, só vocês dois leem o que trocam. Se forem diferentes, não manda nada e fala com a gente.</p>
+                  <p class="number">{{ n }}</p>
+                </details>
+              }
+              <!-- Sem volta e sem outra pergunta: segura até encher. Teclado e leitor de tela confirmam pela janela de sempre. -->
+              <mm-hold-button label="Segure para desfazer a conexão" [block]="true" [disabled]="busy()" (confirmed)="disconnect()" (fallback)="askDisconnect(p.name)" />
               <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="block(p.name)">Bloquear {{ p.name }}</mm-button>
               <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="reporting.set({ personId: p.id, personName: p.name })">Denunciar {{ p.name }}</mm-button>
             </div>
@@ -190,7 +222,13 @@ import { ToastService } from '../core/toast.service';
       border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border);
       box-shadow: var(--mm-shadow-sm);
     }
+    .warn { border-color: var(--mm-danger); }
+    .safety summary { min-height: var(--mm-touch); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-text-muted); }
+    .number { margin: var(--mm-space-2) 0; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.125rem; font-weight: 700; word-spacing: 0.4em; }
     .link { font-weight: 700; word-break: break-all; font-size: var(--mm-text-sm); }
+    /* O cartão do convite vira e mostra o link, com uma molinha no fim. Movimento reduzido: aparece parado. */
+    .invite-card { animation: mm-card-flip 560ms var(--mm-spring) both; }
+    @keyframes mm-card-flip { from { transform: perspective(900px) rotateY(-100deg); opacity: 0; } 30% { opacity: 1; } }
     .mural-locked {
       margin: 0; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-md);
       border: var(--mm-border-width) dashed var(--mm-border-strong); font-size: var(--mm-text-xs); color: var(--mm-text-muted);
@@ -262,7 +300,7 @@ export class PessoaPage {
   protected readonly notePhoto = signal<string | null>(null);
   protected readonly mural = computed<MuralNote[]>(() =>
     (this.data.murals()[this.id()] ?? []).map((m) => ({
-      id: m.id, text: m.text, photo: m.photo, drawing: m.drawing, emoji: m.emoji, reaction: m.reaction, mine: m.mine, when: relativeTime(m.createdAt),
+      id: m.id, text: m.text, photo: m.photo, photoAway: m.photoAway, drawing: m.drawing, emoji: m.emoji, reaction: m.reaction, mine: m.mine, when: relativeTime(m.createdAt),
     })),
   );
   protected readonly link = computed(() => inviteUrl(this.person()?.inviteCode ?? '', this.person()?.relation ?? 'amizade'));
@@ -384,8 +422,8 @@ export class PessoaPage {
     try {
       await fn();
       this.toast.show(ok);
-    } catch {
-      this.toast.show('Não deu certo agora. Tenta de novo?');
+    } catch (e) {
+      this.toast.show(sendProblem(e, 'Não deu certo agora. Tenta de novo?'));
     } finally {
       this.busy.set(false);
     }
@@ -395,15 +433,22 @@ export class PessoaPage {
     return this.run(() => this.data.setMyConfirmation(this.id(), on), on ? 'Relação confirmada' : 'Confirmação retirada');
   }
 
+  /** Só depois de perguntar pra pessoa por fora: é isso que separa aparelho novo de impostor. */
+  protected trust(name: string, key: string) {
+    if (!confirm(`Você confirmou com ${name}, fora do app, que a chave mudou?`)) return;
+    return this.run(() => this.data.trustNewKey(this.id(), key), `Pronto. ${name} já pode receber de novo`);
+  }
+
   protected propose(r: Relation) {
+    if (this.person()?.relation === 'namoro' && r !== 'namoro' && !confirm('Virar amizade apaga na hora o mural, as coisinhas e a parte íntima. Não tem como desfazer. Continuar?')) return;
     return this.run(() => this.data.proposeRelation(this.id(), r), `Proposta de ${RELATION_LABEL[r].toLowerCase()} enviada`);
   }
 
   protected async reactNote(r: MuralReaction): Promise<void> {
     try {
       await this.data.reactToMuralPost(this.id(), r.id, r.emoji);
-    } catch {
-      this.toast.show('Não deu pra reagir agora. Tenta de novo?');
+    } catch (e) {
+      this.toast.show(sendProblem(e, 'Não deu pra reagir agora. Tenta de novo?'));
     }
   }
 
@@ -458,6 +503,10 @@ export class PessoaPage {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  protected async askDisconnect(name: string): Promise<void> {
+    if (await this.ask.confirm(`Desfazer a conexão com ${name}?`, 'Desfazer')) await this.disconnect();
   }
 
   protected async disconnect(): Promise<void> {

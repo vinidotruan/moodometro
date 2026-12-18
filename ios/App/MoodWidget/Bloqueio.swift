@@ -5,11 +5,11 @@ import WidgetKit
 /// O assunto do humor nunca aparece aqui.
 struct WidgetBloqueio: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "WidgetBloqueio", provider: Provider()) { entry in
+        AppIntentConfiguration(kind: "WidgetBloqueio", intent: EscolherPessoa.self, provider: EscolhaProvider()) { entry in
             BloqueioView(now: entry).widgetURL(URL(string: "com.moodometro.app://janela"))
         }
         .configurationDisplayName("Humor do par")
-        .description("Como o seu par está, na tela de bloqueio.")
+        .description("Como o seu par está, na tela de bloqueio. Dá pra escolher outra pessoa; o nome não aparece.")
         .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -46,6 +46,7 @@ private struct BloqueioView: View {
         case "ok": return mood?.nome ?? "Sem humor"
         case "sem_login": return "Entre no app"
         case "sem_par": return "Sem par"
+        case "escolher": return "Escolha a pessoa"
         default: return "Confira seu par"
         }
     }
@@ -55,8 +56,9 @@ private struct BloqueioView: View {
         case "ok":
             if now.news { return Moment.newsText }
             guard mood != nil else { return "por enquanto" }
-            return now.today(now.data.humorEm) ? "Seu par, \(hour)" : hour
+            return now.today(now.data.humorEm) ? "\(now.lockWho), \(hour)" : hour
         case "sem_par": return "Toque e convide"
+        case "escolher": return "Edite o widget"
         default: return "Toque pra abrir"
         }
     }
@@ -96,7 +98,7 @@ private struct BloqueioView: View {
         .overlay(alignment: .topTrailing) { if now.news { dot } }
         .privacySensitive()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(mood == nil ? "\(title), \(below)" : "Seu par: \(title), \(now.news ? "tem novidade" : hour)")
+        .accessibilityLabel(mood == nil ? "\(title), \(below)" : "\(now.lockWho): \(title), \(now.news ? "tem novidade" : hour)")
     }
 
     private var dot: some View {
@@ -109,7 +111,7 @@ private struct BloqueioView: View {
             AccessoryWidgetBackground().clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             if let drawing = extra.drawing {
                 StrokesView(strokes: drawing.tracos, single: true, trim: true).padding(6)
-                    .accessibilityElement().accessibilityLabel(now.news ? "Último desenho do seu par. Tem novidade" : "Último desenho do seu par")
+                    .accessibilityElement().accessibilityLabel(now.news ? "Último desenho. Tem novidade" : "Último desenho")
                     .overlay(alignment: .topTrailing) { if now.news { dot } }
             } else {
                 HStack(spacing: 8) {

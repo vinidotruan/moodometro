@@ -2,16 +2,19 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
-import { Tab, TabBarComponent } from '../../lib/ui';
+import { PullRefreshComponent, Tab, TabBarComponent } from '../../lib/ui';
 import { DataService } from '../core/data.service';
+import { refreshData } from '../core/refresh';
 import { ToastService } from '../core/toast.service';
 
 @Component({
   selector: 'mm-shell',
-  imports: [RouterOutlet, TabBarComponent],
+  imports: [RouterOutlet, TabBarComponent, PullRefreshComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="app mm-shell" [class.typing]="typing()" (focusin)="onFocus()" (focusout)="onBlur()">
+      <!-- Puxar para recarregar só nas listas (Hoje, Pessoas e a página de cada pessoa, com o mural). -->
+      <mm-pull-refresh [enabled]="pullable()" [action]="refresh" (failed)="toast.show('Não deu para atualizar agora. Tenta de novo daqui a pouco.')" />
       <main class="content"><router-outlet /></main>
       <div class="toast" role="status" aria-live="polite">
         @if (toast.message(); as m) { <span class="pill" animate.leave="out">{{ m }}</span> }
@@ -53,7 +56,7 @@ import { ToastService } from '../core/toast.service';
     */
     .pill {
       grid-area: 1 / 1; padding: var(--mm-space-3) var(--mm-space-4); border-radius: var(--mm-radius-pill);
-      background: var(--mm-text); color: var(--mm-bg); font-size: var(--mm-text-sm); font-weight: 700; white-space: nowrap;
+      background: var(--mm-text); color: var(--mm-bg); font-size: var(--mm-text-sm); font-weight: 700; width: max-content; max-width: calc(100vw - 2 * var(--mm-space-4)); box-sizing: border-box; text-align: center; text-wrap: balance;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16); animation: pop 200ms var(--mm-ease);
       translate: 0 calc(-1 * var(--mm-toast-lift, 0px)); transition: translate 200ms var(--mm-ease);
     }
@@ -89,6 +92,10 @@ export class ShellPage {
     ),
     { initialValue: this.section() },
   );
+
+  /** Telas de lista: nelas, puxar do topo recarrega. */
+  protected readonly pullable = computed(() => (this.active() === 'hoje' || this.active() === 'pessoas') && !this.typing());
+  protected readonly refresh = () => refreshData(this.data);
 
   /** Tem campo de texto focado (teclado aberto no celular). */
   protected readonly typing = signal(false);

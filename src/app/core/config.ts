@@ -39,6 +39,8 @@ export interface AppConfig {
   mode: 'demo' | 'firebase';
   firebase: FirebaseWebConfig | null;
   useEmulators: boolean;
+  /** Chave pública da moderação: só quem tem a privada abre uma denúncia (scripts/moderacao.mts). Sem ela não dá pra denunciar. */
+  moderationKey?: string;
   /**
    * Client ID do app no painel do Spotify (developer.spotify.com). É público: o login usa PKCE, sem segredo,
    * e nenhum segredo do Spotify deve entrar aqui. Vazio: o botão "Escolher do meu Spotify" não aparece.
@@ -56,12 +58,19 @@ export interface AppConfig {
   testLabel?: string;
   /** Contas demo com entrada em um toque. NUNCA no ambiente de verdade: a senha vai dentro do app. */
   demoAccounts?: readonly DemoAccount[];
+  /**
+   * Só no staging: código de recuperação fixo e conhecido, pra quem testa não ter que guardar nem digitar código.
+   * Não protege nada, por isso só vale nos projetos de teste (ver `testRecoveryCode`). NUNCA no ambiente de verdade.
+   */
+  testRecoveryCode?: string;
 }
 
 export interface DemoAccount {
   username: string;
   name: string;
   password: string;
+  /** Código de recuperação da chave. Só existe aqui porque a conta é de teste. */
+  code: string;
   /** Pra que serve essa conta no teste. */
   hint: string;
 }
@@ -73,3 +82,15 @@ export const documentUrl = (path: string) =>
   `${APP_CONFIG.useEmulators ? 'http://localhost:8080' : 'https://firestore.googleapis.com'}/v1/projects/${APP_CONFIG.firebase?.projectId}/databases/(default)/documents/${path}`;
 
 export const isFirebaseMode = APP_CONFIG.mode === 'firebase' && APP_CONFIG.firebase !== null;
+
+/** Projetos onde um código fixo é aceitável: só dados inventados. */
+const TEST_PROJECTS = ['moodometro-staging'];
+
+/**
+ * Código fixo do staging, ou nada. Mesmo que alguém ponha `testRecoveryCode` no ambiente de verdade por engano,
+ * fora dos projetos de teste ele é ignorado e cada conta continua com o seu código sorteado.
+ */
+export function testRecoveryCode(config: AppConfig = APP_CONFIG): string | undefined {
+  const project = config.firebase?.projectId ?? '';
+  return config.testRecoveryCode && TEST_PROJECTS.includes(project) ? config.testRecoveryCode : undefined;
+}

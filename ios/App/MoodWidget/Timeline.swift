@@ -45,6 +45,11 @@ struct Moment: TimelineEntry {
     static let newsText = "● Tem novidade"
     var news: Bool { data.estado == "ok" && data.novidade == true }
 
+    /// Quem aparece no alto: o primeiro nome no widget com escolha, "Seu par" no de sempre.
+    var who: String { data.nome ?? "Seu par" }
+    /// Na tela de bloqueio, qualquer um lê: nada de nome.
+    var lockWho: String { data.tipo == "amizade" ? "Amizade" : "Seu par" }
+
     static func parse(_ iso: String?) -> Date? {
         Snapshot.date(iso)
     }
@@ -60,11 +65,11 @@ struct Provider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
         Task {
             await Novidade.check()
-            completion(timeline(WidgetStore.read()))
+            completion(Provider.timeline(WidgetStore.read()))
         }
     }
 
-    private func timeline(_ data: Snapshot) -> Timeline<Moment> {
+    static func timeline(_ data: Snapshot) -> Timeline<Moment> {
         var dates = [Date.now]
         if let midnight = Calendar.current.nextDate(after: .now, matching: DateComponents(hour: 0), matchingPolicy: .nextTime) {
             dates.append(midnight)

@@ -1,3 +1,4 @@
+import { errorText, UserError } from './backend/types';
 /**
  * Filtro de ofensas, exigido pelas lojas pra app em que uma pessoa escreve pra outra. Roda no aparelho,
  * antes de enviar: o texto não vai pra nenhum serviço, e continua valendo com a criptografia de ponta a ponta.
@@ -37,7 +38,7 @@ function plain(text: string): string {
 export const isOffensive = (text: string): boolean => BLOCKED.test(plain(text));
 
 /** O texto foi recusado pelo filtro. A mensagem já serve pra mostrar na tela. */
-export class OffenseError extends Error {
+export class OffenseError extends UserError {
   constructor() {
     super('Isso parece ofensa ou ameaça, e o app não envia. Muda o texto?');
   }
@@ -47,5 +48,5 @@ export function refuseOffense(...texts: string[]): void {
   if (texts.some(isOffensive)) throw new OffenseError();
 }
 
-/** O que dizer quando o envio falha: o motivo, se foi o filtro, ou a frase da tela. */
-export const sendProblem = (e: unknown, fallback: string): string => (e instanceof OffenseError ? e.message : fallback);
+/** O que dizer quando o envio falha: o motivo, se já for uma frase pra tela (filtro, falta da chave da pessoa), ou a frase da tela. */
+export const sendProblem = errorText;

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { DrawingComponent } from './drawing.component';
+import { DrawingComponent, firstView } from './drawing.component';
 import { DrawingPadComponent } from './drawing-pad.component';
-import { DRAWING_MAX_CHARS, encodeDrawing, isDrawing, parseDrawing, SHAKY_MS, shakyPaths, strokePath } from './drawing';
+import { DRAW_IN_MAX_MS, drawInTimings, DRAWING_MAX_CHARS, encodeDrawing, isDrawing, parseDrawing, SHAKY_MS, shakyPaths, strokePath } from './drawing';
 
 describe('formato do desenho', () => {
   it('ida e volta sem perder nada', () => {
@@ -194,5 +194,41 @@ describe('desenho pronto', () => {
     see(true);
     fixture.destroy();
     expect(timers()).toBe(0);
+  });
+});
+
+describe('desenho que se desenha', () => {
+  beforeEach(() => localStorage.removeItem('mm-drawings-seen'));
+
+  it('traço por traço, cada um pelo tamanho, e nunca passa de 1,5 s', () => {
+    const t = drawInTimings([
+      { ink: 0, width: 1, points: [0, 0, 1000, 0] },
+      { ink: 0, width: 1, points: [0, 0, 100, 0] },
+      { ink: 0, width: 1, points: [500, 500] },
+    ]);
+    expect(t[0].delay).toBe(0);
+    expect(t[1].delay).toBe(t[0].dur);
+    expect(t[0].dur).toBeGreaterThan(t[1].dur);
+    expect(t[2].dur).toBeGreaterThanOrEqual(40);
+    const many = drawInTimings(Array.from({ length: 200 }, () => ({ ink: 0, width: 1, points: [0, 0, 1000, 1000] })));
+    const last = many[many.length - 1];
+    expect(last.delay + last.dur).toBeLessThanOrEqual(DRAW_IN_MAX_MS + 1);
+  });
+
+  it('só na primeira vez de quem recebeu', () => {
+    const value = '1;10,500,330,480,230';
+    const open = (draw: boolean) => {
+      const f = TestBed.createComponent(DrawingComponent);
+      f.componentRef.setInput('value', value);
+      f.componentRef.setInput('draw', draw);
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).querySelector('svg')!;
+    };
+    expect(open(false).classList.contains('in')).toBe(false);
+    const first = open(true);
+    expect(first.classList.contains('in')).toBe(true);
+    expect(first.querySelector('path')!.getAttribute('pathLength')).toBe('1');
+    expect(open(true).classList.contains('in')).toBe(false);
+    expect(firstView('1;10,1,1')).toBe(true);
   });
 });

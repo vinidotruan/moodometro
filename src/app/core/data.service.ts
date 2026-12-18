@@ -6,17 +6,22 @@ import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
 import { Backend, FACTS, FEED_MAX_AGE_MS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
 import { isFirebaseMode } from './config';
+import type { Identity } from './e2e/e2e';
+import { KeysService } from './e2e/keys.service';
 import { refuseOffense } from './offense';
 
 export * from './backend/types';
 
 /** No máximo tantas novidades, pra não virar lista sem fim. */
 const FEED_MAX_ITEMS = 12;
+/** Quanto o Sair espera o que ainda está indo pro servidor antes de limpar o aparelho. */
+const SIGN_OUT_WAIT_MS = 3000;
 
 /** Fachada que as telas usam. Escolhe demo (local) ou Firestore pelo config. */
 @Injectable({ providedIn: 'root' })
 export class DataService {
   private readonly auth = inject(AuthService);
+  private readonly keys = inject(KeysService);
   private readonly backend: Backend = isFirebaseMode ? new FirestoreBackend() : new LocalBackend();
 
   readonly kind = this.backend.kind;
@@ -27,6 +32,8 @@ export class DataService {
   readonly moodPhotosReady = this.backend.moodPhotosReady;
   readonly requestsReady = this.backend.requestsReady;
   readonly error = this.backend.error;
+  /** Meu nome. Vem do perfil, que é cifrado; até ele chegar, fica o @. */
+  readonly myName = computed(() => this.backend.myName() ?? this.auth.user()?.name ?? '');
   readonly connectedPeople = computed(() => this.people().filter((p) => !p.pending));
   readonly canCustomizeMoods = this.backend.canCustomizeMoods;
   readonly murals = this.backend.murals;
@@ -66,23 +73,45 @@ export class DataService {
   private starting: Promise<void> = Promise.resolve();
 
   constructor() {
-    // Liga/desliga os listeners conforme o login.
+    // Liga/desliga os listeners conforme o login. Com Firebase, só liga com a chave da conta: sem ela nada abre.
     effect(() => {
+      const ready = this.auth.ready();
       const user = this.auth.user();
+      const identity = this.keys.identity();
       untracked(() => {
-        if (user) void this.begin(user);
+        if (user && (identity || !isFirebaseMode)) void this.begin(user, identity);
         else this.stop();
+        // Vale pra quem saiu por outra aba também, e pra sobra de uma limpeza que não terminou.
+        if (ready && !user) void this.backend.forgetDevice().catch((e) => console.warn('[conta] limpar aparelho', e));
       });
+    });
+    // Recomeçou do zero em outro aparelho, com este aberto.
+    effect(() => {
+      if (this.backend.keyReplaced()) untracked(() => this.lockOldKey());
+    });
+    // Conta criada antes da cifragem: o nome sai do login assim que está guardado cifrado.
+    effect(() => {
+      if (this.backend.nameSafe()) untracked(() => void this.auth.hideName().catch((e) => console.warn('[conta] nome no login', e)));
+    });
+  }
+
+  /** Tranca este aparelho. Se a conferência falhar, tenta de novo: até lá o app também não grava. */
+  private lockOldKey(): void {
+    this.keys.checkPublished().catch((e) => {
+      console.warn('[chave] conferir', e);
+      setTimeout(() => this.backend.keyReplaced() && this.lockOldKey(), 5000);
     });
   }
 
   private startedFor: string | null = null;
 
   /** Liga o banco pra essa conta, uma vez só. Quem precisa dele logo depois do login espera por aqui. */
-  private begin(user: AuthUser): Promise<void> {
-    if (this.startedFor !== user.uid) {
-      this.startedFor = user.uid;
-      this.starting = this.backend.start(user);
+  private begin(user: AuthUser, identity: Identity | null): Promise<void> {
+    // A mesma conta com outra chave (recomeço) liga de novo.
+    const id = `${user.uid}/${identity ? identity.publicKey.join(',') : ''}`;
+    if (this.startedFor !== id) {
+      this.startedFor = id;
+      this.starting = this.backend.start(user, identity);
     }
     return this.starting;
   }
@@ -92,9 +121,16 @@ export class DataService {
     this.backend.stop();
   }
 
+  /** Puxar para recarregar: resolve quando o servidor respondeu, rejeita se falhar. No modo demonstração, ~600 ms. */
+  async refresh(): Promise<void> {
+    await this.started();
+    await this.backend.refresh();
+  }
+
   private async started(): Promise<void> {
     const user = this.auth.user();
-    if (user) await this.begin(user);
+    const identity = this.keys.identity();
+    if (user && (identity || !isFirebaseMode)) await this.begin(user, identity);
   }
 
   person(id: string): Person | undefined {
@@ -105,11 +141,12 @@ export class DataService {
     this.backend.updateDraft(patch);
   }
 
-  // Todo texto que outra pessoa vai ler passa pelo filtro de ofensas antes de sair daqui.
+  // Todo texto que outra pessoa vai ler passa pelo filtro de ofensas antes de sair daqui, e só depois é cifrado.
   shareMood = async () => {
     refuseOffense(this.me().note);
-    await this.backend.shareMood();
+    return this.backend.shareMood();
   };
+  trustNewKey = (personId: string, key: string) => this.backend.trustNewKey(personId, key);
   saveChanges = async (personId: string, changes: PersonChanges) => {
     refuseOffense(...Object.values(changes.facts));
     return this.backend.saveChanges(personId, changes);
@@ -162,14 +199,36 @@ export class DataService {
     await this.auth.confirmPassword(password);
     await this.starting.catch(() => {});
     try {
-      await this.backend.deleteMyData();
+      await this.backend.deleteMyData(user);
       await this.auth.deleteUser();
     } catch (e) {
       // Parou no meio: religa o app, e dá pra tentar de novo.
       this.startedFor = null;
-      void this.begin(user);
+      const identity = this.keys.identity();
+      if (identity || !isFirebaseMode) void this.begin(user, identity);
       throw e;
     }
+    await this.forget(user.uid);
+  }
+
+  /**
+   * Sai e tira a conta deste aparelho: a cópia do banco, o rascunho e a chave. Só as fotos ficam, e cifradas:
+   * sem a chave ninguém abre, e apagar seria perder, porque o banco não tem cópia.
+   * false: ainda falta enviar alguma coisa, e não saiu. `discard`: sai assim mesmo, e o que falta se perde.
+   */
+  async signOut(discard = false): Promise<boolean> {
+    const user = this.auth.user();
+    if (!user) return true;
+    if (!(await this.backend.settle(SIGN_OUT_WAIT_MS)) && !discard) return false;
+    this.backend.stop();
+    await this.auth.signOut();
+    await this.forget(user.uid);
+    return true;
+  }
+
+  private async forget(uid: string): Promise<void> {
+    this.backend.forgetAccount(uid);
+    await this.keys.forget(uid).catch((e) => console.warn('[conta] esquecer chave', e));
     await this.backend.forgetDevice().catch((e) => console.warn('[conta] limpar aparelho', e));
   }
 

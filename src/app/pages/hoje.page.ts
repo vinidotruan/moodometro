@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signa
 import { RouterLink } from '@angular/router';
 import { ButtonComponent, ChipComponent, Mood, MoodPickerComponent, pending, SkeletonComponent, SkeletonGroupComponent, together } from '../../lib/ui';
 import { InstallBalloonComponent } from '../components/install-balloon.component';
-import { AuthService } from '../core/auth/auth.service';
 import { DataService } from '../core/data.service';
 import { HapticsService } from '../core/haptics.service';
 import { sendProblem } from '../core/offense';
@@ -98,7 +97,7 @@ function peopleText(n: number): string {
             <!-- O botão já está no lugar; o texto depende do que eu já compartilhei e de quem vê. -->
             <mm-skeleton width="10em" />
           } @else if (justShared()) {
-            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            <svg class="ok" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5" /></svg>
             Compartilhado
           } @else {
             {{ shareText() }}
@@ -143,13 +142,14 @@ function peopleText(n: number): string {
       inset: calc(-1 * var(--mm-space-5)) calc(-1 * var(--mm-page-pad)) calc(-1 * var(--mm-space-2) - 1px);
       background: linear-gradient(to bottom, transparent, var(--mm-bg) var(--mm-space-5));
     }
-    .ok { animation: ok-in 200ms var(--mm-ease); }
-    @keyframes ok-in { from { opacity: 0; transform: scale(0.9); } }
+    /* O ✓ se desenha, da ponta curta para a longa, enquanto o texto troca. Movimento reduzido: aparece inteiro
+       (o tracejado de tamanho 1 cobre a linha toda). */
+    .ok path { stroke-dasharray: 1; animation: ok-draw 320ms cubic-bezier(0.4, 0, 0.2, 1) 60ms both; }
+    @keyframes ok-draw { 0% { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } 100% { stroke-dashoffset: 0; } }
   `,
 })
 export class HojePage {
   protected readonly data = inject(DataService);
-  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly haptics = inject(HapticsService);
 
@@ -163,7 +163,7 @@ export class HojePage {
   private readonly peopleShown = together(() => !this.data.loading(), () => this.people().every((p) => p.ready.name));
   protected readonly peopleState = pending(this.peopleShown);
   protected readonly banner = pending(() => this.incoming().length > 0);
-  protected readonly firstName = computed(() => this.auth.user()?.name.split(' ')[0] ?? 'você');
+  protected readonly firstName = computed(() => this.data.myName().split(' ')[0] || 'você');
   protected readonly allSelected = computed(() => {
     const people = this.people();
     const viewers = this.me().viewers;
@@ -232,11 +232,13 @@ export class HojePage {
     }
     this.sharing.set(true);
     try {
-      await this.data.shareMood();
+      const missed = await this.data.shareMood();
       this.haptics.success();
       this.justShared.set(true);
       clearTimeout(this.sharedTimer);
       this.sharedTimer = setTimeout(() => this.justShared.set(false), SHARED_MS);
+      // Sem a chave da pessoa (app antigo, ou chave que mudou), o humor não sai: melhor não ir do que ir aberto.
+      if (missed.length) this.toast.show(`Não chegou pra ${missed.join(', ')}. Abre a página da pessoa pra ver o motivo.`);
     } catch (e) {
       this.toast.show(sendProblem(e, 'Não deu pra compartilhar agora'));
     } finally {

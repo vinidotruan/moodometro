@@ -94,7 +94,7 @@ import { ToastService } from '../core/toast.service';
             [mood]="p.mood"
             [def]="looks().get(p.id) ?? null"
             [topic]="p.topic"
-            [emptyText]="p.pending ? 'Esperando a pessoa abrir o link' : 'Ainda não marcou o humor hoje'"
+            [emptyText]="p.pending ? 'Esperando a pessoa abrir o link' : p.security?.state === 'waiting' ? 'Ainda não atualizou o app' : 'Ainda não marcou o humor hoje'"
             [when]="rel(p.when)"
             (open)="router.navigate(['/pessoas', p.id])"
           />

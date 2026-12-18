@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { returnPath } from '../core/auth/auth.guard';
 import { AuthService } from '../core/auth/auth.service';
 import { AuthError, AuthUser, NEW_ACCOUNT } from '../core/auth/auth.types';
 import { APP_CONFIG, DemoAccount, PRIVACY_URL } from '../core/config';
+import { KeysService } from '../core/e2e/keys.service';
 import { parseInvite } from '../core/invite.service';
 import { ThemeService } from '../core/theme.service';
 import { MoodIconComponent } from '../../lib/ui';
@@ -57,7 +59,7 @@ import { MoodIconComponent } from '../../lib/ui';
           </div>
         }
         <label class="field">
-          <span>Senha</span>
+          <span>Senha@if (mode() === 'criar') { <small> · 8 letras ou mais</small> }</span>
           <input class="mm-input" type="password" name="password" maxlength="64" required
             [attr.autocomplete]="mode() === 'criar' ? 'new-password' : 'current-password'" />
         </label>
@@ -145,6 +147,7 @@ import { MoodIconComponent } from '../../lib/ui';
     .btn:disabled { opacity: 0.6; cursor: progress; }
     .primary { background: var(--mm-primary); color: var(--mm-on-primary); box-shadow: var(--mm-shadow-md); }
     .field { display: flex; flex-direction: column; gap: var(--mm-space-2); font-weight: var(--mm-weight-label); font-size: var(--mm-text-sm); }
+    .field small { font-weight: 400; color: var(--mm-text-muted); }
     .seg {
       position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
       border-radius: var(--mm-radius-pill); background: var(--mm-surface-raised);
@@ -204,6 +207,7 @@ import { MoodIconComponent } from '../../lib/ui';
 export class LoginPage {
   protected readonly auth = inject(AuthService);
   protected readonly theme = inject(ThemeService);
+  private readonly keys = inject(KeysService);
   private readonly router = inject(Router);
   protected readonly privacyUrl = PRIVACY_URL;
 
@@ -249,7 +253,12 @@ export class LoginPage {
   }
 
   protected enterDemo(a: DemoAccount): Promise<void> {
-    return this.enter(() => this.auth.signIn(a.username, a.password));
+    return this.enter(async () => {
+      const user = await this.auth.signIn(a.username, a.password);
+      // Conta de teste abre em um toque: o código dela não é segredo.
+      if ((await this.keys.whenReady()) === 'locked') await this.keys.unlock(a.code);
+      return user;
+    });
   }
 
   private async enter(login: () => Promise<AuthUser>, created = false): Promise<void> {
@@ -258,9 +267,7 @@ export class LoginPage {
     this.busy.set(true);
     try {
       const { uid } = await login();
-      const volta = this.volta;
-      // Só aceita caminho interno, pra o parâmetro não virar redirecionamento pra fora.
-      await this.router.navigateByUrl(typeof volta === 'string' && volta.startsWith('/') && !volta.startsWith('//') ? volta : '/hoje', {
+      await this.router.navigateByUrl(returnPath(this.volta), {
         replaceUrl: true,
         // O cadastro com o aviso do convite na tela vale como aceite, só pra esta conta.
         state: created && this.invite?.relation ? { [NEW_ACCOUNT]: uid } : undefined,

@@ -51,6 +51,9 @@ public abstract class MoodWidget extends AppWidgetProvider {
     /** "Tem novidade", ou vazio. Fica no lugar de uma linha pequena: o que já estava na tela continua. */
     String news = "";
 
+    /** Primeiro nome de quem a pessoa escolheu pra este widget, no lugar de "Seu par". Vazio: o de sempre. */
+    String who = "";
+
     /** Tamanho de letra que a pessoa escolheu nos ajustes do Android. */
     float font = 1;
 
@@ -93,12 +96,17 @@ public abstract class MoodWidget extends AppWidgetProvider {
     }
 
     @Override
+    public void onDeleted(Context context, int[] ids) {
+        WidgetStore.forget(context, ids);
+    }
+
+    @Override
     public void onDisabled(Context context) {
         WidgetNews.plan(context);
     }
 
     private void redraw(Context context, AppWidgetManager manager, int[] ids) {
-        for (int id : ids) manager.updateAppWidget(id, fitted(context, manager.getAppWidgetOptions(id)));
+        for (int id : ids) manager.updateAppWidget(id, fitted(context, manager.getAppWidgetOptions(id), id));
     }
 
     /** A pessoa esticou ou encolheu o widget. */
@@ -115,12 +123,12 @@ public abstract class MoodWidget extends AppWidgetProvider {
     }
 
     /** Uma versão por tamanho (em pé e deitado); antes do Android 12 só dá uma, então vale o menor. */
-    private RemoteViews fitted(Context context, Bundle options) {
+    private RemoteViews fitted(Context context, Bundle options, int id) {
         if (Build.VERSION.SDK_INT >= 31) {
             List<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {
                 Map<SizeF, RemoteViews> views = new ArrayMap<>();
-                for (SizeF size : sizes.subList(0, Math.min(sizes.size(), 4))) views.put(size, build(context, size));
+                for (SizeF size : sizes.subList(0, Math.min(sizes.size(), 4))) views.put(size, build(context, size, id));
                 return new RemoteViews(views);
             }
         }
@@ -129,14 +137,24 @@ public abstract class MoodWidget extends AppWidgetProvider {
             new SizeF(
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH),
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-            )
+            ),
+            id
         );
     }
 
     RemoteViews build(Context context, SizeF size) {
+        return build(context, size, AppWidgetManager.INVALID_APPWIDGET_ID);
+    }
+
+    RemoteViews build(Context context, SizeF size, int id) {
+        return build(context, size, id, WidgetStore.choice(context, id));
+    }
+
+    RemoteViews build(Context context, SizeF size, int id, String chave) {
         fit(context, size);
-        JSONObject data = WidgetStore.read(context);
+        JSONObject data = WidgetStore.read(context, chave);
         news = data.optBoolean("novidade") ? context.getString(R.string.widget_novidade) : "";
+        who = text(data, "nome");
         Look look = new Look(context, data.optJSONObject("cores"));
         RemoteViews views;
         switch (data.optString("estado")) {
@@ -145,6 +163,14 @@ public abstract class MoodWidget extends AppWidgetProvider {
                 break;
             case "sem_par":
                 views = invite(context, look, size, R.string.widget_sem_par, R.string.widget_sem_par_sobre, "+");
+                break;
+            case "escolher":
+                views = invite(context, look, size, R.string.widget_escolher, R.string.widget_escolher_sobre, "?");
+                // A conexão acabou: o toque já abre a escolha de outra pessoa.
+                if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    views.setOnClickPendingIntent(android.R.id.background, WidgetEscolha.open(context, id));
+                    return views;
+                }
                 break;
             case "":
             case "sem_login":
@@ -238,7 +264,9 @@ public abstract class MoodWidget extends AppWidgetProvider {
     }
 
     String top(Context context, int usual) {
-        return news.isEmpty() ? context.getString(usual) : news;
+        if (!news.isEmpty()) return news;
+        if (!who.isEmpty() && (usual == R.string.widget_par || usual == R.string.widget_ultimo)) return who;
+        return context.getString(usual);
     }
 
     /** Emoji, título e as linhas de baixo. Sem altura pra tudo, sai primeiro o assunto e depois o topo. Devolve o lado do emoji. */

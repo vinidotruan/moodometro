@@ -167,6 +167,8 @@
   --mm-touch: 44px;
   --mm-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --mm-duration: 160ms;
+  // Mola: passa um pouco do ponto e volta. Só para o que a pessoa segura e solta (bolinha da barrinha).
+  --mm-spring: linear(0, 0.38 10%, 0.79 22%, 1.04 36%, 1.09 45%, 1.06 58%, 1.01 72%, 1);
   // Quanto encolhe ao toque. Peça pequena (botão, chip, carinha) encolhe mais;
   // peça da largura da tela (cartão, botão inteiro) encolhe menos, senão parece que afunda.
   --mm-press: 0.96;

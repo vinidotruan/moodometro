@@ -48,6 +48,10 @@ body { padding-top: env(safe-area-inset-top, 0px); }
 button, a, label, summary, input { -webkit-tap-highlight-color: transparent; }
 button, a, label, summary { touch-action: manipulation; }
 
+// Posição da barrinha de 0 a 1 (mm-want-slider). Registrada para a cor e o preenchimento
+// poderem deslizar quando o valor pula (toque no meio da trilha).
+@property --mm-v { syntax: '<number>'; inherits: true; initial-value: 0.5; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop {
     transition: none !important;
@@ -90,6 +94,17 @@ html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-new(mm-tabs),
 html[data-mm-nav]:not([data-mm-nav-tabs])::view-transition-new(mm-toast) { animation: none; mix-blend-mode: normal; }
 // Durante o deslize o toque passa pra barra de verdade: dá pra trocar de aba de novo sem esperar acabar.
 html[data-mm-nav^='aba']::view-transition { pointer-events: none; }
+
+// ---------- Trocar de tema: o novo se espalha em círculo a partir da bolinha tocada ----------
+// ThemeService.pick marca data-mm-vt e o centro (--mm-vt-x/y) e o raio (--mm-vt-r). Barra de abas e aviso entram
+// no círculo junto com a tela (sem nome próprio), senão trocariam de cor por fusão, fora do círculo.
+html[data-mm-vt='tema'] :is(.tabs, .toast) { view-transition-name: none !important; }
+html[data-mm-vt='tema']::view-transition-old(root) { animation: none; mix-blend-mode: normal; }
+html[data-mm-vt='tema']::view-transition-new(root) { mix-blend-mode: normal; animation: mm-theme-circle 460ms var(--mm-ease) both; }
+@keyframes mm-theme-circle {
+  from { clip-path: circle(0 at var(--mm-vt-x) var(--mm-vt-y)); }
+  to { clip-path: circle(var(--mm-vt-r) at var(--mm-vt-x) var(--mm-vt-y)); }
+}
 
 // ---------- Conteúdo que chegou depois do esqueleto ----------
 // Só leva a classe quem chegou depois de o esqueleto aparecer (pending().late, em lib/ui/skeleton).
