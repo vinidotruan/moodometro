@@ -7,7 +7,7 @@
 window.MOODOMETRO_SITE = {
   apk: {
     url: 'https://github.com/vinidotruan/moodometro/releases/latest/download/moodometro.apk',
-    versao: '1.0-alpha8',
+    versao: '1.0-alpha9',
     tamanho: '1,9 MB',
   },
 };
