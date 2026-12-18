@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { Router } from '@angular/router';
 import { ButtonComponent, DrawingComponent, DrawingPadComponent } from '../../lib/ui';
 import { bothConfirmed, DataService, intimateOpen } from '../core/data.service';
+import { UpdateService } from '../core/update.service';
 import { AskService } from '../core/ask.service';
 import { HapticsService } from '../core/haptics.service';
 import { sendProblem } from '../core/offense';
@@ -91,6 +92,11 @@ export class DesenhoPage {
   protected readonly slow = signal(false);
   /** O desenho que acabou de ir. */
   protected readonly sent = signal<string | null>(null);
+
+  constructor() {
+    // Desenho começado e ainda não mandado: a versão nova do site espera.
+    inject(UpdateService).hold(() => this.drawing() !== '' || this.sending());
+  }
 
   protected async send(): Promise<void> {
     const drawing = this.drawing();

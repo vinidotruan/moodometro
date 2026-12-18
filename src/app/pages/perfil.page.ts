@@ -85,7 +85,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
             <input type="file" accept="image/*" class="mm-sr-only" (change)="pickPhoto(m.id, $event)" />
           </label>
           <label class="mm-sr-only" [attr.for]="'mood-' + m.id">Nome do humor {{ m.label }}</label>
-          <input class="mm-input" [id]="'mood-' + m.id" [value]="m.label" maxlength="30" (change)="rename(m.id, m.label, $any($event.target))" />
+          <input class="mm-input" data-saved [id]="'mood-' + m.id" [value]="m.label" maxlength="30" (change)="rename(m.id, m.label, $any($event.target))" />
           @if (m.photo) {
             <button type="button" class="mini" (click)="clearPhoto(m.id)">Remover foto</button>
           }

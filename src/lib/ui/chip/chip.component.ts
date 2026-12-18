@@ -10,6 +10,7 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
       class="chip"
       data-haptic
       [class.on]="selected()"
+      [class.wait]="waiting()"
       [attr.aria-pressed]="selected()"
       [disabled]="disabled()"
       (click)="selected.set(!selected())"
@@ -33,9 +34,14 @@ import { ChangeDetectionStrategy, Component, input, model } from '@angular/core'
     .chip:active:not(:disabled) { transform: scale(var(--mm-press)); }
     .chip.on { background: var(--mm-primary); color: var(--mm-on-primary); }
     .chip:disabled { opacity: 0.55; cursor: not-allowed; }
+    /* Pessoa ainda na versão antiga do app: tracejado, pra se ver antes de postar que ela fica pra depois. */
+    .chip.wait { background: transparent; border: 2px dashed color-mix(in srgb, var(--mm-text-muted) 60%, transparent); }
+    .chip.wait.on { background: var(--mm-primary); color: var(--mm-on-primary); border-color: color-mix(in srgb, var(--mm-on-primary) 45%, var(--mm-primary)); }
   `,
 })
 export class ChipComponent {
   readonly selected = model(false);
   readonly disabled = input(false);
+  /** A pessoa ainda não pode receber (versão antiga do app): o que for pra ela fica pra depois. */
+  readonly waiting = input(false);
 }

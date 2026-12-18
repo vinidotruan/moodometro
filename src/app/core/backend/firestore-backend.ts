@@ -21,6 +21,8 @@ import {
 
 /** Nome de quem ainda não tem nome que eu consiga abrir (ex.: não abriu a versão cifrada). Curto: cabe no chip, no título e nas frases. */
 export const NO_NAME = 'Contato';
+/** Quem ainda não tem chave nenhuma (não abriu a versão nova): sem a chave, nem o nome abre. */
+export const OLD_APP_NAME = 'Alguém sem a versão nova';
 
 // ---------- formato dos documentos (espelha firestore.rules) ----------
 // `sealed` é o conteúdo cifrado. Os campos abertos, ao lado dele, são do formato antigo: o app ainda lê, mas nunca grava.
@@ -367,7 +369,7 @@ export class FirestoreBackend implements Backend {
       };
       return {
         id: other,
-        name: name ?? (ready.name ? NO_NAME : '…'),
+        name: name ?? (ready.name ? (this.contacts.trust(other) === 'waiting' && this.contacts.published()[other] === null ? OLD_APP_NAME : NO_NAME) : '…'),
         relation: c.relation,
         confirmedByMe: !!c.confirmedBy[uid],
         confirmedByThem: !!c.confirmedBy[other],
@@ -490,7 +492,7 @@ export class FirestoreBackend implements Backend {
     const pair = this.contacts.writable(personId);
     if (pair) return pair;
     const name = this.people().find((p) => p.id === personId)?.name ?? 'A outra pessoa';
-    if (this.contacts.trust(personId) === 'changed') throw new UserError(`A chave de ${name} mudou. Confere na tela de ${name} antes de mandar.`);
+    if (this.contacts.trust(personId) === 'changed') throw new UserError(`${name} está com uma chavinha nova.`);
     if (this.contacts.published()[personId] === undefined) throw new UserError('Não deu pra conferir a chave agora. Vê a internet e tenta de novo?');
     throw new UserError(`${name} ainda usa uma versão antiga do app. Pede pra atualizar, e aí dá pra mandar.`);
   }

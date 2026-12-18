@@ -17,6 +17,7 @@ import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
 import { SpotifyLoginService } from '../core/spotify/spotify-login.service';
 import { ToastService } from '../core/toast.service';
+import { UpdateService } from '../core/update.service';
 
 @Component({
   selector: 'mm-pessoa-page',
@@ -56,16 +57,14 @@ import { ToastService } from '../core/toast.service';
         } @else {
           <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [def]="moodLook()" [topic]="p.topic" [when]="when()" [interactive]="false"
             [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status"
-            [emptyText]="p.security?.state === 'waiting' ? 'Ainda não atualizou o app' : 'Ainda não marcou o humor hoje'" />
+            [emptyText]="p.security?.state === 'waiting' ? 'Ainda na versão antiga do app' : 'Ainda não marcou o humor hoje'" />
 
           <!-- Estado da chave: sem a chave certa, nada meu vai pra essa pessoa. -->
           @if (p.security?.state === 'changed') {
-            <div class="box warn" role="alert">
-              <strong>A chave de {{ p.name }} mudou</strong>
-              <span class="mm-muted">
-                Acontece quando a pessoa perde o código e começa do zero. Também pode ser alguém se passando por ela.
-                Pergunta pra {{ p.name }} por outro caminho, tipo uma ligação. Até lá, nada seu vai pra ela.
-              </span>
+            <div class="box notice" role="alert">
+              <strong><span aria-hidden="true">🔑 </span>{{ p.name }} está com uma chavinha nova</strong>
+              <span class="mm-muted">Quase sempre é porque {{ p.name }} entrou num celular novo sem o código e começou do zero.</span>
+              <span class="mm-muted">Confirma com {{ p.name }} numa ligação ou ao vivo antes de tocar no botão.</span>
               @if (p.security?.safetyNumber; as n) {
                 <span class="mm-muted">Na ligação, pede pra {{ p.name }} abrir a sua página e tocar em "Conferir a segurança". O número tem que ser este:</span>
                 <p class="number">{{ n }}</p>
@@ -75,9 +74,9 @@ import { ToastService } from '../core/toast.service';
               </div>
             </div>
           } @else if (p.security?.state === 'waiting') {
-            <div class="box" role="status">
-              <strong>{{ p.name }} precisa atualizar o app</strong>
-              <span class="mm-muted">Quando atualizar, tudo de vocês aparece aqui. Até lá, nada seu vai pra essa pessoa: só mandamos trancado.</span>
+            <div class="box notice" role="status">
+              <strong><span aria-hidden="true">⏳ </span>Essa pessoa ainda está na versão antiga do app</strong>
+              <span class="mm-muted">Pede pra ela fechar e abrir o Moodômetro de novo.</span>
             </div>
           }
 
@@ -98,8 +97,11 @@ import { ToastService } from '../core/toast.service';
             </div>
           }
 
-          <mm-wants-today [name]="p.name" [wants]="wantList()" [values]="p.theirWants" [personId]="p.id" [intimateOpen]="open()"
-            [changes]="p.changes" [loading]="!p.ready.wants" />
+          <!-- Na versão antiga nada dela abre aqui: o cartão só diria "ainda não marcou", com o nome provisório no meio. -->
+          @if (p.security?.state !== 'waiting') {
+            <mm-wants-today [name]="p.name" [wants]="wantList()" [values]="p.theirWants" [personId]="p.id" [intimateOpen]="open()"
+              [changes]="p.changes" [loading]="!p.ready.wants" />
+          }
 
           @if (both()) {
             <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural" [canDraw]="canDraw" (draw)="router.navigate(['/desenho', p.id])"
@@ -222,7 +224,8 @@ import { ToastService } from '../core/toast.service';
       border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border);
       box-shadow: var(--mm-shadow-sm);
     }
-    .warn { border-color: var(--mm-danger); }
+    /* Aviso calmo: borda da cor do tema, sem vermelho. */
+    .notice { border-color: var(--mm-primary-strong); }
     .safety summary { min-height: var(--mm-touch); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: var(--mm-text-sm); font-weight: 700; color: var(--mm-text-muted); }
     .number { margin: var(--mm-space-2) 0; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.125rem; font-weight: 700; word-spacing: 0.4em; }
     .link { font-weight: 700; word-break: break-all; font-size: var(--mm-text-sm); }
@@ -350,6 +353,8 @@ export class PessoaPage {
   private readonly coupleFacts = viewChild(CoupleFactsComponent);
 
   constructor() {
+    // Mudança sem salvar ou foto escolhida pro mural: a versão nova do site espera.
+    inject(UpdateService).hold(() => this.dirty() || this.saving() || this.notePhoto() !== null);
     effect(() => {
       const id = this.id();
       untracked(() => this.data.openMural(id));
@@ -435,7 +440,7 @@ export class PessoaPage {
 
   /** Só depois de perguntar pra pessoa por fora: é isso que separa aparelho novo de impostor. */
   protected trust(name: string, key: string) {
-    if (!confirm(`Você confirmou com ${name}, fora do app, que a chave mudou?`)) return;
+    if (!confirm(`Você conferiu com ${name}, numa ligação ou ao vivo, que a chavinha nova é de ${name} mesmo?`)) return;
     return this.run(() => this.data.trustNewKey(this.id(), key), `Pronto. ${name} já pode receber de novo`);
   }
 

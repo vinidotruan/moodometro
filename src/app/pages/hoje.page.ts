@@ -25,6 +25,43 @@ function peopleText(n: number): string {
   return n === 1 ? '1 pessoa' : `${n} pessoas`;
 }
 
+function names(list: readonly string[]): string {
+  return list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} e ${list[list.length - 1]}`;
+}
+
+/**
+ * Linha embaixo do botão depois de postar. `reached`: quem pode receber agora. `waiting`: marcadas que
+ * ainda não recebem (versão antiga ou chavinha nova). Não promete que chegou pra quem não chegou.
+ */
+export function sharedText(hh: string, reached: number, waiting: number): string {
+  if (!waiting) return reached ? `Compartilhado às ${hh} com ${peopleText(reached)}` : `Compartilhado às ${hh}`;
+  if (!reached) return `Postado às ${hh}. Ainda não chegou pra ninguém`;
+  return `Compartilhado às ${hh} com ${peopleText(reached)}. Falta ${waiting === 1 ? '1 pessoa' : `${waiting} pessoas`}`;
+}
+
+/** Aviso embaixo de "Quem vê": quem está marcado mas ainda não pode receber. */
+export function oldAppNote(n: number): string {
+  return n === 1
+    ? '1 pessoa ainda usa a versão antiga do app.'
+    : `${n} pessoas ainda usam a versão antiga do app.`;
+}
+
+/**
+ * Depois de postar: pra quem não foi, por quê e o que fazer. `old`: quantas estão na versão antiga
+ * (o nome delas não abre). `changed`: nomes de quem está com chavinha nova. Se a conta não fecha
+ * (a chave de alguém ainda carregando), cai no texto geral.
+ */
+export function missedText(missed: readonly string[], old: number, changed: readonly string[]): string {
+  if (old + changed.length !== missed.length) return `Ainda não foi pra ${names(missed)}.`;
+  const parts: string[] = [];
+  // Só a primeira frase (pedido do Ruan): o que fazer fica na página da pessoa.
+  if (old === 1) parts.push('Ainda não foi pra 1 pessoa com a versão antiga do app.');
+  if (old > 1) parts.push(`Ainda não foi pra ${old} pessoas com a versão antiga do app.`);
+  if (changed.length === 1) parts.push(`Não foi pra ${changed[0]}, que está com uma chavinha nova.`);
+  if (changed.length > 1) parts.push(`Não foi pra ${names(changed)}, que estão com uma chavinha nova.`);
+  return parts.join(' ');
+}
+
 @Component({
   selector: 'mm-hoje-page',
   imports: [MoodPickerComponent, ChipComponent, ButtonComponent, RouterLink, SkeletonComponent, SkeletonGroupComponent, InstallBalloonComponent],
@@ -71,17 +108,21 @@ function peopleText(n: number): string {
             </mm-skeleton-group>
           } @else {
             @for (p of people(); track p.id) {
-              <mm-chip [class.mm-arrive]="peopleState.late()" [selected]="me().viewers.includes(p.id)" (selectedChange)="toggleViewer(p.id, $event)">
+              <mm-chip [class.mm-arrive]="peopleState.late()" [waiting]="p.security?.state === 'waiting'" [selected]="me().viewers.includes(p.id)" (selectedChange)="toggleViewer(p.id, $event)">
+                @if (p.security?.state === 'waiting') { <span aria-hidden="true">⏳</span> }
                 @if (p.ready.name) { {{ p.name }} } @else { <mm-skeleton width="2.5em" /> }
               </mm-chip>
             }
           }
         </div>
+        @if (oldCount(); as n) {
+          <p class="old-note" role="status"><span aria-hidden="true">⏳ </span>{{ oldNote(n) }}</p>
+        }
       </div>
 
       <div class="mm-field">
         <label class="mm-label" for="nota">Hoje eu quero falar sobre…</label>
-        <textarea id="nota" class="mm-input" placeholder="Escreve aqui (opcional)"
+        <textarea id="nota" class="mm-input" data-saved placeholder="Escreve aqui (opcional)"
           [value]="me().note" (input)="data.updateMe({ note: $any($event.target).value })"></textarea>
         <div class="mm-row">
           @for (t of topics; track t) {
@@ -132,6 +173,11 @@ function peopleText(n: number): string {
       font-weight: var(--mm-weight-label); cursor: pointer;
     }
     .toggle-all.wait { display: inline-flex; align-items: center; cursor: default; }
+    .old-note {
+      margin: 0; padding: var(--mm-space-3); border-radius: var(--mm-radius-md);
+      background: color-mix(in srgb, var(--mm-surface-raised) 55%, transparent);
+      color: var(--mm-text-muted); font-size: var(--mm-text-sm); line-height: 1.4;
+    }
     @media (hover: hover) {
       .toggle-all:hover { background: var(--mm-surface-raised); }
     }
@@ -174,8 +220,8 @@ export class HojePage {
     const at = this.me().sharedAt;
     if (!at) return null;
     const hh = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(at));
-    const n = this.viewerCount();
-    return n ? `Compartilhado às ${hh} com ${peopleText(n)}` : `Compartilhado às ${hh}`;
+    const held = this.heldCount();
+    return sharedText(hh, this.viewerCount() - held, held);
   });
   /**
    * Quantas pessoas vão ver: só quem está conectado e marcado. É a mesma conta que o compartilhamento
@@ -185,9 +231,22 @@ export class HojePage {
     const viewers = this.me().viewers;
     return this.people().filter((p) => viewers.includes(p.id)).length;
   });
+  /** Marcadas em "Quem vê", mas ainda na versão antiga: o humor fica pra depois. */
+  protected readonly oldCount = computed(() => {
+    const viewers = this.me().viewers;
+    return this.people().filter((p) => viewers.includes(p.id) && p.security?.state === 'waiting').length;
+  });
+  protected readonly oldNote = oldAppNote;
+  /** Marcadas que ainda não recebem: versão antiga ou chavinha nova esperando conferir. */
+  protected readonly heldCount = computed(() => {
+    const viewers = this.me().viewers;
+    return this.people().filter((p) => viewers.includes(p.id) && (p.security?.state === 'waiting' || p.security?.state === 'changed')).length;
+  });
   protected readonly shareText = computed(() => shareButtonText(this.viewerCount(), !!this.me().sharedAt));
   protected readonly sharedAnnouncement = computed(() => {
-    const n = this.viewerCount();
+    const held = this.heldCount();
+    const n = this.viewerCount() - held;
+    if (held && !n) return 'Humor postado. Ainda não chegou pra ninguém';
     return n ? `Humor compartilhado com ${peopleText(n)}` : 'Humor compartilhado';
   });
 
@@ -231,6 +290,7 @@ export class HojePage {
       return;
     }
     this.sharing.set(true);
+    const viewers = this.me().viewers;
     try {
       const missed = await this.data.shareMood();
       this.haptics.success();
@@ -238,7 +298,12 @@ export class HojePage {
       clearTimeout(this.sharedTimer);
       this.sharedTimer = setTimeout(() => this.justShared.set(false), SHARED_MS);
       // Sem a chave da pessoa (app antigo, ou chave que mudou), o humor não sai: melhor não ir do que ir aberto.
-      if (missed.length) this.toast.show(`Não chegou pra ${missed.join(', ')}. Abre a página da pessoa pra ver o motivo.`);
+      if (missed.length) {
+        const marked = this.people().filter((p) => viewers.includes(p.id));
+        const old = marked.filter((p) => p.security?.state === 'waiting').length;
+        const changed = marked.filter((p) => p.security?.state === 'changed').map((p) => p.name);
+        this.toast.show(missedText(missed, old, changed));
+      }
     } catch (e) {
       this.toast.show(sendProblem(e, 'Não deu pra compartilhar agora'));
     } finally {

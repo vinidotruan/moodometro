@@ -216,6 +216,9 @@ export class DataService {
    * sem a chave ninguém abre, e apagar seria perder, porque o banco não tem cópia.
    * false: ainda falta enviar alguma coisa, e não saiu. `discard`: sai assim mesmo, e o que falta se perde.
    */
+  /** Espera o que ainda está indo pro servidor. false: não deu tempo. */
+  settle = (ms: number) => this.backend.settle(ms);
+
   async signOut(discard = false): Promise<boolean> {
     const user = this.auth.user();
     if (!user) return true;
