@@ -13,6 +13,10 @@ export const PULL_TIMEOUT_MS = 8000;
 const SETTLE_MS = 320;
 /** Saída mais curta que a entrada (docs/design.md, Movimento). */
 const LEAVE_MS = 180;
+/** Recarregando: quanto leva a ida do 😢 ao 😊 (e a volta leva o mesmo). */
+const SWING_MS = 900;
+/** Chegou: quanto leva para terminar o caminho até o 😊. */
+const ARRIVE_MS = 240;
 
 /**
  * Onde o toque nunca vira "puxar": desenho, barrinhas, campos de texto e o que o próprio componente
@@ -31,7 +35,8 @@ const DIAL = [
   { mood: 'animado', emoji: '🤩', angle: 62.5 },
 ] as const;
 const START_ANGLE = DIAL[0].angle;
-const HAPPY_ANGLE = DIAL[3].angle;
+const HAPPY_INDEX = 3;
+const HAPPY_ANGLE = DIAL[HAPPY_INDEX].angle;
 
 type PullState = 'idle' | 'pull' | 'refreshing' | 'done' | 'leaving';
 
@@ -46,6 +51,37 @@ export function resist(dy: number): number {
 export function pullAngle(dist: number): number {
   const p = Math.min(1, dist / PULL_TRIGGER);
   return START_ANGLE + (HAPPY_ANGLE - START_ANGLE) * p;
+}
+
+/** 0 triste, 1 feliz: quanto o rosto já sorri para quanto já puxou. Feliz no ponto de soltar. */
+export function pullMood(dist: number): number {
+  return Math.max(0, Math.min(1, dist / PULL_TRIGGER));
+}
+
+/**
+ * O rosto para o humor `p` (0 triste, 1 feliz): a boca vira de cabeça para baixo, os olhos caem um pouco
+ * e a lagriminha só aparece no começo (some antes da metade).
+ */
+export function face(p: number): { mouth: string; eye: number; tear: number } {
+  const k = Math.max(0, Math.min(1, p));
+  const corner = +(88 - 6 * k).toFixed(2);
+  return {
+    mouth: `M38 ${corner}Q64 ${+(60 + 52 * k).toFixed(2)} 90 ${corner}`,
+    eye: +(7.1 - 1.6 * (1 - k)).toFixed(2),
+    tear: +Math.max(0, 1 - 2.2 * k).toFixed(3),
+  };
+}
+
+/** Quanto do anel em volta do rosto está cheio (0 a 100): enche puxando e fecha no ponto de soltar. */
+export function ringFill(dist: number): number {
+  return +(pullMood(dist) * 100).toFixed(1);
+}
+
+/** Vai e volta, devagar nas pontas: 0 → 1 → 0 a cada 2 `SWING_MS`. */
+function swing(ms: number): number {
+  const k = (ms / SWING_MS) % 2;
+  const t = k < 1 ? k : 2 - k;
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 }
 
 /** A carinha mais perto do ponteiro acende, como na abertura. */
@@ -70,11 +106,14 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
  * Puxar para recarregar, com o medidor da abertura como indicador.
  *
  * - Só arma com a página no topo e o toque fora de desenho, barrinha e campo (ver NO_PULL).
- * - Puxando, o ponteiro anda do "choroso" ao "alegre" e a carinha embaixo dele acende. No "alegre", soltar recarrega.
- * - Recarregando, o ponteiro varre as carinhas. Chegou: para no "alegre" e o medidor sai. Falhou ou passou
+ * - Puxando, o ponteiro anda do "choroso" ao "alegre", a carinha embaixo dele acende, o rosto sai de triste
+ *   (boca para baixo e lagriminha) para sorrindo e o anel em volta enche. No "alegre", soltar recarrega.
+ * - Recarregando, ponteiro e rosto vão do 😢 ao 😊 e voltam, e o anel vira um arco que gira. As carinhas depois
+ *   do 😊 ficam apagadas. Chegou: termina no 😊 sorrindo, o anel fecha e o medidor sai. Falhou ou passou
  *   de 8 s: sai e o `failed` avisa quem usa (o shell mostra o aviso).
+ * - O cartão é de vidro: a tela atrás aparece embaçada.
  * - Enquanto está ligado, o "puxar" do próprio navegador (Chrome no Android) fica desligado.
- * - Movimento reduzido: o medidor aparece parado no "alegre", sem girar nem deslizar.
+ * - Movimento reduzido: o medidor aparece parado no "alegre" sorrindo, com o anel inteiro, sem girar nem deslizar.
  */
 @Component({
   selector: 'mm-pull-refresh',
@@ -85,18 +124,21 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
     '[class.ready]': 'ready()',
     '[style.--mm-pull]': 'shown()',
     '[style.--mm-pull-angle]': 'angle() + "deg"',
+    '[style.--mm-pull-ring]': 'ring()',
   },
   template: `
     <div class="card">
       <div class="dial">
         @for (d of dial; track d.mood; let i = $index) {
-          <i [class.on]="lit() === i" [style.--a]="d.angle + 'deg'" [style.--c]="'var(--mm-mood-' + d.mood + ')'"><b>{{ d.emoji }}</b></i>
+          <i [class.on]="lit() === i" [class.off]="i > happy" [style.--a]="d.angle + 'deg'" [style.--c]="'var(--mm-mood-' + d.mood + ')'"><b>{{ d.emoji }}</b></i>
         }
         <svg width="128" height="128" viewBox="0 0 128 128">
           <path class="n" d="M64-11l5 8H59z" />
+          <circle class="ring" cx="64" cy="64" r="73" pathLength="100" />
           <circle cx="64" cy="64" r="64" />
-          <g><circle cx="40.8" cy="49.5" r="7.1" /><circle cx="87.2" cy="49.5" r="7.1" /></g>
-          <path class="s" d="M38.2 78.9a29.9 29.9 0 0 0 51.6 0" />
+          <g><circle cx="40.8" cy="49.5" [attr.r]="look().eye" /><circle cx="87.2" cy="49.5" [attr.r]="look().eye" /></g>
+          <path class="t" d="M36 62q-6 10 0 14q6-4 0-14z" [style.opacity]="look().tear" />
+          <path class="s" [attr.d]="look().mouth" />
         </svg>
       </div>
     </div>
@@ -113,7 +155,10 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
     :host(.pull) { transition: none; }
     .card {
       position: relative; width: 104px; height: 84px; box-sizing: border-box;
-      border-radius: 28px; background: var(--mm-surface); box-shadow: var(--mm-shadow-md);
+      border-radius: 28px; box-shadow: var(--mm-shadow-md);
+      /* Vidro: a superfície do tema um pouco transparente, e o que está atrás embaçado. */
+      background: color-mix(in srgb, var(--mm-surface) 55%, transparent);
+      -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
       border: var(--mm-border-width, 1px) solid var(--mm-card-border);
       transition: scale ${LEAVE_MS}ms var(--mm-ease);
     }
@@ -129,7 +174,13 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
     svg circle { fill: var(--mm-primary); }
     svg g circle { fill: var(--mm-on-primary); }
     .n { fill: var(--mm-text); stroke: var(--mm-text); stroke-width: 3; stroke-linejoin: round; }
-    .s { fill: none; stroke: var(--mm-on-primary); stroke-width: 7; }
+    .s { fill: none; stroke: var(--mm-on-primary); stroke-width: 7; stroke-linecap: round; }
+    .t { fill: var(--mm-mood-choroso); stroke: var(--mm-on-primary); stroke-width: 2; }
+    /* O anel em volta do rosto: enche puxando (--mm-pull-ring, 0 a 100), começa no alto. */
+    .ring {
+      fill: none; stroke: var(--mm-primary); stroke-width: 6; stroke-linecap: round; opacity: 0.85;
+      stroke-dasharray: var(--mm-pull-ring, 0) 100; transform-origin: 64px 64px; transform: rotate(-90deg);
+    }
     i { position: absolute; left: 45px; top: 45px; width: 38px; height: 38px; rotate: var(--a); }
     b {
       display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: var(--c);
@@ -138,14 +189,14 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
       transition: opacity 120ms var(--mm-ease), scale 160ms var(--mm-ease);
     }
     .on b { opacity: 1; }
+    /* Depois do "alegre" o caminho não vai: essas carinhas ficam apagadas. */
+    .off b { opacity: 0.18; }
     /* No ponto de soltar, o "alegre" cresce um pouco: dá pra saber sem olhar o número. */
     :host(.ready) .on b, :host(.done) .on b { scale: 1.15; }
 
-    /* Recarregando: o ponteiro varre do "choroso" ao "animado" e volta, sem parar. */
-    :host(.refreshing) svg { animation: mm-pull-sweep 900ms ease-in-out infinite alternate; }
-    :host(.refreshing) i b { opacity: 0.55; scale: 1; }
-    :host(.done) svg { transition: rotate 240ms var(--mm-ease); }
-    @keyframes mm-pull-sweep { from { rotate: -62.5deg; } to { rotate: 62.5deg; } }
+    /* Recarregando: o ponteiro e o rosto vão e voltam pelo código; o anel vira um arco que gira. */
+    :host(.refreshing) .ring { stroke-dasharray: 30 100; animation: mm-pull-spin 800ms linear infinite; }
+    @keyframes mm-pull-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
 
     /* Movimento reduzido: aparece e some no lugar, parado no "alegre". */
     @media (prefers-reduced-motion: reduce) {
@@ -154,6 +205,7 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
       :host(.refreshing), :host(.done) { opacity: 1; }
       :host(.leaving) { opacity: 0; }
       svg { rotate: ${HAPPY_ANGLE}deg !important; animation: none !important; transition: none !important; }
+      .ring { stroke-dasharray: 100 100 !important; animation: none !important; }
       .card, b { transition: none !important; }
       :host(.leaving) .card { scale: none; }
     }
@@ -172,6 +224,7 @@ export class PullRefreshComponent {
 
   protected readonly dial = DIAL;
   protected readonly state = signal<PullState>('idle');
+  private readonly doc = inject(DOCUMENT);
   private readonly dist = signal(0);
 
   /** Até onde o cartão desce: segue o dedo puxando e fica parado recarregando. */
@@ -181,13 +234,33 @@ export class PullRefreshComponent {
     return s === 'refreshing' || s === 'done' || s === 'leaving' ? PULL_HOLD : 0;
   });
   protected readonly ready = computed(() => this.state() === 'pull' && this.dist() >= PULL_TRIGGER);
-  protected readonly angle = computed(() => (this.state() === 'pull' ? pullAngle(this.dist()) : HAPPY_ANGLE));
-  protected readonly lit = computed(() => (this.state() === 'refreshing' ? -1 : litIndex(this.angle())));
+  protected readonly happy = HAPPY_INDEX;
+  /** Movimento reduzido: tudo parado no "alegre" sorrindo. */
+  private readonly still = !!this.doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  /** Recarregando e chegando: onde está o vai e volta (0 triste, 1 feliz), andado quadro a quadro. */
+  private readonly swingAt = signal(0);
+  /** 0 triste, 1 feliz. Puxando, segue o dedo; recarregando, vai e volta; chegou, feliz. */
+  protected readonly mood = computed(() => {
+    if (this.still) return 1;
+    const s = this.state();
+    if (s === 'pull') return pullMood(this.dist());
+    if (s === 'refreshing' || s === 'done') return this.swingAt();
+    return s === 'leaving' ? 1 : 0;
+  });
+  protected readonly angle = computed(() => START_ANGLE + (HAPPY_ANGLE - START_ANGLE) * this.mood());
+  protected readonly look = computed(() => face(this.mood()));
+  /** O anel: enche puxando, gira recarregando (pelo CSS) e fecha inteiro quando chega. */
+  protected readonly ring = computed(() => {
+    const s = this.state();
+    if (this.still || s === 'done' || s === 'leaving') return 100;
+    return s === 'pull' ? ringFill(this.dist()) : 0;
+  });
+  protected readonly lit = computed(() => litIndex(this.angle()));
 
-  private readonly doc = inject(DOCUMENT);
   private start: { x: number; y: number } | null = null;
   private decided = false;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  private frame = 0;
 
   constructor() {
     const onStart = (e: TouchEvent) => this.onStart(e);
@@ -210,6 +283,7 @@ export class PullRefreshComponent {
       this.doc.removeEventListener('touchcancel', onEnd);
       root.style.overscrollBehaviorY = '';
       this.timers.forEach(clearTimeout);
+      this.stopFrames();
     });
   }
 
@@ -260,6 +334,8 @@ export class PullRefreshComponent {
 
   private refresh(): void {
     this.state.set('refreshing');
+    this.swingAt.set(0);
+    this.frames((ms) => { this.swingAt.set(swing(ms)); return true; });
     let task: Promise<void>;
     try {
       task = Promise.resolve(this.action()());
@@ -270,16 +346,50 @@ export class PullRefreshComponent {
       () => {
         this.state.set('done');
         this.refreshed.emit();
-        this.later(SETTLE_MS, () => this.leave());
+        this.arrive(() => this.later(SETTLE_MS, () => this.leave()));
       },
       () => {
+        this.stopFrames();
         this.failed.emit();
         this.leave();
       },
     );
   }
 
+  /** Termina o caminho até o 😊, de onde o vai e volta estiver, e chama `then`. */
+  private arrive(then: () => void): void {
+    const from = this.swingAt();
+    if (this.still || from >= 1) { this.stopFrames(); this.swingAt.set(1); return then(); }
+    this.frames((ms) => {
+      const t = Math.min(1, ms / ARRIVE_MS);
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      this.swingAt.set(from + (1 - from) * e);
+      if (t < 1) return true;
+      then();
+      return false;
+    });
+  }
+
+  /** Chama `step` a cada quadro com o tempo desde o começo, até ele devolver false. Um laço por vez. */
+  private frames(step: (ms: number) => boolean): void {
+    this.stopFrames();
+    const win = this.doc.defaultView;
+    if (this.still || !win) return;
+    // Sem requestAnimationFrame (testes), um quadro a cada 16 ms.
+    const next = (f: () => void) => ('requestAnimationFrame' in win ? win.requestAnimationFrame(f) : setTimeout(f, 16) as unknown as number);
+    const t0 = Date.now();
+    const tick = () => { this.frame = step(Date.now() - t0) ? next(tick) : 0; };
+    this.frame = next(tick);
+  }
+
+  private stopFrames(): void {
+    const win = this.doc.defaultView;
+    if (this.frame && win) ('requestAnimationFrame' in win ? win.cancelAnimationFrame(this.frame) : clearTimeout(this.frame));
+    this.frame = 0;
+  }
+
   private leave(): void {
+    this.stopFrames();
     this.state.set('leaving');
     this.later(LEAVE_MS, () => {
       this.state.set('idle');

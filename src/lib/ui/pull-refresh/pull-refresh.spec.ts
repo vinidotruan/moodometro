@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { litIndex, PULL_TIMEOUT_MS, PULL_TRIGGER, pullAngle, PullRefreshComponent, resist } from '..';
+import { face, litIndex, PULL_TIMEOUT_MS, PULL_TRIGGER, pullAngle, pullMood, PullRefreshComponent, resist, ringFill } from '..';
 
 @Component({
   imports: [PullRefreshComponent],
@@ -63,6 +63,38 @@ describe('puxar para recarregar', () => {
     expect(litIndex(-62.5)).toBe(0);
     expect(litIndex(12.5)).toBe(3);
     expect(resist(1000)).toBeLessThanOrEqual(140);
+    expect(pullAngle(PULL_TRIGGER / 2)).toBe(-25);
+  });
+
+  it('o rosto sai de triste (boca para baixo e lagriminha) e chega sorrindo no ponto de soltar', () => {
+    const sad = face(pullMood(0));
+    const happy = face(pullMood(PULL_TRIGGER));
+    expect(sad.mouth).toBe('M38 88Q64 60 90 88'); // a curva sobe no meio: boca para baixo
+    expect(happy.mouth).toBe('M38 82Q64 112 90 82'); // desce no meio: sorriso
+    expect(sad.tear).toBe(1);
+    expect(face(0.5).tear).toBe(0); // a lagriminha some antes da metade
+    expect(happy.tear).toBe(0);
+    expect(sad.eye).toBeLessThan(happy.eye);
+    expect(face(pullMood(PULL_TRIGGER * 3))).toEqual(happy);
+  });
+
+  it('o anel enche conforme puxa e fecha no ponto de soltar', () => {
+    expect(ringFill(0)).toBe(0);
+    expect(ringFill(PULL_TRIGGER / 4)).toBe(25);
+    expect(ringFill(PULL_TRIGGER)).toBe(100);
+    expect(ringFill(PULL_TRIGGER * 2)).toBe(100);
+  });
+
+  it('na tela: puxando, o rosto e o anel seguem o dedo; as carinhas depois do 😊 ficam apagadas', () => {
+    const list = q('.list');
+    touch('touchstart', list, 0, 0);
+    touch('touchmove', list, 0, 10);
+    touch('touchmove', list, 0, 20 / 0.55); // 20 de 80 já com a resistência
+    f.detectChanges();
+    expect(pr.style.getPropertyValue('--mm-pull-ring')).toBe('25');
+    expect(q('.s').getAttribute('d')).toBe(face(0.25).mouth);
+    expect([...pr.querySelectorAll('i')].map((i) => i.classList.contains('off'))).toEqual([false, false, false, false, true, true]);
+    touch('touchend', list);
   });
 
   it('puxando até o ponto e soltando, recarrega; quando chega, o medidor sai', async () => {
@@ -71,15 +103,45 @@ describe('puxar para recarregar', () => {
     f.detectChanges();
     expect(host.calls).toBe(1);
     expect(pr.classList.contains('refreshing')).toBe(true);
+    expect(pr.style.getPropertyValue('--mm-pull-ring')).toBe('0'); // o arco que gira vem do CSS
+    vi.advanceTimersByTime(450); // meio caminho do vai e volta
+    f.detectChanges();
+    const swinging = q('.s').getAttribute('d');
+    expect(swinging).not.toBe(face(0).mouth);
+    expect(swinging).not.toBe(face(1).mouth);
     await flush();
     expect(pr.classList.contains('done')).toBe(true);
     expect(host.done).toBe(1);
+    vi.advanceTimersByTime(260); // termina o caminho até o 😊
+    f.detectChanges();
+    expect(q('.s').getAttribute('d')).toBe(face(1).mouth);
+    expect(pr.style.getPropertyValue('--mm-pull-ring')).toBe('100');
+    expect(pr.style.getPropertyValue('--mm-pull-angle')).toBe('12.5deg');
     vi.advanceTimersByTime(400);
     f.detectChanges();
     expect(pr.classList.contains('leaving')).toBe(true);
     vi.advanceTimersByTime(200);
     f.detectChanges();
     expect(pr.classList.contains('idle')).toBe(true);
+  });
+
+  it('movimento reduzido: parado no 😊 sorrindo, com o anel inteiro, desde o começo', () => {
+    const old = window.matchMedia;
+    window.matchMedia = ((m: string) => ({ matches: m.includes('reduce') })) as unknown as typeof window.matchMedia;
+    const g = TestBed.createComponent(Host);
+    g.detectChanges();
+    const el = (g.nativeElement as HTMLElement).querySelector('mm-pull-refresh') as HTMLElement;
+    const list = (g.nativeElement as HTMLElement).querySelector('.list')!;
+    touch('touchstart', list, 0, 0);
+    touch('touchmove', list, 0, 10);
+    touch('touchmove', list, 0, 20);
+    g.detectChanges();
+    expect(el.querySelector('.s')!.getAttribute('d')).toBe(face(1).mouth);
+    expect(el.style.getPropertyValue('--mm-pull-ring')).toBe('100');
+    expect(el.style.getPropertyValue('--mm-pull-angle')).toBe('12.5deg');
+    touch('touchend', list);
+    g.destroy();
+    window.matchMedia = old;
   });
 
   it('soltando antes do ponto, não recarrega', () => {
