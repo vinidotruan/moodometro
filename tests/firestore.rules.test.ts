@@ -445,6 +445,47 @@ describe('conexões e confirmação', () => {
 });
 
 // ------------------------------------------------------------------
+describe('foguinho: pausar e retomar', () => {
+  const H = 3600 * 1000;
+  const conn = (uid: string) => doc(as(uid), 'connections', AB);
+  const pause = (by: string, ms: number) => ({ streakPause: { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + ms), by }, updatedAt: serverTimestamp() });
+
+  it('membro pausa por até 7 dias', async () => {
+    await assertSucceeds(updateDoc(conn('alice'), pause('alice', 7 * 24 * H)));
+    await assertSucceeds(updateDoc(conn('bob'), pause('bob', 24 * H)));
+  });
+
+  it('não pausa por mais de 7 dias', async () => {
+    await assertFails(updateDoc(conn('alice'), pause('alice', 8 * 24 * H)));
+  });
+
+  it('não pausa no nome do outro nem com começo inventado', async () => {
+    await assertFails(updateDoc(conn('alice'), pause('bob', 24 * H)));
+    await assertFails(updateDoc(conn('alice'), {
+      streakPause: { from: Timestamp.fromMillis(Date.now() - 24 * H), until: Timestamp.fromMillis(Date.now() + 24 * H), by: 'alice' },
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('não carrega nada além das datas e de quem pausou', async () => {
+    await assertFails(updateDoc(conn('alice'), {
+      streakPause: { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + H), by: 'alice', texto: 'oi' },
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it('retomar encerra a pausa agora', async () => {
+    await assertSucceeds(updateDoc(conn('alice'), pause('alice', 3 * 24 * H)));
+    const from = (await getDoc(conn('alice'))).data()!['streakPause'].from;
+    await assertSucceeds(updateDoc(conn('bob'), { streakPause: { from, until: serverTimestamp(), by: 'bob' }, updatedAt: serverTimestamp() }));
+  });
+
+  it('pausar não mexe na relação junto, e estranho não pausa', async () => {
+    await assertFails(updateDoc(conn('alice'), { ...pause('alice', H), relation: 'amizade', confirmedBy: { alice: true } }));
+    await assertFails(updateDoc(conn('eve'), pause('eve', H)));
+  });
+});
+
 describe('wants (o que eu quero)', () => {
   it('membros leem; estranho não', async () => {
     await assertSucceeds(getDoc(doc(as('alice'), 'connections', AB, 'wants', 'bob')));

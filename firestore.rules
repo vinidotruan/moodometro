@@ -282,9 +282,16 @@ service cloud.firestore {
         );
 
       allow update: if signedIn() && isMember(resource.data)
-        && changedKeys().hasOnly(['relation', 'confirmedBy', 'updatedAt'])
         && incoming().updatedAt == request.time
         && (
+          // Foguinho: pausar (até 7 dias) ou retomar. Só datas e quem pausou, nunca conteúdo.
+          (changedKeys().hasOnly(['streakPause', 'updatedAt']) && validStreakPause(incoming().streakPause))
+          || (changedKeys().hasOnly(['relation', 'confirmedBy', 'updatedAt']) && validRelationChange())
+        );
+
+      // Propor ou confirmar a relação (o update de cima chama).
+      function validRelationChange() {
+        return (
           // Propor outra relação: zera as confirmações e fica só a minha.
           (isRelation(incoming().relation)
             && incoming().relation != resource.data.relation
@@ -297,6 +304,22 @@ service cloud.firestore {
             && incoming().confirmedBy.diff(resource.data.confirmedBy).affectedKeys().hasOnly([me()])
             && (!(me() in incoming().confirmedBy) || incoming().confirmedBy[me()] == true))
         );
+      }
+
+      function validStreakPause(p) {
+        return p is map
+          && p.keys().hasOnly(['from', 'until', 'by']) && p.keys().hasAll(['from', 'until', 'by'])
+          && p.by == me()
+          && p.from is timestamp && p.until is timestamp
+          && (
+            // Pausar: começa agora e acaba em até 7 dias (1 h de folga pro relógio do aparelho).
+            (p.from == request.time && p.until > request.time
+              && p.until <= request.time + duration.value(169, 'h'))
+            ||
+            // Retomar: a pausa acaba agora.
+            (p.until == request.time && p.from <= request.time)
+          );
+      }
 
       // Qualquer um dos dois pode encerrar a conexão.
       allow delete: if signedIn() && isMember(resource.data);

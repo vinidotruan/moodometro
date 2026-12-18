@@ -96,3 +96,59 @@ describe('mm-mural: reações', () => {
     expect(firstEmoji('')).toBeNull();
   });
 });
+
+describe('mm-mural: foguinho e retorno ao postar', () => {
+  const base = { best: 3, mineToday: true, theirsToday: true, pausedUntil: null };
+  const make = (streak: object | null) => {
+    const f = TestBed.createComponent(MuralComponent);
+    f.componentRef.setInput('partnerName', 'Dany');
+    f.componentRef.setInput('streak', streak);
+    const paused: number[] = [];
+    f.componentInstance.pauseStreak.subscribe((d) => paused.push(d));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const btn = (t: string) => [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === t) as HTMLButtonElement;
+    return { f, el, btn, paused };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('sem sequência (relação não confirmada): nada de foguinho', () => {
+    const { el } = make(null);
+    expect(el.querySelector('mm-foguinho')).toBeNull();
+  });
+
+  it('acesa: foguinho, número e frase', () => {
+    const { el } = make({ ...base, state: 'acesa', days: 3 });
+    expect(el.querySelector('mm-foguinho')).not.toBeNull();
+    expect(el.querySelector('.fogo b')?.textContent).toBe('3');
+    expect(el.querySelector('.streak')?.textContent).toContain('3 dias seguidos com algo dos dois');
+  });
+
+  it('nova: sem número', () => {
+    const { el } = make({ ...base, state: 'nova', days: 0, best: 0 });
+    expect(el.querySelector('.fogo b')).toBeNull();
+  });
+
+  it('pausar oferece 1, 3 e 7 dias; retomar manda 0', () => {
+    const { f, btn, paused } = make({ ...base, state: 'acesa', days: 3 });
+    btn('Pausar').click();
+    f.detectChanges();
+    expect(btn('7 dias')).toBeTruthy();
+    btn('3 dias').click();
+    f.componentRef.setInput('streak', { ...base, state: 'pausada', days: 3, pausedUntil: new Date(2026, 11, 21).getTime() });
+    f.detectChanges();
+    btn('Retomar agora').click();
+    expect(paused).toEqual([3, 0]);
+  });
+
+  it('depois de postar: agradecimento curto que some sozinho', () => {
+    vi.useFakeTimers();
+    const { f, el } = make(null);
+    f.componentInstance.celebrate();
+    f.detectChanges();
+    expect(el.querySelector('.thanks')?.textContent).toContain('Recado deixado. Dany vai ver com carinho');
+    vi.advanceTimersByTime(2500);
+    f.detectChanges();
+    expect(el.querySelector('.thanks')).toBeNull();
+  });
+});

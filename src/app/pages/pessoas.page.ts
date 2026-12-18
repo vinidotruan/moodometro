@@ -73,7 +73,7 @@ import { ToastService } from '../core/toast.service';
 
         @if (data.people().length === 0) {
           <div class="empty" [class.mm-arrive]="list.late()">
-            <p class="mm-muted" style="margin:0">Ninguém por aqui ainda. Convida alguém: a pessoa abre o link, cria a conta e vocês já ficam conectados.</p>
+            <p class="mm-muted" style="margin:0">Sua lista começa aqui. Convida alguém: a pessoa abre o link, cria a conta e vocês já ficam conectados.</p>
             <mm-invite-buttons />
           </div>
         }
@@ -94,7 +94,7 @@ import { ToastService } from '../core/toast.service';
             [mood]="p.mood"
             [def]="looks().get(p.id) ?? null"
             [topic]="p.topic"
-            [emptyText]="p.pending ? 'Esperando a pessoa abrir o link' : p.security?.state === 'waiting' ? 'Ainda não atualizou o app' : 'Ainda não marcou o humor hoje'"
+            [emptyText]="p.pending ? 'Esperando a pessoa abrir o link' : p.security?.state === 'waiting' ? 'Na versão antiga do app' : 'Sem humor marcado hoje'"
             [when]="rel(p.when)"
             (open)="router.navigate(['/pessoas', p.id])"
           />

@@ -7,6 +7,7 @@ import {
 import {
   bothConfirmed, DataService, FACT_MAX, FACTS, intimateOpen, MURAL_PHOTO_MAX_CHARS, MURAL_PHOTO_SIZE, PersonChanges, personMood, relativeTime, WANTS,
 } from '../core/data.service';
+import { Streak, streak } from '../../lib/ui/foguinho/foguinho';
 import { ReportDialogComponent, ReportTarget } from '../components/report-dialog.component';
 import { SpotifyPickerComponent } from '../components/spotify-picker.component';
 import { AskService } from '../core/ask.service';
@@ -57,7 +58,7 @@ import { UpdateService } from '../core/update.service';
         } @else {
           <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [def]="moodLook()" [topic]="p.topic" [when]="when()" [interactive]="false"
             [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status"
-            [emptyText]="p.security?.state === 'waiting' ? 'Ainda na versão antiga do app' : 'Ainda não marcou o humor hoje'" />
+            [emptyText]="p.security?.state === 'waiting' ? 'Na versão antiga do app' : 'Sem humor marcado hoje'" />
 
           <!-- Estado da chave: sem a chave certa, nada meu vai pra essa pessoa. -->
           @if (p.security?.state === 'changed') {
@@ -105,7 +106,8 @@ import { UpdateService } from '../core/update.service';
 
           @if (both()) {
             <mm-mural [notes]="mural()" [partnerName]="p.name" [busy]="posting()" [photo]="notePhoto()" [loading]="!p.ready.mural" [canDraw]="canDraw" (draw)="router.navigate(['/desenho', p.id])"
-              (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)" />
+              (post)="postNote($event)" (react)="reactNote($event)" (remove)="removeNote($event)" (report)="reporting.set({ personId: p.id, personName: p.name, postId: $event })" (pickPhoto)="pickNotePhoto($event)" (clearPhoto)="notePhoto.set(null)"
+              [streak]="streak()" (pauseStreak)="pauseStreak($event)" />
           }
           @if (p.relation === 'namoro') {
             @if (open()) {
@@ -361,6 +363,20 @@ export class PessoaPage {
     });
     effect(() => {
       const id = this.id();
+      if (!this.both()) return;
+      untracked(() => {
+        if (this.muralDays()?.id === id) return;
+        // O que já está no mural carregado entra pelo computed; aqui só os dias mais antigos.
+        void this.data.muralDates(id).then((d) => {
+          if (this.id() === id) this.muralDays.set({ id, ...d });
+        });
+      });
+    });
+    // Virou o dia com a página aberta: o foguinho recalcula.
+    const tick = setInterval(() => this.now.set(Date.now()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
+    effect(() => {
+      const id = this.id();
       untracked(() => {
         const draft = this.spotify.resume(id);
         if (!draft) return;
@@ -458,12 +474,40 @@ export class PessoaPage {
   }
 
   private readonly muralBox = viewChild(MuralComponent);
+  /** Datas (só datas) dos recados dos últimos 120 dias, pra contar o foguinho. Vem uma vez ao abrir; o que chega depois entra pelo mural carregado. */
+  private readonly muralDays = signal<{ id: string; mine: number[]; theirs: number[] } | null>(null);
+  private readonly now = signal(Date.now());
+  protected readonly streak = computed<Streak | null>(() => {
+    const p = this.person();
+    if (!p || !bothConfirmed(p)) return null;
+    const base = this.muralDays();
+    if (!base || base.id !== p.id) return null;
+    const mine = [...base.mine];
+    const theirs = [...base.theirs];
+    for (const n of this.data.murals()[p.id] ?? []) (n.mine ? mine : theirs).push(n.createdAt ? Date.parse(n.createdAt) : this.now());
+    return streak({ mine, theirs, now: this.now(), pause: p.streakPause ?? null });
+  });
+
+  protected async pauseStreak(days: number): Promise<void> {
+    try {
+      await this.data.pauseStreak(this.id(), days);
+      this.now.set(Date.now());
+      this.haptics.success();
+      this.toast.show(days > 0 ? `Foguinho pausado por ${days === 1 ? '1 dia' : `${days} dias`}. Ele espera vocês 💜` : 'Foguinho de volta 💜');
+    } catch (e) {
+      console.warn('[foguinho] pausar falhou', e);
+      this.toast.show(sendProblem(e, 'Não deu pra pausar agora. Tenta de novo?'));
+    }
+  }
 
   protected async postNote(draft: MuralDraft): Promise<void> {
     this.posting.set(true);
     try {
       await this.data.postToMural(this.id(), draft.text, this.notePhoto(), draft.emoji);
       this.notePhoto.set(null);
+      this.now.set(Date.now());
+      this.haptics.success();
+      this.muralBox()?.celebrate();
     } catch (e) {
       this.muralBox()?.restore(draft);
       this.toast.show(sendProblem(e, 'Não deu pra postar agora. Tenta de novo?'));

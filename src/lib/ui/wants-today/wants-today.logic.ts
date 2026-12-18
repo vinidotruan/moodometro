@@ -140,7 +140,7 @@ export function montarCartao(nome: string, wants: readonly WantItem[], valores: 
   const intimas = intimaAberta
     ? wants.filter((w) => w.intimate && marcado(w)).map((w) => linha(w, valores[w.id]))
     : [];
-  const base = { vazio: false, frase: null, rotulo: null, aviso: false, lista: [], semPedido: null, intimas, faltam: faltando.length ? `Ainda sem marcar: ${faltando.map((w) => w.label).join(', ')}.` : null };
+  const base = { vazio: false, frase: null, rotulo: null, aviso: false, lista: [], semPedido: null, intimas, faltam: faltando.length ? `Sem marcar hoje: ${faltando.map((w) => w.label).join(', ')}.` : null };
   if (!marcados.length) return { ...base, vazio: !intimas.length, faltam: intimas.length ? base.faltam : null };
 
   const fora = marcados.map((w) => ({ w, d: dito(w, valores[w.id]) })).filter((x) => x.d.lado !== 0);
