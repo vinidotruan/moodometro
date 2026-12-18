@@ -178,7 +178,7 @@ export function withTimeout(task: Promise<void>, ms: number): Promise<void> {
     .t { fill: var(--mm-mood-choroso); stroke: var(--mm-on-primary); stroke-width: 2; }
     /* O anel em volta do rosto: enche puxando (--mm-pull-ring, 0 a 100), começa no alto. */
     .ring {
-      fill: none; stroke: var(--mm-primary); stroke-width: 6; stroke-linecap: round; opacity: 0.85;
+      fill: none; stroke: var(--mm-pull-ring-color, var(--mm-primary)); stroke-width: 6; stroke-linecap: round; opacity: 0.85;
       stroke-dasharray: var(--mm-pull-ring, 0) 100; transform-origin: 64px 64px; transform: rotate(-90deg);
     }
     i { position: absolute; left: 45px; top: 45px; width: 38px; height: 38px; rotate: var(--a); }

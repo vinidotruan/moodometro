@@ -38,6 +38,8 @@
     color-mix(in srgb, var(--mm-text) 1.9%, transparent) 11px, color-mix(in srgb, var(--mm-text) 1%, transparent) 16px,
     color-mix(in srgb, var(--mm-text) 0.4%, transparent) 21px, transparent 26px);
   --mm-skeleton-shine: color-mix(in srgb, var(--mm-surface) 70%, transparent);
+  // Anel do puxar para recarregar. Cada tema redefine: o :root sempre aplica o Lavanda.
+  --mm-pull-ring-color: var(--mm-primary);
   @include mm-moods-pastel;
 }
 
@@ -84,6 +86,8 @@
   --mm-accent: #6b46c1;
   --mm-highlight-soft: #e5d9fd;
   @include mm-light-base;
+  // O lilás claro some no fundo claro: no Lavanda o anel usa o roxo escuro.
+  --mm-pull-ring-color: var(--mm-on-primary);
 }
 
 // ---------- Mocha (escuro) ----------
@@ -111,6 +115,7 @@
   --mm-primary: var(--ctp-mauve);
   --mm-on-primary: var(--ctp-crust);
   --mm-primary-strong: var(--ctp-mauve);
+  --mm-pull-ring-color: var(--mm-primary);
   --mm-accent: var(--ctp-peach);
   --mm-highlight-soft: #5c4a92;
   --mm-focus: var(--ctp-lavender);
