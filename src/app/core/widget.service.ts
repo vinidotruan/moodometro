@@ -5,6 +5,7 @@ import { App } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { AuthService } from './auth/auth.service';
 import { DataService, intimateOpen } from './data.service';
+import { KeysService } from './e2e/keys.service';
 import { storage } from './storage';
 import { ThemeService } from './theme.service';
 import { widgetContent, WidgetColors, WidgetSnapshot } from './widget-snapshot';
@@ -29,6 +30,7 @@ export class WidgetService {
   private readonly doc = inject(DOCUMENT);
   private readonly auth = inject(AuthService);
   private readonly data = inject(DataService);
+  private readonly keys = inject(KeysService);
   private readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
   readonly supported = Capacitor.isNativePlatform();
@@ -90,19 +92,22 @@ export class WidgetService {
   }
 
   private sync(refresh = false): void {
+    const css = this.supported ? this.themeReader() : null;
     const content = this.auth.ready()
       ? widgetContent({
-          signedIn: this.auth.signedIn(),
+          // Sem a chave da conta o app não abre nada: o que o widget guardou antes também sai.
+          signedIn: this.auth.signedIn() && this.keys.state() !== 'locked',
           loading: this.data.loading(),
           failed: this.data.error() !== null,
           people: this.data.people(),
           murals: this.data.murals(),
           showNote: this.showNote(),
           lock: { note: this.lockNote(), drawing: this.lockDrawing(), card: this.lockCard() },
+          moodColor: (mood) => css?.(`--mm-mood-${mood}`) || undefined,
         })
       : null;
-    const cores = this.colors();
-    if (!this.supported || !content) return;
+    if (!this.supported || !content || !css) return;
+    const cores = this.colors(css);
     const key = JSON.stringify([content, cores]);
     if (key === this.last && !refresh) return;
     this.last = key;
@@ -111,22 +116,31 @@ export class WidgetService {
     MoodWidget.save({ json: JSON.stringify(snapshot) }).catch(() => (this.last = ''));
   }
 
-  /** As cores de agora, lidas do próprio tema: um tema novo chega ao widget sem mexer nele. */
-  private colors(): WidgetColors {
-    const theme = this.theme.theme();
-    const mood = this.data.people().find((p) => !p.pending && intimateOpen(p))?.mood;
+  /** Lê as variáveis do tema de agora: um tema novo chega ao widget sem mexer nele. */
+  private themeReader(): (v: string) => string {
     const probe = this.doc.createElement('i');
-    probe.dataset['theme'] = theme;
+    probe.dataset['theme'] = this.theme.theme();
     probe.hidden = true;
     this.doc.body.append(probe);
     const css = getComputedStyle(probe);
-    const read = (v: string) => css.getPropertyValue(v).trim();
-    const cores = {
+    const values = new Map<string, string>();
+    const read = (v: string) => {
+      if (!values.has(v)) values.set(v, css.getPropertyValue(v).trim());
+      return values.get(v)!;
+    };
+    // O tema não muda no meio de uma gravação: lido uma vez, o elemento já pode sair.
+    for (const v of ['--mm-surface', '--mm-surface-raised', '--mm-border-strong', '--mm-text', '--mm-text-muted', '--mm-primary', '--mm-on-mood']) read(v);
+    queueMicrotask(() => probe.remove());
+    return read;
+  }
+
+  /** As cores do widget sem escolha. A do humor é a do namoro. */
+  private colors(read: (v: string) => string): WidgetColors {
+    const mood = this.data.people().find((p) => !p.pending && intimateOpen(p))?.mood;
+    return {
       fundo: read('--mm-surface'), lado: read('--mm-surface-raised'), borda: read('--mm-border-strong'), texto: read('--mm-text'), suave: read('--mm-text-muted'),
       // Humor criado pela pessoa não tem cor própria: usa a do tema, como no resto do app.
       humor: (mood && read(`--mm-mood-${mood}`)) || read('--mm-primary'), sobreHumor: read('--mm-on-mood'),
     };
-    probe.remove();
-    return cores;
   }
 }

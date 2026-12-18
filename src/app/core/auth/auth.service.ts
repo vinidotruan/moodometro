@@ -53,6 +53,11 @@ export class AuthService {
     return this.backend.deleteUser();
   }
 
+  hideName(): Promise<void> {
+    return this.backend.hideName();
+  }
+
+  /** Só a sessão. Pra sair de verdade, e limpar o aparelho, é DataService.signOut. */
   async signOut(): Promise<void> {
     await this.whenReady();
     await this.backend.signOut();

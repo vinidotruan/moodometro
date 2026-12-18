@@ -30,6 +30,14 @@
     <string name="widget_conferir_sobre">Abra o app pra conferir se é a mesma pessoa.</string>
 
     <string name="widget_par">Seu par</string>
+    <string name="widget_amizade">Amizade</string>
+    <string name="widget_escolher">Escolha a pessoa</string>
+    <string name="widget_escolher_sobre">A conexão deste widget acabou. Toque pra escolher outra.</string>
+    <string name="escolha_titulo">De quem é este widget?</string>
+    <string name="escolha_auto">Automático: o seu namoro</string>
+    <string name="escolha_namoro">Namoro</string>
+    <string name="escolha_item">%1$s · %2$s</string>
+    <string name="escolha_vazia">Abra o app e confirme uma conexão pra escolher. Por enquanto, o widget mostra o seu namoro.</string>
     <string name="widget_novidade">● Tem novidade</string>
     <string name="widget_ultimo">Último humor</string>
     <string name="widget_sem_humor">Sem humor</string>

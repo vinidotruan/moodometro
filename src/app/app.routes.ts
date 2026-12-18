@@ -2,7 +2,7 @@ import { Routes, UrlSegment } from '@angular/router';
 import type { DesenhoPage } from './pages/desenho.page';
 import type { PessoaPage } from './pages/pessoa.page';
 import { APP_CONFIG } from './core/config';
-import { redirectIfSignedIn, requireAuth } from './core/auth/auth.guard';
+import { redirectIfSignedIn, requireAuth, requireLogin } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   {
@@ -10,6 +10,13 @@ export const routes: Routes = [
     canActivate: [redirectIfSignedIn],
     title: 'Entrar · Moodômetro',
     loadComponent: () => import('./pages/login.page').then((m) => m.LoginPage),
+  },
+  {
+    // Só pede login: é aqui que quem ainda não tem a chave neste aparelho resolve isso.
+    path: 'chave',
+    canActivate: [requireLogin],
+    title: 'Sua chave · Moodômetro',
+    loadComponent: () => import('./pages/chave.page').then((m) => m.ChavePage),
   },
   {
     path: 'convite/:code',

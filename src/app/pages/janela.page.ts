@@ -75,9 +75,11 @@ const NOTES = 3;
                 <li class="note" [class.mine]="n.mine">
                   @if (n.photo; as src) {
                     <img [src]="src" [alt]="'Foto enviada por ' + (n.mine ? 'você' : p.name)" />
+                  } @else if (n.photoAway) {
+                    <span class="meta">A foto chega quando {{ p.name }} abrir o app.</span>
                   }
                   @if (n.drawing; as d) {
-                    <mm-drawing [value]="d" [label]="'Desenho de ' + (n.mine ? 'você' : p.name)" />
+                    <mm-drawing [value]="d" [draw]="!n.mine" [label]="'Desenho de ' + (n.mine ? 'você' : p.name)" />
                   }
                   @if (n.emoji; as e) {
                     <span class="emo" role="img" [attr.aria-label]="'Emoji em destaque: ' + e">{{ e }}</span>
@@ -226,7 +228,7 @@ export class JanelaPage {
     return (this.data.murals()[p.id] ?? [])
       .filter((m) => !m.friend)
       .slice(0, NOTES)
-      .map((m) => ({ id: m.id, text: m.text, photo: m.photo, drawing: m.drawing, emoji: m.emoji, mine: m.mine, when: relativeTime(m.createdAt) }));
+      .map((m) => ({ id: m.id, text: m.text, photo: m.photo, photoAway: m.photoAway, drawing: m.drawing, emoji: m.emoji, mine: m.mine, when: relativeTime(m.createdAt) }));
   });
 
   protected show(id: string): void {

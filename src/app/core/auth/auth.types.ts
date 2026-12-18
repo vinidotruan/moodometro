@@ -15,6 +15,8 @@ export interface AuthBackend {
   signIn(username: string, password: string): Promise<AuthUser>;
   signUp(username: string, name: string, password: string): Promise<AuthUser>;
   signOut(): Promise<void>;
+  /** Tira o nome de verdade do login: ele fica só no perfil, cifrado. */
+  hideName(): Promise<void>;
   /** Confere a senha de quem está logado. O Firebase exige isso logo antes de excluir a conta. */
   confirmPassword(password: string): Promise<void>;
   /** Exclui o login em si. Os dados são apagados antes, pelo DataService. */
@@ -51,10 +53,14 @@ export function normalizeUsername(raw: string): string {
   return u;
 }
 
+/** Contas antigas, com senha menor, continuam entrando. */
+export const PASSWORD_MIN = 8;
+export const WEAK_PASSWORD = `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
+
 export function checkNewAccount(username: string, name: string, password: string): void {
   if (!name.trim()) throw new AuthError('Conta como você quer ser chamado.', 'missing-name');
   if (isOffensive(name) || isOffensive(username)) throw new AuthError('Esse nome parece ofensa. Escolhe outro?', 'offensive-name');
-  if (password.length < 6) throw new AuthError('A senha precisa ter pelo menos 6 caracteres.', 'weak-password');
+  if (password.length < PASSWORD_MIN) throw new AuthError(WEAK_PASSWORD, 'weak-password');
 }
 
 /** Marca no histórico da aba: a conta (uid) que acabou de ser criada na tela de cadastro, já tendo lido o aviso do convite. */

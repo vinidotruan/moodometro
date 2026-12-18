@@ -36,7 +36,7 @@ interface State {
 const localPairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
-const BLANK = { moodPhoto: null, photo: null, theirFacts: {}, myFacts: {}, changes: [] };
+const BLANK = { moodPhoto: null, photo: null, theirFacts: {}, myFacts: {}, changes: [], security: null };
 const WALLS = ['murals', 'friendMurals'] as const;
 const defaults = (r: Relation) => Object.fromEntries(WANTS[r].map((w) => [w.id, 50]));
 
@@ -69,6 +69,7 @@ function seed(): State {
         theirFacts: { cor: 'Verde-água', serie: 'Dark', doce: 'Brigadeiro de colher' },
         myFacts: { cor: 'Lilás' },
         changes: [{ kind: 'coisinhas', at: minutesAgo(180), changed: ['serie'] }],
+        security: null,
       },
       {
         id: 'ana', name: 'Ana', relation: 'amizade', confirmedByMe: true, confirmedByThem: true,
@@ -186,6 +187,8 @@ export class LocalBackend implements Backend {
   readonly meReady = computed(() => !this.late().has('me'));
   readonly moodPhotosReady = computed(() => !this.late().has('photos'));
   readonly requestsReady = computed(() => !this.late().has('requests'));
+  readonly myName = computed(() => this.currentUser()?.name ?? null);
+  readonly nameSafe = signal(false);
   readonly error = signal<string | null>(null).asReadonly();
 
   async start(user: AuthUser): Promise<void> {
@@ -197,9 +200,19 @@ export class LocalBackend implements Backend {
     );
   }
 
+  /** Modo demonstração: não há servidor, só o tempo de o gesto parecer que fez algo. */
+  refresh(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 600));
+  }
+
   stop(): void {
     this.lateTimers.forEach(clearTimeout);
     this.currentUser.set(null);
+  }
+
+  readonly keyReplaced = signal(false);
+  async settle(): Promise<boolean> {
+    return true;
   }
 
   private set(fn: (s: State) => State): void {
@@ -215,9 +228,12 @@ export class LocalBackend implements Backend {
     this.set((s) => ({ ...s, me: { ...s.me, ...patch } }));
   }
 
-  async shareMood(): Promise<void> {
+  async shareMood(): Promise<string[]> {
     this.set((s) => ({ ...s, me: { ...s.me, sharedAt: new Date().toISOString() } }));
+    return [];
   }
+
+  async trustNewKey(): Promise<void> {}
 
   async saveChanges(personId: string, changes: PersonChanges): Promise<'saved'> {
     const p = this.state().people.find((x) => x.id === personId);
@@ -455,6 +471,9 @@ export class LocalBackend implements Backend {
     this.state.set(seed());
     storage.remove(KEY);
   }
+
+  /** A demo continua no navegador depois de sair: o próprio app avisa, e há o botão de resetar. */
+  forgetAccount(): void {}
 
   async forgetDevice(): Promise<void> {}
 

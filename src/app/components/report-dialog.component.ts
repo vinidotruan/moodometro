@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, ElementRef, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { ButtonComponent } from '../../lib/ui';
-import { DataService, REPORT_MAX_DETAILS, REPORT_REASONS, ReportReason } from '../core/data.service';
+import { DataService, errorText, REPORT_MAX_DETAILS, REPORT_REASONS, ReportReason } from '../core/data.service';
 
 export interface ReportTarget {
   personId: string;
@@ -20,7 +20,7 @@ export interface ReportTarget {
         <form (submit)="$event.preventDefault(); send(t)">
           <h2 class="mm-h2" id="denuncia-titulo">Denunciar {{ t.postId ? 'recado de ' : '' }}{{ t.personName }}</h2>
           <p class="mm-muted">
-            {{ t.personName }} não fica sabendo.{{ copies(t) }}
+            {{ t.personName }} não fica sabendo, e só a moderação abre a denúncia.{{ copies(t) }}
           </p>
           <fieldset [disabled]="busy()">
             <legend>Qual é o motivo?</legend>
@@ -141,7 +141,7 @@ export class ReportDialogComponent {
       this.dialog().nativeElement.close();
     } catch (e) {
       console.warn('[denúncia]', e);
-      this.error.set(this.reported ? 'A denúncia foi enviada, mas não deu pra bloquear. Tenta de novo?' : 'Não deu pra enviar agora. Tenta de novo?');
+      this.error.set(this.reported ? 'A denúncia foi enviada, mas não deu pra bloquear. Tenta de novo?' : errorText(e, 'Não deu pra enviar agora. Tenta de novo?'));
     } finally {
       this.busy.set(false);
     }

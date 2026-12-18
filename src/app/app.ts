@@ -1,11 +1,14 @@
-import { Component, inject, Injector } from '@angular/core';
+import { Component, effect, inject, Injector } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
-import { RouterOutlet } from '@angular/router';
+import { Router, RouterOutlet } from '@angular/router';
 import { AskDialogComponent } from './components/ask-dialog.component';
 import { APP_CONFIG } from './core/config';
+import { KeysService } from './core/e2e/keys.service';
 import { InstallService } from './core/install.service';
 import { ThemeService } from './core/theme.service';
 import { UpdateService } from './core/update.service';
+
+const NO_KEY_NEEDED = /^\/(chave|entrar|excluir-conta)/;
 
 @Component({
   imports: [AskDialogComponent, RouterOutlet],
@@ -75,6 +78,14 @@ export class App {
   protected readonly update = inject(UpdateService);
 
   constructor() {
+    const keys = inject(KeysService);
+    const router = inject(Router);
+    // Recomeçou do zero em outro aparelho: a chave daqui deixa de valer com o app aberto. Na chegada, quem cuida é o guard.
+    effect(() => {
+      if (keys.state() === 'locked' && router.navigated && !NO_KEY_NEEDED.test(router.url)) {
+        void router.navigate(['/chave'], { queryParams: { volta: router.url } });
+      }
+    });
     // Widgets da tela inicial só existem nos apps: no site este pedaço nem é baixado.
     const injector = inject(Injector);
     if (Capacitor.isNativePlatform()) import('./core/widget.service').then((m) => injector.get(m.WidgetService));

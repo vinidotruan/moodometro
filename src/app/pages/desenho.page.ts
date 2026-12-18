@@ -4,6 +4,7 @@ import { ButtonComponent, DrawingComponent, DrawingPadComponent } from '../../li
 import { bothConfirmed, DataService, intimateOpen } from '../core/data.service';
 import { AskService } from '../core/ask.service';
 import { HapticsService } from '../core/haptics.service';
+import { sendProblem } from '../core/offense';
 import { ToastService } from '../core/toast.service';
 
 /** Demorou mais que isto, é falta de internet: o banco guarda o pedido e manda quando ela voltar. */
@@ -102,8 +103,8 @@ export class DesenhoPage {
       this.drawing.set('');
       this.sent.set(drawing);
       this.haptics.success();
-    } catch {
-      this.toast.show('Não deu pra mandar agora. O desenho continua aqui.');
+    } catch (e) {
+      this.toast.show(sendProblem(e, 'Não deu pra mandar agora. O desenho continua aqui.'));
     } finally {
       clearTimeout(timer);
       this.slow.set(false);

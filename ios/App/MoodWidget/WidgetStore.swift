@@ -114,6 +114,33 @@ struct Snapshot: Decodable {
     var sininho: Bell?
     /// Não vem do app: é o WidgetStore que compara.
     var novidade: Bool?
+    /// Cada conexão confirmada pelos dois, pelo código que o widget guarda na escolha (widgetKey, no app).
+    var pessoas: [String: Snapshot]?
+    /// A lista da tela de escolha.
+    var lista: [Conexao]?
+    /// Só nas pessoas: primeiro nome, "namoro" ou "amizade", e a cor do humor dela.
+    var nome: String?
+    var tipo: String?
+    var corHumor: String?
+
+    struct Conexao: Decodable {
+        var chave: String
+        var nome: String
+        var tipo: String
+    }
+
+    /// O que mostra um widget em que a pessoa escolheu alguém. Sem escolha: o de sempre, o namoro.
+    /// Conexão que não está mais no arquivo (desfeita, bloqueada): pede outra escolha, sem nada do que tinha.
+    func para(_ chave: String?) -> Snapshot {
+        guard let chave, estado != "sem_login" else { return self }
+        var out = pessoas?[chave] ?? Snapshot(estado: "escolher")
+        out.cores = cores
+        if let cor = out.corHumor { out.cores?["humor"] = cor }
+        out.vistoEm = vistoEm
+        // Só o namoro tem sininho, e é o mesmo do retrato.
+        out.novidade = out.sininho != nil && out.sininho?.url == sininho?.url ? novidade : nil
+        return out
+    }
 
     /// O banco manda mais casas que o app: a conta é em milésimos.
     static func date(_ iso: String?) -> Date? {

@@ -17,4 +17,6 @@ export const environment: AppConfig = {
   drawing: true,
   // Vazio até o primeiro login real funcionar no staging: sem ele o botão do Spotify não aparece.
   spotifyClientId: '',
+  // Parte pública da chave das denúncias (scripts/moderacao.mts). A privada fica só com o Ruan.
+  moderationKey: 'pWwcNMTJm5b-g0gN-lkQJrrEdMqE8hAKD90OyEvFF1U',
 };

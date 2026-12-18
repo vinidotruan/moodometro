@@ -8,6 +8,7 @@ export class ToastService {
   show(msg: string): void {
     clearTimeout(this.timer);
     this.message.set(msg);
-    this.timer = setTimeout(() => this.message.set(null), 2600);
+    // Texto comprido fica mais tempo: dá pra ler até o fim.
+    this.timer = setTimeout(() => this.message.set(null), Math.max(2600, msg.length * 60));
   }
 }

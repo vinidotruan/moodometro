@@ -19,4 +19,7 @@ export * from './spotify/spotify-logo.component';
 export * from './spotify/spotify-track.component';
 export * from './couple-facts/couple-facts.component';
 export * from './skeleton/skeleton.component';
+export * from './drawing/drawing';
 export * from './wants-today/wants-today.component';
+export * from './pull-refresh/pull-refresh.component';
+export * from './hold-button/hold-button.component';

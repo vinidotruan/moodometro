@@ -45,13 +45,13 @@ private struct Side {
     static func mood(_ now: Moment, _ look: Look, neutral: Color) -> Side {
         guard let mood = now.data.humor else {
             return Side(
-                top: now.news ? Moment.newsText : "Seu par", face: .dashed("–"), title: "Sem humor", below: "por enquanto", news: now.news,
+                top: now.news ? Moment.newsText : now.who, face: .dashed("–"), title: "Sem humor", below: "por enquanto", news: now.news,
                 back: neutral, text: look.text, soft: look.soft
             )
         }
         let today = now.today(now.data.humorEm)
         return Side(
-            top: now.news ? Moment.newsText : today ? "Seu par" : "Último humor",
+            top: now.news ? Moment.newsText : today || now.data.nome != nil ? now.who : "Último humor",
             face: today ? .open(mood.emoji) : .ring(mood.emoji, look.mood),
             title: mood.nome,
             topic: now.stale ? "" : now.data.assunto ?? "",
@@ -68,9 +68,14 @@ private struct Side {
 private struct Invite {
     let title, about: String
     let sign: String
+    var hint: String { title == "Escolha a pessoa" ? "Segure e edite" : "Toque pra abrir" }
 
     init?(_ estado: String) {
         sign = ["sem_login", "sem_par"].contains(estado) ? "+" : "?"
+        if estado == "escolher" {
+            (title, about) = ("Escolha a pessoa", "A conexão deste widget acabou. Toque e segure, Editar widget, e escolha outra.")
+            return
+        }
         switch estado {
         case "ok": return nil
         case "sem_login": (title, about) = ("Entre no app", "O humor e os recados de vocês aparecem aqui.")
@@ -81,7 +86,7 @@ private struct Invite {
 
     func side(_ look: Look, short: Bool) -> Side {
         Side(
-            top: "Moodômetro", face: .dashed(sign), title: short ? title : "", below: short ? "Toque pra abrir" : "",
+            top: "Moodômetro", face: .dashed(sign), title: short ? title : "", below: short ? hint : "",
             back: look.side, text: look.text, soft: look.soft
         )
     }
@@ -122,7 +127,7 @@ struct RecadoView: View {
     @ViewBuilder private func note(_ look: Look, _ invite: Invite?) -> some View {
         let note = now.data.recado
         if let invite {
-            NoteView(top: invite.title, body: invite.about, below: "Toque pra abrir", look: look, strong: false, heading: true)
+            NoteView(top: invite.title, body: invite.about, below: invite.hint, look: look, strong: false, heading: true)
         } else if now.data.recadoEscondido == true {
             NoteView(top: "Mural", body: "O recado fica só no app.", look: look, strong: false)
         } else if let note, !now.stale {

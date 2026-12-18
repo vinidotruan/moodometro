@@ -37,6 +37,7 @@ public class MainActivity extends BridgeActivity {
         // Tem que vir antes do super.onCreate.
         SplashScreen splash = SplashScreen.installSplashScreen(this);
         registerPlugin(TouchHapticsPlugin.class);
+        registerPlugin(DeviceKeysPlugin.class);
         registerPlugin(MoodWidgetPlugin.class);
         registerPlugin(SpotifyAppPlugin.class);
         super.onCreate(savedInstanceState);

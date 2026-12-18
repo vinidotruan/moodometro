@@ -23,14 +23,15 @@ vi.mock('@capacitor/app', () => ({
 
 import { AuthService } from './auth/auth.service';
 import { ALL_READY, DataService, MuralPost, Person } from './data.service';
-import { widgetContent, WidgetSnapshot, WidgetSource, WIDGET_TEXT_MAX } from './widget-snapshot';
+import { widgetContent, widgetKey, WidgetSnapshot, WidgetSource, WIDGET_TEXT_MAX } from './widget-snapshot';
 import { catchWidgetTap } from './widget-tap';
 import { WidgetService } from './widget.service';
+import { KeysService } from './e2e/keys.service';
 
 const person = (over: Partial<Person> = {}): Person => ({
   id: 'uid-do-dany', name: 'Dany', relation: 'namoro', confirmedByMe: true, confirmedByThem: true,
   mood: 'carente', moodPhoto: 'data:image/jpeg;base64,FOTO', photo: 'data:image/jpeg;base64,PERFIL', topic: 'o fim de semana', when: '2026-12-17T05:00:00.000Z',
-  theirWants: { sexo: 80 }, myWants: {}, theirFacts: { cor: 'Azul' }, myFacts: {}, changes: [], ready: ALL_READY, ...over,
+  theirWants: { sexo: 80 }, myWants: {}, theirFacts: { cor: 'Azul' }, myFacts: {}, changes: [], ready: ALL_READY, security: null, ...over,
 });
 const note = (over: Partial<MuralPost> = {}): MuralPost => ({
   id: 'recado-1', text: 'Saudade', photo: 'data:image/jpeg;base64,FOTO', emoji: '💜', mine: false, createdAt: '2026-12-17T06:00:00.000Z', ...over,
@@ -45,13 +46,18 @@ describe('retrato do widget', () => {
   afterEach(() => vi.useRealTimers());
 
   it('leva humor, assunto e o último recado, sem nome, foto, id ou parte íntima', () => {
-    const got = widgetContent(source())!;
+    const { pessoas, lista, ...got } = widgetContent(source())!;
     expect(got).toEqual({
       v: 1, estado: 'ok', humor: { emoji: '🥺', nome: 'Carente', cara: 'carente' }, humorEm: '2026-12-17T05:00:00.000Z',
       assunto: 'o fim de semana', recado: { texto: 'Saudade', emoji: '💜', foto: true, desenho: false, meu: false, em: '2026-12-17T06:00:00.000Z' },
       recadoEscondido: false, desenho: null, bloqueio: { recado: null, desenho: false, aviso: false }, sininho: null,
     });
     expect(JSON.stringify(got)).not.toMatch(/Dany|base64|uid-do-dany|recado-1|sexo|Azul/);
+    // Pro widget com escolha: o mesmo conteúdo, mais o primeiro nome. Nunca foto, id ou parte íntima.
+    expect(lista).toEqual([{ chave: widgetKey('uid-do-dany'), nome: 'Dany', tipo: 'namoro' }]);
+    const { v: _, ...part } = got;
+    expect(pessoas).toEqual({ [widgetKey('uid-do-dany')]: { ...part, nome: 'Dany', tipo: 'namoro' } });
+    expect(JSON.stringify([pessoas, lista])).not.toMatch(/base64|uid-do-dany|recado-1|sexo|Azul/);
   });
 
   it('recado de quando era amizade não vai pra tela de início nem pra de bloqueio', () => {
@@ -61,10 +67,58 @@ describe('retrato do widget', () => {
     expect(widgetContent(source({ murals: { 'uid-do-dany': [...friends, note()] } }))!.recado!.texto).toBe('Saudade');
   });
 
-  it('só namoro confirmado pelos dois', () => {
+  it('sem escolha, só namoro confirmado pelos dois', () => {
     for (const p of [person({ confirmedByMe: false }), person({ confirmedByThem: false }), person({ relation: 'amizade' }), person({ pending: true })]) {
+      expect(widgetContent(source({ people: [p] }))!.estado).toBe('sem_par');
+    }
+  });
+
+  it('na lista de escolha entra cada conexão confirmada pelos dois, namoro ou amizade', () => {
+    for (const p of [person({ confirmedByMe: false }), person({ confirmedByThem: false }), person({ pending: true })]) {
       expect(widgetContent(source({ people: [p] }))).toEqual({ v: 1, estado: 'sem_par' });
     }
+    const amiga = person({ id: 'uid-da-mari', name: 'Mari Souza', relation: 'amizade', mood: 'alegre', topic: null });
+    const got = widgetContent(source({ people: [person(), amiga] }))!;
+    expect(got.lista).toEqual([
+      { chave: widgetKey('uid-do-dany'), nome: 'Dany', tipo: 'namoro' },
+      { chave: widgetKey('uid-da-mari'), nome: 'Mari', tipo: 'amizade' },
+    ]);
+    expect(widgetKey('uid-do-dany')).not.toBe(widgetKey('uid-da-mari'));
+    expect(widgetKey('uid-do-dany')).toBe(widgetKey('uid-do-dany'));
+    expect(JSON.stringify(got)).not.toMatch(/uid-|Souza/);
+  });
+
+  it('dois widgets, duas pessoas: cada um com o humor e o mural da própria relação', () => {
+    const amiga = person({ id: 'uid-da-mari', name: 'Mari', relation: 'amizade', mood: 'alegre', topic: 'a prova', bell: null });
+    const murals = {
+      'uid-do-dany': [note({ text: 'do namoro' })],
+      'uid-da-mari': [note({ friend: true, text: 'da amizade', id: 'r2' }), note({ friend: true, text: '', photo: undefined, drawing: '1;10,500,330', id: 'r3' })],
+    };
+    const colors: Record<string, string> = { carente: '#c0ffee', alegre: '#ffd000' };
+    const got = widgetContent(source({ people: [person({ bell: { url: 'https://sino', at: null } }), amiga], murals, moodColor: (m) => colors[m] }))!;
+    const dany = got.pessoas![widgetKey('uid-do-dany')];
+    const mari = got.pessoas![widgetKey('uid-da-mari')];
+    expect([dany.humor!.nome, dany.recado!.texto, dany.corHumor, dany.sininho]).toEqual(['Carente', 'do namoro', '#c0ffee', { url: 'https://sino', visto: null }]);
+    expect([mari.humor!.nome, mari.assunto, mari.recado!.texto, mari.corHumor, mari.sininho]).toEqual(['Alegre', 'a prova', 'da amizade', '#ffd000', null]);
+    expect(mari.desenho!.tracos.length).toBe(1);
+    // O de cima (widget sem escolha) continua o namoro, sem nome nem cor por pessoa.
+    expect([got.humor!.nome, got.recado!.texto]).toEqual(['Carente', 'do namoro']);
+    expect(got).not.toHaveProperty('nome');
+    expect(got).not.toHaveProperty('corHumor');
+  });
+
+  it('conexão desfeita ou bloqueada sai da lista, e o widget dela pede outra escolha', () => {
+    const amiga = person({ id: 'uid-da-mari', name: 'Mari', relation: 'amizade' });
+    const before = widgetContent(source({ people: [person(), amiga] }))!;
+    const after = widgetContent(source({ people: [person()] }))!;
+    expect(before.pessoas).toHaveProperty(widgetKey('uid-da-mari'));
+    expect(after.pessoas).not.toHaveProperty(widgetKey('uid-da-mari'));
+    expect(after.lista!.map((c) => c.nome)).toEqual(['Dany']);
+  });
+
+  it('amizade ainda chegando: o widget espera em vez de pedir outra escolha', () => {
+    const amiga = person({ id: 'uid-da-mari', name: 'Mari', relation: 'amizade', ready: { ...ALL_READY, mural: false } });
+    expect(widgetContent(source({ people: [person(), amiga] }))).toBeNull();
   });
 
   it('leva o endereço do sininho só com o namoro aberto', () => {
@@ -81,6 +135,19 @@ describe('retrato do widget', () => {
     for (const k of ['status', 'mural', 'bell'] as const) {
       expect(widgetContent(source({ people: [person({ ready: { ...ALL_READY, [k]: false } })] }))).toBeNull();
     }
+  });
+
+  it('chave do par mudou: sai tudo da tela até conferir no app', () => {
+    const changed = person({ security: { state: 'changed', newKey: 'k' }, ready: { ...ALL_READY, mural: false } });
+    const got = widgetContent(source({ people: [changed] }))!;
+    // Sobra só o primeiro nome na lista de escolha; nada do humor, do recado ou do desenho.
+    expect(got).toEqual({ v: 1, estado: 'conferir', lista: [{ chave: expect.any(String), nome: 'Dany', tipo: 'namoro' }], pessoas: { [got.lista![0].chave]: { estado: 'conferir', nome: 'Dany', tipo: 'namoro' } } });
+    expect(widgetContent(source({ people: [person({ security: { state: 'ok' } })] }))!.estado).toBe('ok');
+  });
+
+  it('foto que ainda não chegou neste aparelho conta como foto', () => {
+    const away = note({ text: '', photo: undefined, photoAway: true });
+    expect(widgetContent(source({ murals: { 'uid-do-dany': [away] } }))!.recado!.foto).toBe(true);
   });
 
   it('fora da conta não sobra nada de ninguém', () => {
@@ -146,6 +213,7 @@ describe('retrato do widget', () => {
 describe('serviço do widget', () => {
   const ready = signal(false);
   const signedIn = signal(false);
+  const keys = signal('ready');
   const data = { loading: signal(true), error: signal<string | null>(null), people: signal<Person[]>([]), murals: signal<Record<string, MuralPost[]>>({}) };
   const navigateByUrl = vi.fn();
   const saved = () => mocks.save.mock.calls.map(([o]) => JSON.parse(o.json) as WidgetSnapshot);
@@ -159,6 +227,7 @@ describe('serviço do widget', () => {
     localStorage.clear();
     ready.set(false);
     signedIn.set(false);
+    keys.set('ready');
     data.loading.set(true);
     data.people.set([]);
     data.murals.set({});
@@ -166,6 +235,7 @@ describe('serviço do widget', () => {
       providers: [
         { provide: AuthService, useValue: { ready, signedIn } },
         { provide: DataService, useValue: data },
+        { provide: KeysService, useValue: { state: keys } },
         { provide: Router, useValue: { navigateByUrl } },
       ],
     });
@@ -204,6 +274,19 @@ describe('serviço do widget', () => {
     const last = saved().at(-1)!;
     expect(last.estado).toBe('sem_login');
     expect(Object.keys(last).sort()).toEqual(['cores', 'estado', 'v', 'vistoEm']);
+  });
+
+  it('sem a chave da conta (recomeçou em outro aparelho) apaga o que estava na tela', () => {
+    signedIn.set(true);
+    ready.set(true);
+    data.loading.set(false);
+    data.people.set([person()]);
+    TestBed.inject(WidgetService);
+    TestBed.tick();
+    expect(saved().at(-1)!.estado).toBe('ok');
+    keys.set('locked');
+    TestBed.tick();
+    expect(saved().at(-1)!.estado).toBe('sem_login');
   });
 
   it('tela de bloqueio começa desligada, e sair da conta desliga tudo', async () => {

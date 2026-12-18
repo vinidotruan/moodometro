@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { APP_CONFIG } from '../core/config';
+import { KeysService } from '../core/e2e/keys.service';
 import { ThemeService } from '../core/theme.service';
 import { LoginPage } from './login.page';
 
@@ -36,6 +37,7 @@ describe('LoginPage: trava dos 18 anos', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: auth },
+        { provide: KeysService, useValue: { state: () => 'ready', whenReady: async () => 'ready', backHere: async () => undefined } },
         { provide: ThemeService, useValue: { toggle: () => {}, label: () => 'Claro' } },
         { provide: Router, useValue: { url: '/', parseUrl: () => ({ queryParams: {} }), navigateByUrl: vi.fn().mockResolvedValue(true) } },
       ],
@@ -134,7 +136,11 @@ describe('LoginPage: chegou por um convite', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [{ provide: AuthService, useValue: auth }, { provide: ThemeService, useValue: { toggle: () => {}, label: () => 'Claro' } }],
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: KeysService, useValue: { state: () => 'ready', whenReady: async () => 'ready', backHere: async () => undefined } },
+        { provide: ThemeService, useValue: { toggle: () => {}, label: () => 'Claro' } },
+      ],
     });
   });
 

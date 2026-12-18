@@ -108,3 +108,31 @@ export function shakyPaths(p: readonly number[], size: number): string[] {
     return strokePath(out);
   });
 }
+
+/** Desenho que se desenha: no máximo 1,5 s no total, traço por traço, cada um pelo tamanho dele. */
+export const DRAW_IN_MAX_MS = 1500;
+const DRAW_IN_MIN_MS = 500;
+/** Quanto tempo leva cada ponto do papel percorrido (um coração do tamanho do papel dá uns 0,9 s). */
+const DRAW_IN_MS_PER_UNIT = 0.35;
+
+/** Começo e duração de cada traço, em ms. Traço curtinho (um ponto) ganha pelo menos 40 ms para não piscar. */
+export function drawInTimings(strokes: readonly DrawingStroke[]): { delay: number; dur: number }[] {
+  const lengths = strokes.map((s) => {
+    let len = 0;
+    for (let i = 2; i + 1 < s.points.length; i += 2) len += Math.hypot(s.points[i] - s.points[i - 2], s.points[i + 1] - s.points[i - 1]);
+    return len;
+  });
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const minDur = 40;
+  const budget = Math.min(DRAW_IN_MAX_MS, Math.max(DRAW_IN_MIN_MS, total * DRAW_IN_MS_PER_UNIT));
+  // Os 40 ms de cada traço saem do mesmo orçamento: o total nunca passa do limite.
+  const spare = Math.max(0, budget - minDur * strokes.length);
+  const scale = strokes.length * minDur > budget ? budget / (strokes.length * minDur) : 1;
+  let at = 0;
+  return lengths.map((len) => {
+    const dur = (minDur + (total ? (spare * len) / total : spare / strokes.length)) * scale;
+    const out = { delay: Math.round(at), dur: Math.round(dur) };
+    at += dur;
+    return out;
+  });
+}

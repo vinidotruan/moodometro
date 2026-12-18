@@ -2,6 +2,20 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
+  <!--
+    Só roda código que veio junto com o app, e só fala com os endereços desta lista: um script de fora não entra, e os dados
+    não saem. Mudou o script abaixo? O tests/seguranca/csp.test.ts mostra o sha256 novo. "wasm-unsafe-eval" é da cifragem (libsodium);
+    localhost, dos emuladores. Quem pode pôr o app num quadro (frame-ancestors) só funciona em cabeçalho: firebase.json.
+  -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'self';
+    script-src 'self' 'wasm-unsafe-eval' 'sha256-YIuYBtKDer53GmzGcGQUf8NJTRiVADa0QUIqOYW4Av8=';
+    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+    font-src 'self' https://fonts.gstatic.com;
+    img-src 'self' data: blob: https://*.scdn.co https://*.spotifycdn.com;
+    connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com
+      https://open.spotify.com https://accounts.spotify.com https://api.spotify.com http://localhost:9099 http://localhost:8080;
+    object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Moodômetro</title>
   <base href="./">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,6 +37,8 @@
       w.requestAnimationFrame(function () { if (el()) el().dataset.t = performance.now(); });
       // Rede de segurança: se o app nunca chegar (bundle não baixou), a abertura some sozinha.
       setTimeout(function () { if (el()) el().remove(); }, 12000);
+      // As fontes entram quando chegam (media="print" lá embaixo). Aqui, e não num atributo do link, que a política de segurança barra.
+      d.addEventListener('load', function (e) { if (e.target.media == 'print') e.target.media = 'all'; }, true);
     })(document, window);
   </script>
   <link rel="icon" type="image/x-icon" sizes="48x48" href="favicon.ico">
@@ -35,8 +51,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- media="print" + onload: as fontes não seguram a primeira pintura (a abertura não usa texto). -->
-  <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap">
+  <!-- media="print", trocado pelo script de cima: as fontes não seguram a primeira pintura (a abertura não usa texto). -->
+  <link rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap">
   <style>
     /* Abertura: o medidor de humor. Fica aqui, e não no styles.scss, pra pintar antes do bundle
        e das fontes. Por isso as cores são repetidas em vez de usar os tokens --mm-*.

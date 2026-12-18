@@ -4,7 +4,8 @@ const fake = vi.hoisted(() => {
   const listeners: { path: string; next: Fn; error: Fn; on: boolean }[] = [];
   const docs: Record<string, Record<string, unknown>> = {};
   const writes: [string, string, unknown?][] = [];
-  const at = (...p: unknown[]) => ({ path: p.slice(1).join('/') });
+  // `doc(collection)`: um id novo.
+  const at = (...p: unknown[]) => ({ path: p.length === 1 ? `${(p[0] as { path: string }).path}/novo` : p.slice(1).join('/') });
   const refused = { path: '' };
   const sdk = {
     doc: at,
@@ -14,7 +15,6 @@ const fake = vi.hoisted(() => {
     orderBy: () => '',
     limit: () => '',
     Timestamp: { fromMillis: (n: number) => n },
-    deleteDoc: async () => undefined,
     onSnapshot: (ref: { path: string }, ...args: unknown[]) => {
       if (typeof args[0] !== 'function') args.shift();
       const l = { path: ref.path, next: args[0] as Fn, error: args[1] as Fn, on: true };
@@ -28,6 +28,7 @@ const fake = vi.hoisted(() => {
       writes.push(['set', ref.path, data]);
     },
     updateDoc: async () => undefined,
+    deleteDoc: async (ref: { path: string }) => void writes.push(['delete', ref.path]),
     addDoc: async (ref: { path: string }, data: unknown) => void writes.push(['add', ref.path, data]),
     writeBatch: () => {
       const mine: [string, string][] = [];
@@ -46,6 +47,7 @@ vi.mock('firebase/firestore', () => fake.sdk);
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => fake.native } }));
 
 import { FirestoreBackend, pairId } from './firestore-backend';
+import { exportPublicKey, type Identity, newIdentity, ready } from '../e2e/e2e';
 
 const ID = pairId('eu', 'lu');
 const MINE = `connections/${ID}/bell/eu`;
@@ -64,12 +66,25 @@ const stamp = (iso: string) => ({ toDate: () => new Date(iso) });
 
 describe('sininho do widget', () => {
   let b: FirestoreBackend;
+  let me: Identity, lu: Identity;
+  beforeAll(async () => {
+    // O TextEncoder do jsdom devolve um Uint8Array de outro mundo, que a libsodium recusa.
+    vi.stubGlobal('TextEncoder', class { encode = (s: string) => Uint8Array.from(unescape(encodeURIComponent(s)), (c) => c.charCodeAt(0)); });
+    await ready();
+    [me, lu] = [newIdentity('eu'), newIdentity('lu')];
+  });
   const open = async (native = true) => {
     fake.native = native;
+    // Já conheço a chave dela: sem isso nada sai daqui.
+    localStorage.setItem('mm.pins.eu', JSON.stringify({ lu: exportPublicKey(lu) }));
     b = new FirestoreBackend();
-    await b.start({ uid: 'eu', name: 'Eu', username: 'eu' } as never);
-    fake.writes.length = 0;
+    await b.start({ uid: 'eu', name: 'Eu', username: 'eu' } as never, me);
+    await vi.waitFor(() => expect(active('users/eu/keys')).toHaveLength(1));
+    for (const p of ['keys', 'moodPhotos']) active(`users/eu/${p}`).at(-1)!.next({ metadata: { fromCache: false }, docs: [] });
     conn('namoro');
+    doc('publicKeys/lu', { key: exportPublicKey(lu) });
+    await settle();
+    fake.writes.length = 0;
   };
   beforeEach(() => {
     localStorage.clear();

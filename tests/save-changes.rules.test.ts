@@ -1,6 +1,7 @@
 /**
  * O Salvar de verdade (FirestoreBackend) contra o emulador, com as regras atuais:  npm run test:rules
  * O que o app ainda não carregou não pode sumir quando a pessoa salva outra coisa.
+ * O que já estava salvo está no formato antigo, aberto; o Salvar grava cifrado.
  */
 import { initializeTestEnvironment, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ vi.mock('firebase/firestore', async (original) => {
 vi.mock('../src/app/core/firebase', () => ({ firestore: async () => h.db, eraseLocalFirestore: async () => undefined }));
 
 import { FirestoreBackend } from '../src/app/core/backend/firestore-backend';
+import { account, between, publishKeys } from './contas';
 
 const CONN = 'alice_bob';
 const PARTS = ['wants', 'intimate', 'facts'] as const;
@@ -42,6 +44,7 @@ const seed = (parts: Partial<typeof SAVED>, relation = 'namoro') =>
   env.withSecurityRulesDisabled(async (ctx) => {
     const admin = ctx.firestore() as unknown as Firestore;
     const at = Timestamp.now();
+    await publishKeys(admin, ['alice', 'bob']);
     for (const uid of ['alice', 'bob']) {
       await setDoc(doc(admin, 'users', uid), { name: uid });
       await setDoc(doc(admin, 'usernames', uid), { uid, updatedAt: at });
@@ -50,13 +53,16 @@ const seed = (parts: Partial<typeof SAVED>, relation = 'namoro') =>
     for (const [part, values] of Object.entries(parts)) await setDoc(doc(admin, 'connections', CONN, part, 'alice'), { values, changed: [], updatedAt: at });
   });
 
-/** O que ficou gravado de verdade no servidor. */
+/** O que ficou gravado de verdade no servidor, como o Bob abre. */
 async function saved(part: Part): Promise<{ values: Record<string, unknown>; changed: string[] } | undefined> {
   let data: unknown;
   await env.withSecurityRulesDisabled(async (ctx) => {
     data = (await getDoc(doc(ctx.firestore() as unknown as Firestore, 'connections', CONN, part, 'alice'))).data();
   });
-  return data as never;
+  const { sealed } = (data ?? {}) as { sealed?: string };
+  if (!sealed) return data as never;
+  expect(Object.keys(data as object).sort()).toEqual(['sealed', 'updatedAt']);
+  return (await between('bob', 'alice')).open(part, { path: `connections/${CONN}/${part}/alice`, author: 'alice' }, sealed);
 }
 
 /** Abre o app como Alice, com estas partes dela ainda sem chegar. */
@@ -65,8 +71,8 @@ async function open(held: readonly Part[] = []): Promise<void> {
   db = env.authenticatedContext('alice', { email: 'alice@usuarios.moodometro.app' }).firestore() as unknown as Firestore;
   h.db = db;
   b = new FirestoreBackend();
-  await b.start({ uid: 'alice', name: 'Alice', username: 'alice' } as never);
-  await vi.waitFor(() => expect(b.people()[0]?.ready.name).toBe(true), 5000);
+  await b.start({ uid: 'alice', name: 'Alice', username: 'alice' }, await account('alice'));
+  await vi.waitFor(() => expect(b.people()[0]?.ready.name && b.people()[0].security?.state).toBe('ok'), 5000);
   if (!held.length) await vi.waitFor(() => expect(b.people()[0].ready).toMatchObject({ wants: true, facts: true }), 5000);
 }
 
@@ -138,7 +144,8 @@ describe('Salvar', () => {
 
   it('sem internet vai pra fila e, quando volta, não apaga nada', async () => {
     await seed(SAVED);
-    await open(PARTS);
+    await open();
+    await vi.waitFor(() => expect(b.people()[0].myWants).toEqual({ ...SAVED.wants, ...SAVED.intimate }), 5000);
     await disableNetwork(db);
     vi.stubGlobal('navigator', { onLine: false });
     expect(await save({ carinho: 10, sexo: 5 }, { cor: 'Verde' })).toBe('queued');
@@ -147,5 +154,15 @@ describe('Salvar', () => {
     await vi.waitFor(async () => expect((await saved('wants'))?.values).toEqual({ ...SAVED.wants, carinho: 10 }), { timeout: 8000, interval: 200 });
     expect((await saved('intimate'))?.values).toEqual({ ...SAVED.intimate, sexo: 5 });
     expect((await saved('facts'))?.values).toEqual({ ...SAVED.facts, cor: 'Verde' });
+  });
+
+  it('sem internet e sem ter carregado o que já estava salvo, avisa em vez de apagar', async () => {
+    await seed(SAVED);
+    await open(PARTS);
+    await disableNetwork(db);
+    vi.stubGlobal('navigator', { onLine: false });
+    await expect(save({ carinho: 10 })).rejects.toThrow('Ainda não carregou o que você já tinha salvo');
+    await enableNetwork(db);
+    expect((await saved('wants'))?.values).toEqual(SAVED.wants);
   });
 });

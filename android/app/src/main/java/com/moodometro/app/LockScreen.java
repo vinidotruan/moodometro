@@ -34,7 +34,7 @@ final class LockScreen {
                 if (MoodWidget.text(drawing, "em").compareTo(MoodWidget.text(note, "em")) > 0) note = null;
                 else drawing = null;
             }
-            for (String key : new String[] { "assunto", "recado", "desenho", "bloqueio", "sininho" }) out.remove(key);
+            for (String key : new String[] { "assunto", "recado", "desenho", "bloqueio", "sininho", "nome", "pessoas", "lista" }) out.remove(key);
             out.put("recadoEscondido", false).putOpt("recado", note).putOpt("desenho", drawing);
             return out;
         } catch (JSONException e) {

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- No Android 16 em diante todo widget pode ir pra tela de bloqueio, a não ser que diga que não. Este mostra o que é só da tela inicial. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.moodometro.app.WidgetEscolha"
+    android:widgetFeatures="reconfigurable"
     android:description="@string/widget_recado_sobre"
     android:initialLayout="@layout/widget_humor"
     android:minWidth="250dp"

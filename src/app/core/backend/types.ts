@@ -1,6 +1,13 @@
 import { Signal } from '@angular/core';
 import { CoupleFact, Mood, Relation } from '../../../lib/ui';
 import { AuthUser } from '../auth/auth.types';
+import type { Identity } from '../e2e/e2e';
+
+/** Erro com um texto feito pra pessoa ler: a tela mostra como está. */
+export class UserError extends Error {}
+
+/** O texto do erro, se ele foi feito pra pessoa; senão, o da tela. */
+export const errorText = (e: unknown, fallback: string) => (e instanceof UserError ? e.message : fallback);
 
 export interface WantDef {
   id: string;
@@ -75,6 +82,20 @@ export interface PersonReady {
 
 export const ALL_READY: PersonReady = { name: true, status: true, wants: true, facts: true, mural: true, bell: true };
 
+/**
+ * A chave da outra pessoa, que só o aparelho dela tem inteira.
+ *   ok        é a que eu já conhecia
+ *   waiting   ela ainda não tem (app antigo): não dá pra mandar nada
+ *   changed   mudou: pode ser aparelho novo, ou alguém se passando por ela. Só volta a mandar com o meu ok
+ */
+export interface PersonSecurity {
+  state: 'ok' | 'waiting' | 'changed';
+  /** Igual nos dois aparelhos. Se for diferente, tem alguém no meio. Com a chave mudada, já é o da nova. */
+  safetyNumber?: string;
+  /** A chave nova, que ainda espera o meu ok. */
+  newKey?: string;
+}
+
 export interface Person {
   /** uid da outra pessoa (ou código do convite, se ainda pendente). */
   id: string;
@@ -101,6 +122,8 @@ export interface Person {
   /** O meu sininho com essa pessoa, que só existe no celular. `null`: não tem. */
   bell?: Bell | null;
   ready: PersonReady;
+  /** null: ainda não sei, convite pendente ou modo demo (sem cifragem). */
+  security: PersonSecurity | null;
 }
 
 /**
@@ -123,6 +146,8 @@ export interface MuralPost {
   text: string;
   /** Foto pequena (data URL JPEG), opcional. */
   photo?: string;
+  /** Tem foto, mas ela ainda não está neste aparelho. */
+  photoAway?: boolean;
   /** Emoji em destaque, opcional: aparece grande no recado. */
   emoji?: string;
   /** Desenho em traços (lib/ui/drawing), opcional. Vem sozinho, sem texto nem foto. */
@@ -271,11 +296,29 @@ export interface Backend {
   readonly requestsReady: Signal<boolean>;
   readonly error: Signal<string | null>;
 
-  start(user: AuthUser): Promise<void>;
+  /** Meu nome. null enquanto não chegou. */
+  readonly myName: Signal<string | null>;
+  /** Meu nome já está guardado cifrado: não precisa mais ficar aberto no login. */
+  readonly nameSafe: Signal<boolean>;
+
+  /** `identity`: a chave da conta, do KeysService. null só no modo demo. */
+  start(user: AuthUser, identity: Identity | null): Promise<void>;
   stop(): void;
+  /** Espera o que ainda está indo pro servidor, no máximo `ms`. false: ainda falta. */
+  settle(ms: number): Promise<boolean>;
+  /** A chave publicada não é mais a deste aparelho. */
+  readonly keyReplaced: Signal<boolean>;
+  /**
+   * Puxar para recarregar: resolve quando o servidor respondeu e rejeita se ele não responder (sem internet).
+   * Os dados já chegam sozinhos; isto confere com o servidor e religa as escutas que caíram com erro.
+   */
+  refresh(): Promise<void>;
 
   updateDraft(patch: Partial<Omit<MyDay, 'sharedAt'>>): void;
-  shareMood(): Promise<void>;
+  /** Devolve o nome de quem eu escolhi mas só vai ver depois (sem chave, ou com a chave mudada). */
+  shareMood(): Promise<string[]>;
+  /** Aceita `key`, a chave nova que eu conferi, e manda de novo, pra ela, o que eu já tinha mandado. */
+  trustNewKey(personId: string, key: string): Promise<void>;
   /** Salva de uma vez o que eu mudei pra essa pessoa. `queued`: sem internet, vai quando ela voltar. */
   saveChanges(personId: string, changes: PersonChanges): Promise<'saved' | 'queued'>;
   renameMood(id: Mood, label: string): Promise<void>;
@@ -324,8 +367,10 @@ export interface Backend {
   report(input: ReportInput): Promise<void>;
 
   /** Apaga tudo que é meu. O login em si sai depois, pelo AuthService. */
-  deleteMyData(): Promise<void>;
-  /** Limpa o que ficou guardado neste aparelho, depois de excluir a conta. */
+  deleteMyData(user: AuthUser): Promise<void>;
+  /** Esquece rascunho, chaves conhecidas e marcas desta conta neste aparelho. */
+  forgetAccount(uid: string): void;
+  /** Limpa a cópia do banco neste aparelho, ao sair ou depois de excluir a conta. */
   forgetDevice(): Promise<void>;
 
   reset?(): void;

@@ -2,11 +2,15 @@ import type { FirebaseApp } from 'firebase/app';
 import type { Auth } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import { APP_CONFIG } from './config';
+import { storage } from './storage';
 
 /** Instâncias do Firebase criadas sob demanda (o SDK nem é baixado no modo demo). */
 let app: Promise<FirebaseApp> | undefined;
 let auth: Promise<Auth> | undefined;
 let db: Promise<Firestore> | undefined;
+let erasing: Promise<void> | undefined;
+/** Só existe quando a cópia offline do banco foi mesmo apagada. Sem a marca, ainda pode ter sobra de alguém. */
+const CLEAN_KEY = 'mm.limpo';
 
 export function firebaseApp(): Promise<FirebaseApp> {
   if (!APP_CONFIG.firebase) throw new Error('APP_CONFIG.firebase não configurado');
@@ -58,17 +62,33 @@ function limitSessionCheck(): () => void {
   };
 }
 
-/** Apaga a cópia offline do banco neste aparelho. Com o app aberto em outra aba, o navegador não deixa. */
-export async function eraseLocalFirestore(): Promise<void> {
-  if (!db) return;
-  const [instance, sdk] = await Promise.all([db, import('firebase/firestore')]);
-  db = undefined;
-  await sdk.terminate(instance);
-  await sdk.clearIndexedDbPersistence(instance).catch((e) => console.warn('[firestore] cache local', e));
+/**
+ * Apaga a cópia offline do banco neste aparelho. Com o app aberto em outra aba o navegador não deixa: aí quem
+ * apaga é a outra aba, que também percebe a saída, ou este app na próxima abertura sem ninguém logado.
+ */
+export function eraseLocalFirestore(): Promise<void> {
+  if (!db && storage.get(CLEAN_KEY, false)) return Promise.resolve();
+  erasing ??= erase().finally(() => (erasing = undefined));
+  return erasing;
 }
 
-export function firestore(): Promise<Firestore> {
+async function erase(): Promise<void> {
+  const [instance, sdk] = await Promise.all([openFirestore(), import('firebase/firestore')]);
+  db = undefined;
+  await sdk.terminate(instance);
+  await sdk.clearIndexedDbPersistence(instance);
+  storage.set(CLEAN_KEY, true);
+}
+
+export async function firestore(): Promise<Firestore> {
+  // Entrar logo depois de sair: abrir no meio da limpeza travaria os dois.
+  await erasing?.catch(() => {});
+  return openFirestore();
+}
+
+function openFirestore(): Promise<Firestore> {
   db ??= Promise.all([firebaseApp(), import('firebase/firestore')]).then(([a, sdk]) => {
+    storage.remove(CLEAN_KEY);
     // Cache persistente: o app abre com os últimos dados mesmo offline.
     const instance = sdk.initializeFirestore(a, {
       localCache: sdk.persistentLocalCache({ tabManager: sdk.persistentMultipleTabManager() }),

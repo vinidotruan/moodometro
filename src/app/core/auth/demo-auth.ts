@@ -68,6 +68,8 @@ export class DemoAuthBackend implements AuthBackend {
     this.notify(null);
   }
 
+  async hideName(): Promise<void> {}
+
   async confirmPassword(password: string): Promise<void> {
     const user = storage.get<AuthUser | null>(KEY, null);
     const acc = user ? storage.get<Record<string, DemoAccount>>(ACCOUNTS, {})[user.username] : undefined;

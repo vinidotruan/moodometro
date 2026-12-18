@@ -241,6 +241,53 @@ Regras do visual:
 - Cor e rosto estão repetidos no Android (`values/splash.xml`, `values-night/splash.xml`, `drawable/splash_icon.xml`):
   mudou num lugar, muda no outro. A parte nativa segue o claro/escuro do aparelho, não o tema salvo no app.
 
+## Puxar para recarregar (2026-12-17, pedido do Ruan)
+
+- Hoje, Pessoas e a página de cada pessoa (com o mural). Puxar do topo faz descer um cartão com o medidor da abertura em 0,4 do tamanho (`mm-pull-refresh`, em `src/lib/ui/pull-refresh/`, ligado no `shell.page.ts`).
+- Puxando, o ponteiro sai do "choroso" e anda até o "alegre". A carinha que fica embaixo dele acende. No "alegre" (80 px de puxada, já com a resistência), o 😊 cresce um pouco: soltar ali recarrega. Soltar antes, o cartão só volta.
+- Recarregando, o ponteiro varre as carinhas (900 ms em cada sentido). Quando chega, ele para no "alegre" por 0,3 s e o cartão sai em 180 ms (encolhe para 0,9 e some). Se falhar ou passar de 8 s, o cartão sai e aparece o aviso "Não deu para atualizar agora. Tenta de novo daqui a pouco.".
+- A tela não desce junto: o cartão passa por cima. Assim a barra de Salvar presa embaixo não pula.
+- O gesto só começa com a página no topo, de cima para baixo. Não conta quando o toque começa no desenho, nas barrinhas, num campo de texto ou num diálogo, nem quando o dedo vai mais para o lado (novidades). Com teclado aberto, fica desligado.
+- O "puxar" do próprio Chrome no Android (que recarregaria a página toda) fica desligado nessas telas (`overscroll-behavior-y: contain`).
+- Movimento reduzido: o cartão aparece e some no lugar, sem deslizar, com o ponteiro parado no "alegre".
+- O que recarrega: `DataService.refresh()`, do Moodômetro Dev. Até ela existir, `core/refresh.ts` espera 0,6 s e resolve (os dados já chegam sozinhos pelo banco).
+
+## Carinha diz "sim" ou "não" ao escolher o humor (2026-12-17, pedido do Ruan)
+
+- No `mm-mood-card`, no lugar da reboladinha: humor bom (alegre, animado, carente) balança a cabeça para cima e para baixo; humor ruim (choroso, cansado, irritado), de um lado para o outro. A lista é `MOOD_NOD` em `src/lib/ui/mood.ts`. Humor criado pelo usuário continua com a reboladinha.
+- 560 ms, giro em 3D (`perspective`, `rotateX` ou `rotateY`) com o eixo no "pescoço" (75% da altura), um leve crescer no começo e uma inclinação pequena no "não": parece cabeça, não a carinha deslizando.
+- Só no toque, nunca ao abrir a tela. Movimento reduzido: sem balanço.
+
+## Motions aprovados na página de motions (2026-12-17, "Perfeito gostei tudo e assim")
+
+- Token novo `--mm-spring` (mola que passa um pouco do ponto e volta). Usar só no que a pessoa segura e solta.
+- Barrinha (`mm-want-slider`):
+  - Ao segurar, a bolinha cresce 1,22× com mola e um balão escuro mostra a palavra (Bem menos, No meio, Mais…) em cima dela. O balão é `aria-hidden`, porque o leitor de tela já lê o `aria-valuetext`.
+  - O preenchimento vai de 55% a 100% da `--mm-primary-strong`, conforme o valor. Começa em 55% e não no pastel puro, que some na trilha.
+  - Num toque que pula, a barrinha desliza em 320 ms (`@property --mm-v`, em `styles.scss`).
+  - Segurar (`held`) é diferente de arrastar (`drag`): só ao arrastar o preenchimento segue o dedo sem atraso. Sem isso, o toque simples pulava.
+  - Movimento reduzido: a regra geral não alcança a bolinha nativa (`::-webkit-slider-thumb`). O componente desliga a transição dela à parte, com uma regra para cada navegador.
+- Desenho que se desenha (`mm-drawing [draw]`): só para quem recebeu, e só na primeira vez que vê.
+  - Traço por traço, cada um pelo seu tamanho, no máximo 1,5 s no total.
+  - A lista do que já foi visto guarda só uma impressão curta de cada desenho (`mm-drawings-seen`, últimos 60).
+- Recado no mural (`post-space.ts`): o novo abre o lugar dele em 240 ms e o apagado fecha em 180 ms. A primeira leva da lista aparece parada.
+  - É feito em JS, porque o balão não tem altura fixa. Por isso checa o movimento reduzido na mão: a regra global de CSS não alcança.
+- Bolinhas ao escolher o humor (`mm-mood-card`): 8 bolinhas saem da carinha junto com o "sim"/"não", em 420 ms.
+  - Uma sim, uma não, na `--mm-primary-strong` e num tom escuro do humor, porque o humor puro é pastel.
+- Tema em círculo (`ThemeService.pick`, `data-mm-vt` em `styles.scss`): o tema novo se espalha a partir da bolinha tocada, em 460 ms.
+  - A barra de abas entra no círculo junto.
+  - Sem View Transitions ou com movimento reduzido, troca na hora.
+- ✓ do "Compartilhado" (Hoje): o ✓ se desenha em 320 ms em vez de só aparecer.
+- Segurar para confirmar (`mm-hold-button`), em "Desfazer conexão". Antes, era um toque só, sem pergunta nenhuma.
+  - Encher leva 1,5 s. Toque curto avisa "Segure até encher".
+  - Teclado e leitor de tela confirmam pela janela de sempre.
+  - Movimento reduzido: enche em 3 degraus.
+  - "Excluir conta" ficou como está, porque já pede a senha.
+- Recados antigos sobem ao rolar (`animation-timeline: view()`). Navegador sem suporte mostra como sempre.
+- Foto de perfil nova entra com desfoque (`mm-avatar`), só quando a foto troca com a tela aberta, inclusive a primeira (de só a inicial para foto). A classe `fresh` fica no próprio `mm-avatar`.
+- Cartão do convite vira e mostra o link (Pessoa, convite pendente), uma vez ao abrir, com mola.
+  - Não esconde o link atrás de um toque, como na página de motions: ali seria um passo a mais para copiar.
+
 ## Movimento
 
 - O que a pessoa toca o tempo todo (abas, botões, chips) anima em até 200 ms; a pílula da aba leva 240 ms.
@@ -411,6 +458,10 @@ ligar passa por um aviso (Perfil, "Tela de bloqueio"). O assunto nunca aparece a
 - Conferido no Safari do iOS 27: o Compartilhar fica no menu de três linhas, do lado do endereço, e a opção fica em "Ver Mais".
 - Easter egg pra devs: recado no console (F12) e balão no F11, com o GitHub do autor. Webapp em `src/app/core/easter-egg.ts`,
   página em `site/ovo.js`. Os dois são iguais: mudou um, muda o outro. Fora dos apps nativos.
+
+## Contato sem a versão cifrada (2026-12-17, pedido do Orquestrador)
+- Contato sem a versão cifrada: nome 'Contato', cartão 'Ainda não atualizou o app'. Na página dele, o aviso "{nome} precisa atualizar o app" explica que nada vai até lá enquanto isso.
+- Sem movimento novo: o texto entra com o fade de 180 ms que já existe. "Contato aguardando atualização do app" ficou de fora: quebra o chip de "Quem vê", o título e o widget (20 letras).
 
 ## Histórico
 

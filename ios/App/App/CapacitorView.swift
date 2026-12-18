@@ -14,8 +14,10 @@ final class MoodometroViewController: CAPBridgeViewController {
     private var loading: NSKeyValueObservation?
 
     override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(DeviceKeysPlugin())
         bridge?.registerPluginInstance(MoodWidgetPlugin())
         bridge?.registerPluginInstance(SpotifyAppPlugin())
+
         guard let webView else { return }
         let color = UIColor(named: "SplashFundo")
         webView.backgroundColor = color

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarComponent, ButtonComponent, Mood, moodColor, MoodIconComponent } from '../../lib/ui';
 import { AskService } from '../core/ask.service';
@@ -32,7 +32,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
             <input type="file" accept="image/*" class="mm-sr-only" [disabled]="savingPhoto()" (change)="pickMyPhoto($event)" />
           </label>
           <div style="min-width:0">
-            <div class="uname">{{ u.name }}</div>
+            <div class="uname">{{ data.myName() }}</div>
             <div class="mm-muted" style="overflow:hidden;text-overflow:ellipsis">{{ '@' + u.username }}</div>
             @if (auth.isDemo) {
               <div class="mm-muted" style="font-size:var(--mm-text-xs)">Conta da demo (só neste navegador)</div>
@@ -49,7 +49,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
       <h2 class="mm-h2">Tema</h2>
       <div class="themes" role="group" aria-label="Tema">
         @for (t of theme.themes; track t.id) {
-          <button type="button" [attr.aria-pressed]="theme.theme() === t.id" [attr.data-haptic]="theme.theme() === t.id ? null : ''" (click)="theme.theme.set(t.id)">
+          <button type="button" [attr.aria-pressed]="theme.theme() === t.id" [attr.data-haptic]="theme.theme() === t.id ? null : ''" (click)="theme.pick(t.id, $any($event.currentTarget).querySelector('.swatch'))">
             <span class="swatch" aria-hidden="true" [style.background]="t.bg"><span [style.background]="t.primary"></span></span>
             <span class="tname">{{ t.label }}<small>{{ t.dark ? 'escuro' : 'claro' }}</small></span>
           </button>
@@ -72,7 +72,7 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
 
       <h2 class="mm-h2">Meus humores</h2>
       <p class="mm-muted">
-        Dá um nome do seu jeito pra cada humor. Toque na carinha pra usar uma foto sua: quem vê seu humor vê a foto.
+        Dá um nome do seu jeito pra cada humor. Toque na carinha pra usar uma foto sua: quem vê seu humor vê a foto. Ela fica guardada neste aparelho.
       </p>
       @for (m of data.moods(); track m.id) {
         <div class="mood-row">
@@ -116,11 +116,19 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
         }
       }
 
+      @if (!auth.isDemo) {
+        <h2 class="mm-h2">Sua chave</h2>
+        <p class="mm-muted">
+          O que você escreve só abre no seu aparelho e no de quem você escolhe. Pra entrar em outro aparelho, você precisa do código de recuperação.
+        </p>
+        <mm-button variant="secondary" [block]="true" (click)="newCode()">Gerar código novo</mm-button>
+      }
+
       <div style="display:flex;flex-direction:column;gap:12px;margin-top:8px">
         @if (data.canReset) {
           <mm-button variant="ghost" [block]="true" (click)="reset()">Resetar dados da demo</mm-button>
         }
-        <mm-button variant="secondary" size="lg" [block]="true" (click)="signOut()">Sair</mm-button>
+        <mm-button variant="secondary" size="lg" [block]="true" [loading]="leaving()" (click)="signOut()">Sair</mm-button>
         <a class="delete calm" [href]="privacyUrl" target="_blank" rel="noopener">Segurança e privacidade</a>
         <a class="delete" routerLink="/excluir-conta">Excluir conta</a>
       </div>
@@ -214,6 +222,7 @@ export class PerfilPage {
   private readonly ask = inject(AskService);
   private readonly router = inject(Router);
 
+  protected readonly initial = computed(() => (this.data.myName() || '?').charAt(0).toUpperCase());
   protected readonly savingPhoto = signal(false);
   protected readonly moodColor = moodColor;
   protected readonly privacyUrl = PRIVACY_URL;
@@ -305,8 +314,24 @@ export class PerfilPage {
     }
   }
 
+  protected newCode(): void {
+    if (!confirm('Gerar um código novo? O antigo para de funcionar quando você terminar.')) return;
+    void this.router.navigate(['/chave'], { queryParams: { trocar: 1 } });
+  }
+
+  protected readonly leaving = signal(false);
+
   protected async signOut(): Promise<void> {
-    await this.auth.signOut();
-    await this.router.navigateByUrl('/entrar');
+    if (!this.auth.isDemo && !confirm('Sair apaga a chave deste aparelho. Pra entrar de novo, você vai precisar da senha e do código de recuperação. Você tem o código guardado?')) return;
+    this.leaving.set(true);
+    try {
+      if (!(await this.data.signOut())) {
+        if (!confirm('Tem coisa que você salvou e ainda não foi enviada, por falta de internet. Se sair agora, ela se perde. Sair mesmo assim?')) return;
+        await this.data.signOut(true);
+      }
+      await this.router.navigateByUrl('/entrar');
+    } finally {
+      this.leaving.set(false);
+    }
   }
 }

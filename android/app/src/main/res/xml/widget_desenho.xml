@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.moodometro.app.WidgetEscolha"
+    android:widgetFeatures="reconfigurable"
     android:description="@string/widget_desenho_sobre"
     android:initialLayout="@layout/widget_humor"
     android:minWidth="110dp"
