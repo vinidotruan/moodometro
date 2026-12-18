@@ -124,7 +124,7 @@ describe('o que já chegou (Firestore)', () => {
   it('quem ainda usa a versão antiga aparece sem nome e sem humor, e ninguém tenta ler o que está aberto', () => {
     list(CONNS, conn('namoro'));
     luWithoutKey();
-    expect(b.people()[0]).toMatchObject({ name: 'Contato', mood: null, moodPhoto: null, topic: null, security: { state: 'waiting' } });
+    expect(b.people()[0]).toMatchObject({ name: 'Alguém sem a versão nova', mood: null, moodPhoto: null, topic: null, security: { state: 'waiting' } });
     for (const p of ['users/lu', 'statuses/lu']) expect(active(p)).toEqual([]);
   });
 
@@ -135,7 +135,7 @@ describe('o que já chegou (Firestore)', () => {
     expect(ready()).toEqual({ name: false, status: false, wants: false, facts: false, mural: false, bell: true });
 
     doc(NAME, null);
-    expect(b.people()[0].name).toBe('Contato');
+    expect(b.people()[0].name).toBe('Alguém sem a versão nova');
     expect(ready()).toEqual({ name: true, status: false, wants: false, facts: false, mural: false, bell: true });
 
     doc(MOOD, null);
@@ -199,7 +199,7 @@ describe('o que já chegou (Firestore)', () => {
     deny(FRIEND_WALL);
     for (const part of ['wants', 'intimate', 'facts']) for (const who of ['eu', 'lu']) deny(`connections/${ID}/${part}/${who}`);
     expect(ready()).toEqual({ name: true, status: true, wants: true, facts: true, mural: true, bell: true });
-    expect(b.people()[0].name).toBe('Contato');
+    expect(b.people()[0].name).toBe('Alguém sem a versão nova');
   });
 
   it('dado do cache já vale, mesmo sem o servidor', () => {
