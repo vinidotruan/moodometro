@@ -322,7 +322,7 @@ export class PerfilPage {
   protected readonly leaving = signal(false);
 
   protected async signOut(): Promise<void> {
-    if (!this.auth.isDemo && !confirm('Sair apaga a chave deste aparelho. Pra entrar de novo, você vai precisar da senha e do código de recuperação. Você tem o código guardado?')) return;
+    if (!this.auth.isDemo && !confirm('Sair apaga a chave deste aparelho. Pra entrar de novo, você vai precisar do código. Não achou ele? Gera um novo no Perfil antes de sair.')) return;
     this.leaving.set(true);
     try {
       if (!(await this.data.signOut())) {

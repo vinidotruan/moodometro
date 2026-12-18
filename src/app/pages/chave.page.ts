@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
 import { ButtonComponent, SkeletonComponent, SkeletonGroupComponent } from '../../lib/ui';
 import { returnPath } from '../core/auth/auth.guard';
 import { AuthService } from '../core/auth/auth.service';
@@ -13,7 +14,7 @@ import { ToastService } from '../core/toast.service';
 
 /**
  * A chave da conta. Três situações:
- *   conta sem chave (nova, ou de antes da cifragem)  mostra o código e só segue depois de conferir que foi guardado
+ *   conta sem chave (nova, ou de antes da cifragem)  mostra o código uma vez; "Já guardei" segue direto, sem conferir
  *   conta com chave, aparelho sem                    pede o código, ou recomeça do zero
  *   ?trocar=1, vindo do Perfil                       código novo, mesma chave
  */
@@ -24,40 +25,27 @@ import { ToastService } from '../core/toast.service';
   template: `
     <main class="mm-page wrap">
       @if (fresh(); as f) {
-        @if (!checking()) {
-          <h1 class="mm-h1">Guarda este código</h1>
-          <p>O que você escreve vai embaralhado pro banco de dados. Só você e quem você escolhe conseguem abrir.</p>
-          <p>O código abre a sua conta em outro aparelho. <strong>Sem ele e sem este aparelho, ninguém recupera o que você escreveu.</strong></p>
-          <ol class="code" aria-label="Código de recuperação">
-            @for (g of groups(); track $index) { <li>{{ g }}</li> }
-          </ol>
-          <p class="mm-muted">Anota num papel ou salva no gerenciador de senhas. Não manda pra ninguém.</p>
-          @if (changing()) {
-            <p class="mm-muted">O código antigo para de funcionar quando você terminar.</p>
-          }
-          @if (onSite) {
-            <p class="mm-muted">Aqui no site, a chave fica guardada neste navegador. Em computador dos outros, sai da conta quando terminar.</p>
-          }
-          <mm-button variant="secondary" [block]="true" (click)="copy(f.code)">Copiar código</mm-button>
-          <mm-button size="lg" [block]="true" (click)="startCheck()">Já guardei</mm-button>
-        } @else {
-          <h1 class="mm-h1">Confere se guardou</h1>
-          <p>Olha no lugar onde você guardou e digita estas duas partes.</p>
-          <form (submit)="$event.preventDefault(); finish(a.value, b.value)">
-            <div class="pair">
-              <label class="field">
-                <span>{{ asked()[0] + 1 }}ª parte</span>
-                <input #a class="mm-input part" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required [disabled]="busy()" />
-              </label>
-              <label class="field">
-                <span>{{ asked()[1] + 1 }}ª parte</span>
-                <input #b class="mm-input part" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required [disabled]="busy()" />
-              </label>
-            </div>
-            <p class="err" role="alert">{{ error() }}</p>
-            <mm-button type="submit" size="lg" [block]="true" [loading]="busy()">Confirmar</mm-button>
-          </form>
-          <mm-button variant="ghost" [block]="true" [disabled]="busy()" (click)="seeAgain()">Ver o código de novo</mm-button>
+        <div class="hero" aria-hidden="true">😊<span class="badge">🔑</span></div>
+        <h1 class="mm-h1 center">Sua chavinha 🔑</h1>
+        <p class="center">Este código abre a sua conta se você trocar de celular ou entrar por outro aparelho.</p>
+        <ol class="code" aria-label="Código de recuperação">
+          @for (g of groups(); track $index) { <li>{{ g }}</li> }
+        </ol>
+        <p class="mm-muted center">Guarda num cantinho seu: no gerenciador de senhas ou num papel. É só seu, ninguém do Moodômetro vai pedir.</p>
+        @if (changing()) {
+          <p class="mm-muted center">O código antigo para de funcionar quando você terminar.</p>
+        }
+        @if (onSite) {
+          <p class="mm-muted center">Aqui no site, a chave fica guardada neste navegador. Em computador dos outros, sai da conta quando terminar.</p>
+        }
+        <div class="pair">
+          <mm-button variant="secondary" size="lg" [block]="true" (click)="copy(f.code)">Copiar código</mm-button>
+          <mm-button variant="secondary" size="lg" [block]="true" (click)="download(f.code)">Baixar código</mm-button>
+        </div>
+        <p class="err" role="alert">{{ error() }}</p>
+        <mm-button size="lg" [block]="true" [loading]="busy()" (click)="finish()">Já guardei</mm-button>
+        @if (!changing()) {
+          <p class="mm-muted center">Esqueceu de guardar? Dá pra gerar outro no Perfil.</p>
         }
       } @else if (restarting()) {
         <h1 class="mm-h1">Começar do zero</h1>
@@ -119,10 +107,27 @@ import { ToastService } from '../core/toast.service';
     p { margin: 0; }
     form, .wait { display: flex; flex-direction: column; gap: var(--mm-space-3); }
     ul { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--mm-space-2); font-size: var(--mm-text-sm); }
+    /* Carinha alegre segurando a chavinha: o código é um presente, não um alerta. */
+    .hero {
+      position: relative; align-self: center; display: grid; place-items: center; width: 96px; height: 96px; margin-top: var(--mm-space-2);
+      border-radius: 50%; background: var(--mm-mood-alegre); font-size: 50px; line-height: 1;
+    }
+    .badge {
+      position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 40px; height: 40px;
+      border-radius: 50%; background: var(--mm-surface); box-shadow: var(--mm-shadow-md); font-size: 22px;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .hero { animation: mm-hero-in 420ms var(--mm-ease) both; }
+      .badge { animation: mm-badge-in 420ms 220ms var(--mm-ease) both; }
+    }
+    @keyframes mm-hero-in { from { opacity: 0; transform: scale(0.85); } }
+    @keyframes mm-badge-in { from { opacity: 0; transform: rotate(-30deg) scale(0.6); } }
+    /* Bilhetinho tracejado: blocos de 4 fáceis de copiar à mão. */
     .code {
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--mm-space-3); margin: 0; padding: var(--mm-space-4); list-style: none;
-      border-radius: var(--mm-radius-md); background: var(--mm-surface); border: var(--mm-border-width) solid var(--mm-card-border);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.125rem; font-weight: 700; text-align: center;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--mm-space-3); margin: 0; padding: var(--mm-space-4) var(--mm-space-3); list-style: none;
+      border-radius: var(--mm-radius-md); border: 2px dashed color-mix(in srgb, var(--mm-text-muted) 40%, transparent);
+      background: color-mix(in srgb, var(--mm-surface-raised) 55%, transparent);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.125rem; font-weight: 700; letter-spacing: 0.06em; text-align: center;
       user-select: all; -webkit-user-select: all;
     }
     .pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--mm-space-3); }
@@ -154,9 +159,6 @@ export class ChavePage {
   protected readonly changing = computed(() => this.trocar() === '1' && this.keys.state() === 'ready' && !this.auth.isDemo);
   protected readonly fresh = signal<FreshKey | null>(null);
   protected readonly groups = computed(() => this.fresh()?.code.split('-') ?? []);
-  protected readonly checking = signal(false);
-  /** Quais partes do código a pessoa tem que digitar de volta. */
-  protected readonly asked = signal<[number, number]>([0, 4]);
   protected readonly restarting = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -223,27 +225,10 @@ export class ChavePage {
     }
   }
 
-  protected startCheck(): void {
-    const first = Math.floor(Math.random() * 4);
-    this.asked.set([first, 4 + Math.floor(Math.random() * 4)]);
-    this.copied.set('');
-    this.error.set('');
-    this.checking.set(true);
-  }
-
-  protected seeAgain(): void {
-    this.error.set('');
-    this.checking.set(false);
-  }
-
-  protected async finish(a: string, b: string): Promise<void> {
+  /** Pedido do Ruan (18/12): confia na pessoa. Sem digitar partes do código de volta. */
+  protected async finish(): Promise<void> {
     const fresh = this.fresh();
     if (!fresh || this.busy()) return;
-    const typed = [a, b].map(readable);
-    if (!this.asked().every((g, i) => readable(this.groups()[g]) === typed[i])) {
-      this.error.set('Não bateu com o código. Confere onde você guardou?');
-      return;
-    }
     this.busy.set(true);
     this.error.set('');
     const changing = this.changing();
@@ -311,6 +296,27 @@ export class ChavePage {
     }
   }
 
+  /** No app abre o compartilhar (Notas, gerenciador de senhas, Arquivos); no site baixa um .txt. */
+  protected async download(code: string): Promise<void> {
+    const text = `Código de recuperação do Moodômetro: ${code}\nEle abre a sua conta em outro aparelho. Guarda só pra você.`;
+    try {
+      if (Capacitor.isNativePlatform()) {
+        await Share.share({ title: 'Código do Moodômetro', text, dialogTitle: 'Guardar código' });
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([text + '\n'], { type: 'text/plain;charset=utf-8' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'codigo-moodometro.txt' });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.copied.set('Arquivo baixado. Guarda num lugar seguro.');
+    } catch (e) {
+      // Fechar o compartilhar sem escolher não é erro.
+      if (!/cancel/i.test(String((e as Error)?.message ?? e))) this.copied.set('Não deu pra baixar aqui. Copia o código.');
+    }
+  }
+
   protected async leave(): Promise<void> {
     await this.data.signOut(true);
     await this.router.navigateByUrl('/entrar');
@@ -323,5 +329,3 @@ export class ChavePage {
   }
 }
 
-/** Como a pessoa pode ter copiado: minúscula, O no lugar de 0, I ou L no lugar de 1. */
-const readable = (part: string) => part.toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
