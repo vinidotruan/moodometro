@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import type * as FS from 'firebase/firestore';
 import { Mood, Relation } from '../../../lib/ui';
 import { isDrawing } from '../../../lib/ui/drawing/drawing';
+import { STREAK_LOOKBACK_DAYS, STREAK_PAUSE_MAX_DAYS } from '../../../lib/ui/foguinho/foguinho';
 import { pendingNameKey, restartKey } from '../account-storage';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { APP_CONFIG, documentUrl } from '../config';
@@ -30,6 +31,8 @@ interface ConnDoc {
   members: string[];
   relation: Relation;
   confirmedBy: Record<string, boolean>;
+  /** Pausa do foguinho: só datas e quem pausou. */
+  streakPause?: { from: FS.Timestamp | null; until: FS.Timestamp | null; by: string };
 }
 /** O que vai no humor que cada pessoa escolhida recebe. */
 interface SharedMood {
@@ -150,6 +153,8 @@ interface Profile {
 
 type Unsub = () => void;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Foguinho: no máximo isso de recados lidos por mural (só data e autor). */
+const STREAK_READ_MAX = 400;
 const INVITE_TTL_MS = 7 * DAY_MS;
 const RECHECK_MS = 700;
 
@@ -386,6 +391,7 @@ export class FirestoreBackend implements Backend {
         bell: bells[id] ?? null,
         ready,
         security: keyed ? this.securityOf(other) : null,
+        streakPause: c.streakPause ? { from: c.streakPause.from?.toMillis() ?? Date.now(), until: c.streakPause.until?.toMillis() ?? Date.now() } : null,
       };
     });
 
@@ -2218,6 +2224,42 @@ export class FirestoreBackend implements Backend {
     if (pic) this.session.fresh.delete(`${connId}/${pic}`);
     if (pic && this.myPicFor(connId) !== pic && !notes.some((n) => n !== post && picOf(n) === pic)) batch.delete(this.passingRef(connId, pic));
     await this.track(batch.commit());
+  }
+
+  /** Foguinho: só a data e o autor de cada recado; o conteúdo cifrado nem é aberto. */
+  async muralDates(personId: string): Promise<{ mine: number[]; theirs: number[] }> {
+    const { query, where, orderBy, limit, getDocs, Timestamp } = this.sdk;
+    const connId = pairId(this.uid, personId);
+    const conn = this.connections()[connId];
+    const out = { mine: [] as number[], theirs: [] as number[] };
+    if (!conn || !bothConfirmed(conn)) return out;
+    const since = Timestamp.fromMillis(Date.now() - STREAK_LOOKBACK_DAYS * DAY_MS);
+    const walls = [this.muralCol(connId, true), ...(connIntimateOpen(conn) ? [this.muralCol(connId, false)] : [])];
+    for (const wall of walls) {
+      try {
+        const snap = await getDocs(query(wall, where('createdAt', '>=', since), orderBy('createdAt', 'desc'), limit(STREAK_READ_MAX)));
+        snap.forEach((d) => {
+          const data = d.data() as Pick<MuralDoc, 'author' | 'createdAt'>;
+          const at = data.createdAt?.toMillis();
+          if (at) (data.author === this.uid ? out.mine : out.theirs).push(at);
+        });
+      } catch {
+        // Sem a leitura, o foguinho conta com os recados que já estão na tela.
+      }
+    }
+    return out;
+  }
+
+  /** Pausar: começa agora e vai até `days` dias pelo relógio do aparelho (as regras conferem o teto, com 1 h de folga). Retomar (0): fecha a pausa agora, sem mexer no início. */
+  async pauseStreak(personId: string, days: number): Promise<void> {
+    const { doc, updateDoc, serverTimestamp, Timestamp } = this.sdk;
+    const ref = doc(this.db, 'connections', pairId(this.uid, personId));
+    const d = Math.max(0, Math.min(STREAK_PAUSE_MAX_DAYS, Math.round(days)));
+    const cur = this.connections()[ref.id]?.streakPause;
+    const streakPause = d
+      ? { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + d * DAY_MS), by: this.uid }
+      : { from: cur?.from ?? serverTimestamp(), until: serverTimestamp(), by: this.uid };
+    await this.track(updateDoc(ref, { streakPause, updatedAt: serverTimestamp() }));
   }
 
   /** Apaga os meus recados dessa conexão, os do namoro e os da amizade (as regras sempre deixam o autor ler e apagar os seus). */

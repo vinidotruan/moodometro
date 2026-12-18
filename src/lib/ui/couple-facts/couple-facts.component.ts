@@ -91,10 +91,10 @@ let nextId = 0;
               <div class="row" [class.wide]="track(f, theirs()) || track(f, mine())">
                 <dt><span aria-hidden="true">{{ f.emoji }}</span> {{ f.label }}</dt>
                 <dd><span class="who">{{ partnerName() }}</span> 
-                  @if (track(f, theirs()); as t) { <mm-spotify-track [trackId]="t" /> } @else { <span [class.none]="!theirs()[f.id]">{{ theirs()[f.id] || 'Ainda não contou' }}</span> }
+                  @if (track(f, theirs()); as t) { <mm-spotify-track [trackId]="t" /> } @else { <span [class.none]="!theirs()[f.id]">{{ theirs()[f.id] || 'Em branco por enquanto' }}</span> }
                 </dd>
                 <dd><span class="who">Você</span> 
-                  @if (track(f, mine()); as t) { <mm-spotify-track [trackId]="t" /> } @else { <span [class.none]="!mine()[f.id]">{{ mine()[f.id] || 'Ainda não contou' }}</span> }
+                  @if (track(f, mine()); as t) { <mm-spotify-track [trackId]="t" /> } @else { <span [class.none]="!mine()[f.id]">{{ mine()[f.id] || 'Em branco por enquanto' }}</span> }
                 </dd>
               </div>
             }

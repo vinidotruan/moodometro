@@ -20,13 +20,13 @@ describe('mm-wants-today', () => {
   it('nada salvo: avisa que ainda não marcou', () => {
     const { el } = criar({ values: {} });
     expect(el.querySelector('h2')?.textContent).toBe('O que Dany quer');
-    expect(el.textContent).toContain('Dany ainda não marcou as barrinhas. Quando marcar, aparece aqui.');
+    expect(el.textContent).toContain('Quando Dany marcar as barrinhas, elas aparecem aqui.');
   });
 
   it('carregando: esqueleto, nunca a frase de vazio', () => {
     const { el } = criar({ values: {}, loading: true });
     expect(el.querySelectorAll('mm-skeleton').length).toBeGreaterThan(0);
-    expect(el.textContent).not.toContain('ainda não marcou');
+    expect(el.textContent).not.toContain('Quando Dany marcar');
     expect(el.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
   });
 

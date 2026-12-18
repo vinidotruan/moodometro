@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { ButtonComponent } from '../button/button.component';
 import { DrawingComponent } from '../drawing/drawing.component';
+import { FoguinhoComponent } from '../foguinho/foguinho.component';
+import { Streak, STREAK_PAUSE_MAX_DAYS, streakLine } from '../foguinho/foguinho';
 import { pending, SkeletonComponent, SkeletonGroupComponent } from '../skeleton/skeleton.component';
 import { postSpace } from './post-space';
 
@@ -56,7 +58,7 @@ let nextId = 0;
  */
 @Component({
   selector: 'mm-mural',
-  imports: [ButtonComponent, DrawingComponent, SkeletonComponent, SkeletonGroupComponent],
+  imports: [ButtonComponent, DrawingComponent, FoguinhoComponent, SkeletonComponent, SkeletonGroupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="box" [attr.aria-labelledby]="id + '-t'">
@@ -65,8 +67,33 @@ let nextId = 0;
           <path d="M12 20s-7-4.4-7-9.5A4 4 0 0 1 12 8a4 4 0 0 1 7 2.5C19 15.6 12 20 12 20z" />
         </svg>
         <h2 class="title" [id]="id + '-t'">{{ title() }}</h2>
+        @if (streak(); as s) {
+          <span class="fogo" [class.off]="!s.days" [attr.title]="'Dias seguidos com algo dos dois'">
+            <mm-foguinho [state]="s.state" [size]="30" />
+            @if (s.days) { <b>{{ s.days }}</b><span class="sr"> dias seguidos</span> }
+          </span>
+        }
         <span class="hint">só vocês dois veem</span>
       </header>
+      @if (streak(); as s) {
+        <p class="streak" aria-live="polite">
+          {{ streakText() }}
+          @if (s.state === 'pausada') {
+            <button type="button" class="link" (click)="pauseStreak.emit(0)">Retomar agora</button>
+          } @else if (s.days && !pausing()) {
+            <button type="button" class="link" (click)="pausing.set(true)">Pausar</button>
+          }
+        </p>
+        @if (pausing()) {
+          <div class="pause" role="group" aria-label="Pausar o foguinho">
+            <span>Pausar por</span>
+            @for (d of pauseDays; track d) {
+              <button type="button" class="chip" (click)="pausing.set(false); pauseStreak.emit(d)">{{ d === 1 ? '1 dia' : d + ' dias' }}</button>
+            }
+            <button type="button" class="link" (click)="pausing.set(false)">Agora não</button>
+          </div>
+        }
+      }
 
       <form class="composer" (submit)="$event.preventDefault(); send()">
         <label class="sr" [attr.for]="id + '-x'">Recado pro mural</label>
@@ -114,6 +141,10 @@ let nextId = 0;
           </div>
         </div>
       </form>
+      @if (thanks(); as t) {
+        <!-- Depois de postar: um agradecimento curto e quente, que some sozinho. -->
+        <p class="thanks" role="status"><span class="beat" aria-hidden="true">💜</span>{{ t }}</p>
+      }
 
       @if (loading()) {
         <!-- O campo de escrever já funciona; só os recados ainda não chegaram. -->
@@ -124,7 +155,7 @@ let nextId = 0;
           </mm-skeleton-group>
         </div>
       } @else if (notes().length === 0) {
-        <p class="empty" [class.arrive]="state.late()">Nada por aqui ainda. Deixa o primeiro recado.</p>
+        <p class="empty" [class.arrive]="state.late()">Espaço livre pro primeiro recado de vocês 💜</p>
       } @else {
         <ul class="notes" [class.arrive]="state.late()">
           @for (n of shown(); track n.id) {
@@ -199,10 +230,16 @@ let nextId = 0;
       background: var(--mm-surface); padding: var(--mm-space-5); box-shadow: var(--mm-shadow-md);
       display: flex; flex-direction: column; gap: var(--mm-space-4);
     }
-    header { display: flex; align-items: center; gap: var(--mm-space-2); color: var(--mm-text); }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-1) var(--mm-space-2); color: var(--mm-text); }
     header svg { color: var(--mm-primary-strong); flex-shrink: 0; }
-    .title { margin: 0; font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: var(--mm-text-md); }
-    .hint { margin-left: auto; font-size: var(--mm-text-xs); color: var(--mm-text-muted); text-align: right; }
+    .title { margin: 0; font-family: var(--mm-font-heading); font-weight: var(--mm-weight-heading); font-size: var(--mm-text-md); white-space: nowrap; }
+    .hint { margin-left: auto; font-size: var(--mm-text-xs); color: var(--mm-text-muted); text-align: right; white-space: nowrap; }
+    .fogo { display: inline-flex; align-items: center; gap: 2px; padding: 1px 10px 1px 2px; border-radius: var(--mm-radius-pill, 999px); background: var(--mm-surface-raised); font-size: var(--mm-text-sm); }
+    .fogo.off { padding-right: 2px; }
+    .streak { margin: calc(var(--mm-space-2) * -1) 0 0; font-size: var(--mm-text-sm); color: var(--mm-text-muted); }
+    .link { border: 0; background: none; padding: 0 0 0 var(--mm-space-1); min-height: 32px; font: inherit; color: var(--mm-primary-strong); text-decoration: underline; cursor: pointer; }
+    .pause { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-2); font-size: var(--mm-text-sm); color: var(--mm-text-muted); }
+    .chip { border: 1px solid var(--mm-card-border, transparent); background: var(--mm-surface-raised); color: var(--mm-text); border-radius: 999px; padding: 6px 12px; min-height: 36px; font: inherit; cursor: pointer; }
     .composer { display: flex; flex-direction: column; gap: var(--mm-space-2); }
     .composer textarea { resize: none; min-height: 64px; background: var(--mm-bg); box-shadow: none; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mm-space-3); }
@@ -305,6 +342,14 @@ let nextId = 0;
     .note.wait .text, .note.wait .meta { display: block; }
     .arrive { animation: arrive 180ms var(--mm-ease); }
     @keyframes arrive { from { opacity: 0; } }
+    .thanks {
+      display: flex; align-items: center; gap: var(--mm-space-2); margin: 0; font-size: 0.9rem; font-weight: 600; color: var(--mm-text);
+      animation: thanks 2400ms var(--mm-ease) both;
+    }
+    .thanks .beat { display: inline-block; animation: beat 700ms var(--mm-ease) 120ms 2; }
+    @keyframes thanks { 0% { opacity: 0; transform: translateY(4px); } 12%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+    @keyframes beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.35); } 60% { transform: scale(0.95); } }
+    @media (prefers-reduced-motion: reduce) { .thanks, .thanks .beat { animation: none; } }
   `,
 })
 export class MuralComponent {
@@ -312,6 +357,16 @@ export class MuralComponent {
   readonly notes = input<readonly MuralNote[]>([]);
   readonly partnerName = input('');
   readonly title = input('Mural de vocês');
+  /** Foguinho: dias seguidos com algo dos dois. null: não mostra. */
+  readonly streak = input<Streak | null>(null);
+  /** Pausar o foguinho por N dias; 0 retoma. */
+  readonly pauseStreak = output<number>();
+  protected readonly pausing = signal(false);
+  protected readonly pauseDays = [1, 3, STREAK_PAUSE_MAX_DAYS];
+  protected readonly streakText = computed(() => {
+    const s = this.streak();
+    return s ? streakLine(s, this.partnerName()) : '';
+  });
   readonly placeholder = input('Deixa um recado…');
   readonly maxLength = input(280);
   /** Quantos aparecem antes do "Ver todos". */
@@ -342,6 +397,9 @@ export class MuralComponent {
   readonly report = output<string>();
 
   protected readonly id = `mm-mural-${nextId++}`;
+  protected readonly thanks = signal<string | null>(null);
+  private thanksTimer?: ReturnType<typeof setTimeout>;
+  private readonly cleanup = inject(DestroyRef).onDestroy(() => clearTimeout(this.thanksTimer));
   protected readonly draft = signal('');
   protected readonly pick = signal<string | null>(null);
   protected readonly all = signal(false);
@@ -410,6 +468,14 @@ export class MuralComponent {
     const file = el.files?.[0];
     el.value = '';
     if (file) this.pickPhoto.emit(file);
+  }
+
+  /** O recado foi: um agradecimento curto aparece e some sozinho. */
+  celebrate(): void {
+    const name = this.partnerName();
+    this.thanks.set(name ? `Recado deixado. ${name} vai ver com carinho` : 'Recado deixado com carinho');
+    clearTimeout(this.thanksTimer);
+    this.thanksTimer = setTimeout(() => this.thanks.set(null), 2400);
   }
 
   /** O envio falhou: o que a pessoa escreveu volta pro campo, se ela ainda não começou outro recado. */

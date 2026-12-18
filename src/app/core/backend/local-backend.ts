@@ -1,4 +1,5 @@
 import { computed, isDevMode, signal } from '@angular/core';
+import { STREAK_PAUSE_MAX_DAYS } from '../../../lib/ui/foguinho/foguinho';
 import { Mood, Relation } from '../../../lib/ui';
 import { isDrawing } from '../../../lib/ui/drawing/drawing';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
@@ -326,6 +327,19 @@ export class LocalBackend implements Backend {
 
   async deleteMuralPost(personId: string, postId: string): Promise<void> {
     for (const wall of WALLS) this.eachMural(personId, wall, (notes) => notes.filter((m) => !(m.id === postId && m.mine)));
+  }
+
+  async muralDates(personId: string): Promise<{ mine: number[]; theirs: number[] }> {
+    const all = WALLS.flatMap((wall) => this.state()[wall][personId] ?? []);
+    const at = (m: MuralPost) => (m.createdAt ? Date.parse(m.createdAt) : Date.now());
+    return { mine: all.filter((m) => m.mine).map(at), theirs: all.filter((m) => !m.mine).map(at) };
+  }
+
+  async pauseStreak(personId: string, days: number): Promise<void> {
+    const now = Date.now();
+    const d = Math.max(0, Math.min(STREAK_PAUSE_MAX_DAYS, Math.round(days)));
+    const cur = this.state().people.find((p) => p.id === personId)?.streakPause;
+    this.patchPerson(personId, { streakPause: d ? { from: now, until: now + d * 86_400_000 } : { from: cur?.from ?? now, until: now } });
   }
 
   private eachMural(personId: string, wall: (typeof WALLS)[number], fn: (notes: MuralPost[]) => MuralPost[]): void {

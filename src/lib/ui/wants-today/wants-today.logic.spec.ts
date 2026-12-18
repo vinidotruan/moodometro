@@ -70,9 +70,9 @@ describe('frases do cartão', () => {
 
   it('o que falta vira uma linha só', () => {
     const c = montarCartao('Dany', NAMORO, { carinho: 90, comida: 50 }, false);
-    expect(c.faltam).toBe('Ainda sem marcar: Atenção / conversa.');
+    expect(c.faltam).toBe('Sem marcar hoje: Atenção / conversa.');
     expect(c.lista.map((l) => l.id)).toEqual(['comida']);
-    expect(montarCartao('Dany', NAMORO, { carinho: 90 }, false).faltam).toBe('Ainda sem marcar: Atenção / conversa, Comida.');
+    expect(montarCartao('Dany', NAMORO, { carinho: 90 }, false).faltam).toBe('Sem marcar hoje: Atenção / conversa, Comida.');
   });
 
   it('tudo marcado e tudo no meio', () => {
@@ -86,7 +86,7 @@ describe('frases do cartão', () => {
   it('parte marcada e no meio', () => {
     const c = montarCartao('Dany', NAMORO, { carinho: 50 }, false);
     expect(texto(c)).toBe('O que Dany marcou hoje ficou no meio.');
-    expect(c.faltam).toBe('Ainda sem marcar: Atenção / conversa, Comida.');
+    expect(c.faltam).toBe('Sem marcar hoje: Atenção / conversa, Comida.');
   });
 
   it('para menos: avisa que vale pra hoje', () => {

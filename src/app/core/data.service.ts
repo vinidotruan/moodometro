@@ -170,6 +170,8 @@ export class DataService {
   };
   reactToMuralPost = (personId: string, postId: string, emoji: string | null) => this.backend.reactToMuralPost(personId, postId, emoji);
   deleteMuralPost = (personId: string, postId: string) => this.backend.deleteMuralPost(personId, postId);
+  muralDates = (personId: string) => this.backend.muralDates(personId);
+  pauseStreak = (personId: string, days: number) => this.backend.pauseStreak(personId, days);
   createInvite = (label: string, relation: Relation) => this.backend.createInvite(label, relation);
   // O link do convite pode ser a primeira tela, logo depois do cadastro: espera o banco abrir e o meu perfil existir.
   readInvite = async (code: string) => {

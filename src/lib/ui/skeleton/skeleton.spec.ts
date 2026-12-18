@@ -173,7 +173,7 @@ describe('peças esperando os dados', () => {
     f.componentRef.setInput('statusLoading', true);
     f.detectChanges();
     expect(el(f).textContent).not.toContain('…');
-    expect(el(f).textContent).not.toContain('Ainda não marcou');
+    expect(el(f).textContent).not.toContain('Sem humor marcado');
     expect(el(f).querySelector('.card')!.getAttribute('aria-busy')).toBe('true');
 
     f.componentRef.setInput('nameLoading', false);
@@ -181,7 +181,7 @@ describe('peças esperando os dados', () => {
     f.componentRef.setInput('name', 'Dany');
     f.detectChanges();
     expect(el(f).textContent).toContain('Dany');
-    expect(el(f).textContent).toContain('Ainda não marcou o humor hoje');
+    expect(el(f).textContent).toContain('Sem humor marcado hoje');
     expect(el(f).querySelector('mm-skeleton')).toBeNull();
     expect(el(f).querySelector('.card')!.hasAttribute('aria-busy')).toBe(false);
   });
@@ -225,11 +225,11 @@ describe('peças esperando os dados', () => {
     const f = TestBed.createComponent(MuralComponent);
     f.componentRef.setInput('loading', true);
     f.detectChanges();
-    expect(el(f).textContent).not.toContain('Nada por aqui ainda');
+    expect(el(f).textContent).not.toContain('Espaço livre pro primeiro recado');
     expect(el(f).querySelector('textarea')!.disabled).toBe(false);
     expect(el(f).querySelectorAll('[role="status"]').length).toBe(1);
     f.componentRef.setInput('loading', false);
     f.detectChanges();
-    expect(el(f).textContent).toContain('Nada por aqui ainda');
+    expect(el(f).textContent).toContain('Espaço livre pro primeiro recado');
   });
 });

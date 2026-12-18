@@ -93,7 +93,7 @@ describe('cartão da pessoa com foto', () => {
     const naoDeixou = card({ mood: null, def: null });
     expect(naoMarcou.querySelector('img')).toBeNull();
     expect(naoMarcou.innerHTML).toBe(naoDeixou.innerHTML);
-    expect(naoMarcou.textContent).toContain('Ainda não marcou o humor hoje');
+    expect(naoMarcou.textContent).toContain('Sem humor marcado hoje');
   });
 });
 

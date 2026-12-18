@@ -144,6 +144,10 @@ export function missedText(missed: readonly string[], old: number, changed: read
             {{ shareText() }}
           }
         </mm-button>
+        @if (justShared()) {
+          <!-- Retorno afetivo: três coraçõezinhos sobem do botão e somem. Movimento reduzido: não aparecem. -->
+          <span class="love" aria-hidden="true"><i>💜</i><i>💜</i><i>💜</i></span>
+        }
       </div>
       <!-- Quem usa leitor de tela ouve a confirmação que os outros veem no botão. -->
       <span class="mm-sr-only" role="status">{{ justShared() ? sharedAnnouncement() : '' }}</span>
@@ -192,6 +196,20 @@ export function missedText(missed: readonly string[], old: number, changed: read
        (o tracejado de tamanho 1 cobre a linha toda). */
     .ok path { stroke-dasharray: 1; animation: ok-draw 320ms cubic-bezier(0.4, 0, 0.2, 1) 60ms both; }
     @keyframes ok-draw { 0% { stroke-dashoffset: 1; opacity: 0; } 1% { opacity: 1; } 100% { stroke-dashoffset: 0; } }
+    .love { position: absolute; inset: 0; pointer-events: none; }
+    .love i {
+      position: absolute; top: 0; left: 50%; font-style: normal; font-size: 1.1rem; opacity: 0;
+      animation: love-up 1100ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+    }
+    .love i:nth-child(1) { --x: -46px; animation-delay: 80ms; }
+    .love i:nth-child(2) { --x: 0px; animation-delay: 0ms; font-size: 1.35rem; }
+    .love i:nth-child(3) { --x: 46px; animation-delay: 160ms; }
+    @keyframes love-up {
+      0% { opacity: 0; transform: translate(calc(-50% + var(--x) * 0.4), 6px) scale(0.6); }
+      25% { opacity: 1; }
+      100% { opacity: 0; transform: translate(calc(-50% + var(--x)), -38px) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) { .love { display: none; } }
   `,
 })
 export class HojePage {

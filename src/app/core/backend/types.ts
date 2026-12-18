@@ -124,6 +124,8 @@ export interface Person {
   ready: PersonReady;
   /** null: ainda não sei, convite pendente ou modo demo (sem cifragem). */
   security: PersonSecurity | null;
+  /** Pausa do foguinho combinada na conexão (só datas). null: sem pausa. */
+  streakPause?: { from: number; until: number } | null;
 }
 
 /**
@@ -338,6 +340,13 @@ export interface Backend {
   /** Reage a um recado da OUTRA pessoa. null tira a reação. */
   reactToMuralPost(personId: string, postId: string, emoji: string | null): Promise<void>;
   deleteMuralPost(personId: string, postId: string): Promise<void>;
+  /**
+   * Foguinho: quando cada um deixou algo no mural com essa pessoa (ms), nos últimos `STREAK_LOOKBACK_DAYS`.
+   * Lê só a data e quem escreveu; o conteúdo nem é aberto.
+   */
+  muralDates(personId: string): Promise<{ mine: number[]; theirs: number[] }>;
+  /** Pausa o foguinho por `days` dias (até 7); 0 retoma. Grava só datas e quem pausou, na conexão. */
+  pauseStreak(personId: string, days: number): Promise<void>;
 
   /** O código sai na hora; `saved` termina quando o banco aceitou. */
   createInvite(label: string, relation: Relation): { code: string; saved: Promise<void> };

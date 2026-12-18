@@ -45,7 +45,7 @@ import { ToastService } from '../core/toast.service';
         <p class="err" role="alert">{{ error() }}</p>
         <mm-button size="lg" [block]="true" [loading]="busy()" (click)="finish()">Já guardei</mm-button>
         @if (!changing()) {
-          <p class="mm-muted center">Esqueceu de guardar? Dá pra gerar outro no Perfil.</p>
+          <p class="mm-muted center">Precisa de outro? Dá pra gerar no Perfil quando quiser.</p>
         }
       } @else if (restarting()) {
         <h1 class="mm-h1">Começar do zero</h1>

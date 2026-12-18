@@ -30,7 +30,7 @@ let nextId = 0;
         </div>
       } @else if (cartao(); as c) {
         @if (c.vazio) {
-          <p class="apoio">{{ name() }} ainda não marcou as barrinhas. Quando marcar, aparece aqui.</p>
+          <p class="apoio">Quando {{ name() }} marcar as barrinhas, elas aparecem aqui.</p>
         } @else {
           @if (quando(); as q) {
             <p class="apoio quando">{{ name() }} mudou {{ q.texto }}</p>

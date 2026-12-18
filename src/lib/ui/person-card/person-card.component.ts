@@ -111,7 +111,7 @@ export class PersonCardComponent {
   readonly topic = input<string | null>(null);
   readonly when = input<string | null>(null);
   /** Texto quando a pessoa não tem humor hoje (ex.: convite pendente). */
-  readonly emptyText = input('Ainda não marcou o humor hoje');
+  readonly emptyText = input('Sem humor marcado hoje');
   /** `false` quando o cartão só mostra a pessoa (ex.: no topo da tela dela): sem seta e sem toque. */
   readonly interactive = input(true);
   /** O nome ainda não chegou: fica um bloco no lugar. */

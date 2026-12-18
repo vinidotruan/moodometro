@@ -52,7 +52,7 @@ const NOTES = 3;
                 <p class="when">{{ when() }}</p>
               }
             } @else {
-              <h1 class="mood none" [class.mm-arrive]="status.late()">Ainda não marcou o humor hoje</h1>
+              <h1 class="mood none" [class.mm-arrive]="status.late()">Sem humor marcado hoje</h1>
             }
           }
         </section>
@@ -68,7 +68,7 @@ const NOTES = 3;
               </div>
             </mm-skeleton-group>
           } @else if (notes().length === 0) {
-            <p class="none-yet">Nenhum recado no mural ainda.</p>
+            <p class="none-yet">O mural espera o primeiro recado de vocês.</p>
           } @else {
             <ul>
               @for (n of notes(); track n.id) {
