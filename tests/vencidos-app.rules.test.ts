@@ -111,6 +111,21 @@ describe('vencidos sem TTL', () => {
     await vi.waitFor(async () => expect((await left()).passando).toEqual([pic(0)]), 8000);
   });
 
+  it('celular com o relógio 10 dias adiantado: quem diz que horas são é o servidor', async () => {
+    await seed(1);
+    const real = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => real + 10 * 864e5);
+    try {
+      await open();
+      await vi.waitFor(async () => expect((await left()).passando).toEqual([pic(0)]), 8000);
+      await vi.waitFor(() => expect(mem.has('mm.vencidos.alice')).toBe(true), 3000);
+      // A foto que o Bob mandou agora (vence em 6,5 dias) e o desenho novo continuam.
+      expect(await left()).toEqual({ casal: ['novo', 'texto'], amizade: [], passando: [pic(0)] });
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+  });
+
   it('roda uma vez por dia neste aparelho', async () => {
     await seed(1);
     await open();

@@ -1530,29 +1530,44 @@ export class FirestoreBackend implements Backend {
     const { session, uid } = this;
     const today = Math.floor(Date.now() / DAY_MS);
     if (storage.get(expiredKey(uid), 0) >= today || !this.once('vencidos')) return;
-    // Um dia de folga: com o relógio do celular adiantado as regras recusariam apagar o desenho do outro.
-    const cutoff = Timestamp.fromMillis(Date.now() - DAY_MS);
-    let left = EXPIRED_SWEEP_MAX;
+    const unavailable = (e: unknown) => (e as { code?: string }).code === 'unavailable';
+    let again = false;
+    let cutoff: FS.Timestamp;
     try {
-      for (const [connId, conn] of Object.entries(this.connections())) {
-        // Só o mural que está aberto pros dois: fechado, a busca pelos recados do outro é recusada.
-        const cols = [
-          ...(connIntimateOpen(conn) ? [this.muralCol(connId, false)] : []),
-          ...(bothConfirmed(conn) ? [this.muralCol(connId, true)] : []),
-          collection(this.db, 'connections', connId, 'passing'),
-        ];
-        for (const col of cols) {
-          if (!left) break;
+      // Quem diz que horas são é o servidor: celular adiantado apagaria a foto que o outro ainda não recebeu.
+      // Um dia de folga sobre o prazo: as regras do mural conferem a idade pelo `createdAt`.
+      cutoff = Timestamp.fromMillis((await this.serverNow()) - DAY_MS);
+    } catch (e) {
+      if (unavailable(e)) session.tried.delete('vencidos');
+      console.warn('[vencidos]', e);
+      return;
+    }
+    if (this.session !== session) return;
+    let left = EXPIRED_SWEEP_MAX;
+    for (const [connId, conn] of Object.entries(this.connections())) {
+      // Só o mural que está aberto pros dois: fechado, a busca pelos recados do outro é recusada.
+      const cols = [
+        ...(connIntimateOpen(conn) ? [this.muralCol(connId, false)] : []),
+        ...(bothConfirmed(conn) ? [this.muralCol(connId, true)] : []),
+        collection(this.db, 'connections', connId, 'passing'),
+      ];
+      for (const col of cols) {
+        if (!left) break;
+        try {
           const old = await getDocsFromServer(query(col, where('expireAt', '<', cutoff), limit(left)));
           if (this.session !== session) return;
           await this.deleteAll(old.docs.map((d) => d.ref));
           left -= old.size;
+        } catch (e) {
+          // Um mural que acabou de fechar (cache velho) não segura os outros. Sem internet: tenta de novo quando ela voltar.
+          if (unavailable(e)) again = true;
+          console.warn('[vencidos]', e);
         }
+        if (this.session !== session) return;
       }
-    } catch (e) {
-      // Sem internet: tenta de novo quando ela voltar. Outro erro espera o app abrir de novo.
-      if ((e as { code?: string }).code === 'unavailable') session.tried.delete('vencidos');
-      console.warn('[vencidos]', e);
+    }
+    if (again) {
+      session.tried.delete('vencidos');
       return;
     }
     // Bateu no limite: continua na próxima vez que o app abrir.
