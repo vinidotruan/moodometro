@@ -2,6 +2,7 @@ import type { FirebaseApp } from 'firebase/app';
 import type { Auth } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
 import { APP_CONFIG } from './config';
+import { announceErased, onErasedElsewhere } from './other-tab';
 import { storage } from './storage';
 
 /** Instâncias do Firebase criadas sob demanda (o SDK nem é baixado no modo demo). */
@@ -11,6 +12,8 @@ let db: Promise<Firestore> | undefined;
 let erasing: Promise<void> | undefined;
 /** Só existe quando a cópia offline do banco foi mesmo apagada. Sem a marca, ainda pode ter sobra de alguém. */
 const CLEAN_KEY = 'mm.limpo';
+/** Ouvindo se outra aba apagou o banco: liga uma vez, quando esta aba abre o Firestore. */
+let listening = false;
 
 export function firebaseApp(): Promise<FirebaseApp> {
   if (!APP_CONFIG.firebase) throw new Error('APP_CONFIG.firebase não configurado');
@@ -75,9 +78,14 @@ export function eraseLocalFirestore(): Promise<void> {
 async function erase(): Promise<void> {
   const [instance, sdk] = await Promise.all([openFirestore(), import('firebase/firestore')]);
   db = undefined;
-  await sdk.terminate(instance);
-  await sdk.clearIndexedDbPersistence(instance);
-  storage.set(CLEAN_KEY, true);
+  try {
+    await sdk.terminate(instance);
+    await sdk.clearIndexedDbPersistence(instance);
+    storage.set(CLEAN_KEY, true);
+  } finally {
+    // O banco das outras abas morre junto com a cópia, mesmo se a limpeza parar no meio: elas recarregam.
+    announceErased();
+  }
 }
 
 export async function firestore(): Promise<Firestore> {
@@ -87,6 +95,10 @@ export async function firestore(): Promise<Firestore> {
 }
 
 function openFirestore(): Promise<Firestore> {
+  if (!listening) {
+    listening = true;
+    onErasedElsewhere(() => location.reload());
+  }
   db ??= Promise.all([firebaseApp(), import('firebase/firestore')]).then(([a, sdk]) => {
     storage.remove(CLEAN_KEY);
     // Cache persistente: o app abre com os últimos dados mesmo offline.
