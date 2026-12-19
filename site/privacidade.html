@@ -70,7 +70,7 @@
     <section class="politica__abre wrap" aria-labelledby="titulo">
       <h1 id="titulo">Segurança e privacidade</h1>
       <p class="hero__sub">O que acontece com as suas fotos, o que fica guardado, quem vê e como apagar.</p>
-      <p class="politica__data">Atualizada em <time datetime="2026-12-17">17 de dezembro de 2026</time></p>
+      <p class="politica__data">Atualizada em <time datetime="2026-12-19">19 de dezembro de 2026</time></p>
     </section>
 
     <section class="bloco wrap" id="fotos" aria-labelledby="t-fotos">
@@ -106,11 +106,11 @@
         </li>
       </ul>
 
-      <div class="aviso" role="note" aria-labelledby="t-hoje">
-        <h3 id="t-hoje">O que ainda não está pronto</h3>
-        <p><strong>Hoje as fotos ficam guardadas no banco de dados do app, que é do Google.</strong> Elas viajam e ficam no disco com criptografia do Google, mas quem administra o Moodômetro ainda conseguiria abrir. A gente não quer ter esse poder.</p>
-        <p><strong>O que estamos construindo:</strong> a foto vai abrir só no seu aparelho e no de quem você escolheu. No servidor, o plano é guardar só um hash, um código que serve pra conferir se a foto é a certa e não mostra a imagem. Se a foto precisar passar pelo servidor pra chegar na outra pessoa, passa embaralhada e depois é apagada.</p>
-        <p>Essa parte ainda não está no ar. Quando estiver, esta página muda. <strong>Até lá, não coloque uma foto que te faria mal se outra pessoa visse.</strong></p>
+      <div class="aviso" role="note" aria-labelledby="t-cifra">
+        <h3 id="t-cifra">Cifradas no seu aparelho</h3>
+        <p><strong>A foto fica cifrada no seu aparelho e no de quem você escolheu.</strong> O banco de dados do app, que é do Google, não guarda a foto. Guarda só um código que confere se a foto é a certa e não mostra a imagem, e esse código também vai cifrado.</p>
+        <p>Pra chegar na outra pessoa, a foto passa pelo servidor embaralhada, e ninguém lá consegue abrir. Ela sai do servidor quando chega, ou em uns 7 dias se ninguém abrir o app. Quem apaga é o app de um de vocês dois.</p>
+        <p><strong>Se você trocar de celular,</strong> só voltam as fotos que a outra pessoa ainda tem no aparelho dela.</p>
       </div>
 
       <p class="politica__nota">Tem coisa que nenhum app controla: quem recebe uma foto pode tirar print ou fotografar a tela.</p>
@@ -120,8 +120,8 @@
       <section aria-labelledby="t-guarda">
         <h2 id="t-guarda">O que fica guardado</h2>
         <ul class="lista">
-          <li><strong>Sua conta:</strong> seu @, seu nome e sua senha. A senha fica com o sistema de login do Google, e a gente não consegue ver. Não pedimos seu e-mail nem seu telefone.</li>
-          <li><strong>O que você conta:</strong> humor, textos, o que você quer, coisinhas do casal, recados, desenhos e fotos, incluindo a do perfil. Desenho sai do mural depois de 30 dias.</li>
+          <li><strong>Sua conta:</strong> seu @ e sua senha. A senha fica com o sistema de login do Google, e a gente não consegue ver. Não pedimos seu e-mail nem seu telefone.</li>
+          <li><strong>O que você conta:</strong> seu nome, humor, textos, o que você quer, coisinhas do casal, recados, desenhos e fotos, incluindo a do perfil. Tudo isso é cifrado no seu aparelho antes de subir: nem nós conseguimos ler. Desenho sai do mural depois de 30 dias.</li>
           <li><strong>A parte íntima:</strong> só existe se os dois confirmarem o namoro. Só preencha se quiser.</li>
           <li><strong>Suas conexões:</strong> com quem você se conecta, o tipo de relação, convites, pedidos e bloqueios.</li>
           <li><strong>Datas e horas</strong> do que você salva e dos seus acessos.</li>
@@ -138,8 +138,9 @@
         <h2 id="t-ve">Quem consegue ver</h2>
         <ul class="lista">
           <li><strong>As pessoas que você escolheu,</strong> cada uma com a parte que é dela.</li>
-          <li><strong>Quem administra o Moodômetro:</strong> tecnicamente, ainda consegue abrir o que está no banco, não só as fotos. É isso que a criptografia de ponta a ponta vai mudar.</li>
-          <li><strong>Mesmo depois dela,</strong> ainda vai dar pra ver o seu @, com quem você se conecta e quando usa o app. O sistema precisa disso pra funcionar.</li>
+          <li><strong>Quem administra o Moodômetro</strong> não consegue ler seu nome, o que você escreve, seus humores nem suas fotos. Isso só abre no seu aparelho e no de quem você escolheu.</li>
+          <li><strong>O que ainda dá pra ver:</strong> seu @, com quem você se conecta e se é namoro ou amizade, em que dias e horários o app gravou algo, quantos recados existem e o tamanho aproximado do que foi guardado. O sistema precisa disso pra funcionar.</li>
+          <li><strong>Guarde sua chavinha:</strong> é o código de 8 partes que abre sua conta em outro aparelho. Sem ele e sem o aparelho antigo, o que você escreveu não abre mais, nem pra nós.</li>
         </ul>
       </section>
 
@@ -160,7 +161,7 @@
 
       <section aria-labelledby="t-denuncia">
         <h2 id="t-denuncia">Denúncias</h2>
-        <p>Quando alguém denuncia um recado, um desenho, um humor com foto ou uma pessoa com foto no perfil, uma cópia vai junto pra quem administra o app poder avaliar. Ela continua guardada mesmo se a conta for excluída, pra segurança de todo mundo.</p>
+        <p>Quando alguém denuncia um recado, um desenho, um humor com foto ou uma pessoa com foto no perfil, uma cópia vai junto, cifrada de um jeito que só quem administra o app consegue abrir, pra poder avaliar. Ela continua guardada mesmo se a conta for excluída, pra segurança de todo mundo.</p>
       </section>
 
       <section aria-labelledby="t-apagar">
