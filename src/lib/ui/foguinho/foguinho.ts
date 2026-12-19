@@ -49,6 +49,9 @@ export interface Streak {
 
 /** Pausa mais longa. O mesmo limite (com folga de 1 h) está nas regras do banco. */
 export const STREAK_PAUSE_MAX_DAYS = 7;
+/** Pausar e retomar gravam o começo e o fim com a hora do servidor, que pode estar uns instantes à frente do relógio
+ *  do aparelho: 1 minuto de folga nas duas pontas, senão a tela só muda no minuto seguinte. */
+const CLOCK_SLACK_MS = 60_000;
 /** Até onde olhar pra trás. Sequência maior que isso aparece com esse teto. */
 export const STREAK_LOOKBACK_DAYS = 120;
 
@@ -105,7 +108,7 @@ export function streak({ mine, theirs, now, pause }: StreakInput): Streak {
   const base = { best, mineToday: M.has(today), theirsToday: T.has(today), pausedUntil: null };
 
   // Pausada vem antes: quem pausa depois de postar quer ver a pausa, com o dia de hoje já contado.
-  if (pause && now >= pause.from && now < pause.until) return { ...base, state: 'pausada', days: chain(both(today) ? today : yesterday).n, pausedUntil: pause.until };
+  if (pause && now >= pause.from - CLOCK_SLACK_MS && now < pause.until - CLOCK_SLACK_MS) return { ...base, state: 'pausada', days: chain(both(today) ? today : yesterday).n, pausedUntil: pause.until };
   if (both(today)) return { ...base, state: 'acesa', days: chain(today).n };
   const upToYesterday = chain(yesterday);
   if (upToYesterday.n > 0) return { ...base, state: 'hoje', days: upToYesterday.n };

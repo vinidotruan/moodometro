@@ -52,6 +52,13 @@ describe('foguinho: contagem', () => {
     expect(both([10, 11, 12, 21], at(21), { pause })).toMatchObject({ state: 'acesa', days: 4 });
   });
 
+  it('pausar e retomar com a hora do servidor um pouco à frente do aparelho já mudam a tela', () => {
+    const pause = { from: at(15, 9), until: at(18, 12) + 5_000 };
+    expect(both([12, 13, 14], at(18, 12), { pause }).state).not.toBe('pausada');
+    expect(both([12, 13, 14], at(18, 12) - 120_000, { pause }).state).toBe('pausada');
+    expect(both([12, 13, 14], at(15, 9) - 5_000, { pause }).state).toBe('pausada');
+  });
+
   it('pausar depois de postar mostra a pausa, com hoje contado', () => {
     const pause = { from: at(18, 14), until: at(19, 14) };
     expect(both([16, 17, 18], at(18), { pause })).toMatchObject({ state: 'pausada', days: 3 });

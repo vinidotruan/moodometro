@@ -31,8 +31,9 @@ interface ConnDoc {
   members: string[];
   relation: Relation;
   confirmedBy: Record<string, boolean>;
-  /** Pausa do foguinho: só datas e quem pausou. */
-  streakPause?: { from: FS.Timestamp | null; until: FS.Timestamp | null; by: string };
+  /** Pausa do foguinho: só as datas. */
+  /** Só as datas. Pausa antiga pode ter também `by`, que o app ignora e some na próxima mudança. */
+  streakPause?: { from: FS.Timestamp | null; until: FS.Timestamp | null };
 }
 /** O que vai no humor que cada pessoa escolhida recebe. */
 interface SharedMood {
@@ -102,6 +103,8 @@ interface MuralDoc extends Partial<Omit<MuralValue, 'pic'>>, Partial<Reportable>
   photo?: string;
   reaction?: string;
   createdAt: FS.Timestamp | null;
+  /** Quando o Google pode apagar sozinho (só nos novos: desenho e foto a caminho). */
+  expireAt?: FS.Timestamp;
 }
 interface RequestDoc {
   from: string;
@@ -129,6 +132,8 @@ interface PassingDoc {
   author: string;
   sealed: string;
   createdAt: FS.Timestamp | null;
+  /** Quando o Google pode apagar sozinho (só nos novos: desenho e foto a caminho). */
+  expireAt?: FS.Timestamp;
 }
 /** O que falta num aparelho: quem tiver a foto manda de novo. Um documento por aparelho. */
 interface AskDoc {
@@ -191,6 +196,10 @@ const oldFacesKey = (uid: string) => `mm.fotos-perfil.${uid}`;
 const MAINTAIN_MS = 300;
 /** Quanto a foto cifrada espera no banco por quem ainda não abriu o app. */
 const PASSING_MS = 7 * DAY_MS;
+/** Folga no prazo que o Google usa pra apagar sozinho (TTL): relógio do celular um pouco atrasado não pede antes da hora. */
+const EXPIRE_SLACK_MS = 12 * 60 * 60 * 1000;
+/** Quando o Google pode apagar o documento sozinho (política de TTL em `expireAt`). O app continua apagando também. */
+export const expireAtMs = (lifeMs: number, now = Date.now()) => now + lifeMs + EXPIRE_SLACK_MS;
 /** A foto costuma chegar logo depois do recado: só pede se continuar faltando. */
 const ASK_AFTER_MS = 2000;
 /** Pedido de aparelho que sumiu não é atendido pra sempre: quem ainda precisa renova todo dia. */
@@ -1791,9 +1800,11 @@ export class FirestoreBackend implements Backend {
   private passingRef = (connId: string, pic: string) =>
     this.sdk.doc(this.db, 'connections', connId, 'passing', this.e2e.hiddenId(this.identity, 'keptPhoto', `passa/${connId}/${pic}`));
 
+  private expireAt = (lifeMs: number) => this.sdk.Timestamp.fromMillis(expireAtMs(lifeMs));
+
   private passOn(batch: FS.WriteBatch, connId: string, pair: Pair, pic: string, photo: string): void {
     const ref = this.passingRef(connId, pic);
-    batch.set(ref, { author: this.uid, sealed: pair.seal('photo', ref.path, { photo }), createdAt: this.sdk.serverTimestamp() });
+    batch.set(ref, { author: this.uid, sealed: pair.seal('photo', ref.path, { photo }), createdAt: this.sdk.serverTimestamp(), expireAt: this.expireAt(PASSING_MS) });
   }
 
   /** Só com a chave atual. undefined: não abre, ou não é uma foto. */
@@ -2184,7 +2195,8 @@ export class FirestoreBackend implements Backend {
     const ref = doc(this.muralCol(connId, friend));
     const value: MuralValue = { text: clean, ...(kept ? { pic: kept.hash } : {}), ...(emo ? { emoji: emo } : {}), ...(art ? { drawing: art } : {}) };
     const batch = writeBatch(this.db);
-    batch.set(ref, { author: this.uid, ...pair.sealReportable('mural', ref.path, value), createdAt: serverTimestamp() });
+    // Só o desenho vence: texto e foto ficam até alguém apagar.
+    batch.set(ref, { author: this.uid, ...pair.sealReportable('mural', ref.path, value), createdAt: serverTimestamp(), ...(art ? { expireAt: this.expireAt(DRAWING_LIFE_MS) } : {}) });
     // Juntos: o recado nunca chega sem a foto dele ter saído daqui.
     if (kept) this.passOn(batch, connId, pair, kept.hash, pic!);
     const sent = this.track(batch.commit());
@@ -2257,8 +2269,8 @@ export class FirestoreBackend implements Backend {
     const d = Math.max(0, Math.min(STREAK_PAUSE_MAX_DAYS, Math.round(days)));
     const cur = this.connections()[ref.id]?.streakPause;
     const streakPause = d
-      ? { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + d * DAY_MS), by: this.uid }
-      : { from: cur?.from ?? serverTimestamp(), until: serverTimestamp(), by: this.uid };
+      ? { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + d * DAY_MS) }
+      : { from: cur?.from ?? serverTimestamp(), until: serverTimestamp() };
     await this.track(updateDoc(ref, { streakPause, updatedAt: serverTimestamp() }));
   }
 
