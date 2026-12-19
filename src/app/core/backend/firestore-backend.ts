@@ -31,7 +31,7 @@ interface ConnDoc {
   members: string[];
   relation: Relation;
   confirmedBy: Record<string, boolean>;
-  /** Pausa do foguinho: só datas e quem pausou. */
+  /** Pausa do foguinho: só as datas. */
   /** Só as datas. Pausa antiga pode ter também `by`, que o app ignora e some na próxima mudança. */
   streakPause?: { from: FS.Timestamp | null; until: FS.Timestamp | null };
 }

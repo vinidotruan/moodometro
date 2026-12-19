@@ -293,7 +293,7 @@ service cloud.firestore {
       allow update: if signedIn() && isMember(resource.data)
         && incoming().updatedAt == request.time
         && (
-          // Foguinho: pausar (até 7 dias) ou retomar. Só datas e quem pausou, nunca conteúdo.
+          // Foguinho: pausar (até 7 dias) ou retomar. Só as datas, nunca conteúdo nem quem pausou.
           (changedKeys().hasOnly(['streakPause', 'updatedAt']) && validStreakPause(incoming().streakPause))
           || (changedKeys().hasOnly(['relation', 'confirmedBy', 'updatedAt']) && validRelationChange())
         );
