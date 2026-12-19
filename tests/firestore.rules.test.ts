@@ -31,7 +31,7 @@ import {
   orderBy,
   limit,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const pairId = (a: string, b: string) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 const AB = pairId('alice', 'bob');
@@ -448,7 +448,7 @@ describe('conexões e confirmação', () => {
 describe('foguinho: pausar e retomar', () => {
   const H = 3600 * 1000;
   const conn = (uid: string) => doc(as(uid), 'connections', AB);
-  const pause = (by: string, ms: number) => ({ streakPause: { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + ms), by }, updatedAt: serverTimestamp() });
+  const pause = (_who: string, ms: number) => ({ streakPause: { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + ms) }, updatedAt: serverTimestamp() });
 
   it('membro pausa por até 7 dias', async () => {
     await assertSucceeds(updateDoc(conn('alice'), pause('alice', 7 * 24 * H)));
@@ -459,17 +459,19 @@ describe('foguinho: pausar e retomar', () => {
     await assertFails(updateDoc(conn('alice'), pause('alice', 8 * 24 * H)));
   });
 
-  it('não pausa no nome do outro nem com começo inventado', async () => {
-    await assertFails(updateDoc(conn('alice'), pause('bob', 24 * H)));
+  it('não grava quem pausou, nem começo inventado', async () => {
+    for (const by of ['alice', 'bob']) {
+      await assertFails(updateDoc(conn('alice'), { streakPause: { ...pause('alice', 24 * H).streakPause, by }, updatedAt: serverTimestamp() }));
+    }
     await assertFails(updateDoc(conn('alice'), {
-      streakPause: { from: Timestamp.fromMillis(Date.now() - 24 * H), until: Timestamp.fromMillis(Date.now() + 24 * H), by: 'alice' },
+      streakPause: { from: Timestamp.fromMillis(Date.now() - 24 * H), until: Timestamp.fromMillis(Date.now() + 24 * H) },
       updatedAt: serverTimestamp(),
     }));
   });
 
-  it('não carrega nada além das datas e de quem pausou', async () => {
+  it('não carrega nada além das datas', async () => {
     await assertFails(updateDoc(conn('alice'), {
-      streakPause: { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + H), by: 'alice', texto: 'oi' },
+      streakPause: { from: serverTimestamp(), until: Timestamp.fromMillis(Date.now() + H), texto: 'oi' },
       updatedAt: serverTimestamp(),
     }));
   });
@@ -477,7 +479,18 @@ describe('foguinho: pausar e retomar', () => {
   it('retomar encerra a pausa agora', async () => {
     await assertSucceeds(updateDoc(conn('alice'), pause('alice', 3 * 24 * H)));
     const from = (await getDoc(conn('alice'))).data()!['streakPause'].from;
-    await assertSucceeds(updateDoc(conn('bob'), { streakPause: { from, until: serverTimestamp(), by: 'bob' }, updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(conn('bob'), { streakPause: { from, until: serverTimestamp() }, updatedAt: serverTimestamp() }));
+  });
+
+  it('pausa antiga, com quem pausou: continua legível, e retomar grava só as datas', async () => {
+    const from = Timestamp.fromMillis(Date.now() - 24 * H);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(doc(ctx.firestore() as unknown as Firestore, 'connections', AB), { streakPause: { from, until: Timestamp.fromMillis(Date.now() + 24 * H), by: 'alice' } });
+    });
+    expect((await assertSucceeds(getDoc(conn('bob')))).data()!['streakPause'].by).toBe('alice');
+    await assertFails(updateDoc(conn('bob'), { streakPause: { from, until: serverTimestamp(), by: 'bob' }, updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(conn('bob'), { streakPause: { from, until: serverTimestamp() }, updatedAt: serverTimestamp() }));
+    expect((await getDoc(conn('alice'))).data()!['streakPause']).not.toHaveProperty('by');
   });
 
   it('pausar não mexe na relação junto, e estranho não pausa', async () => {
@@ -741,6 +754,35 @@ describe('mural (recados do casal)', () => {
   it('com o mural fechado ninguém lista os recados do outro', async () => {
     await closeAB();
     await assertFails(getDocs(query(col(as('alice')), where('author', '==', 'bob'))));
+  });
+
+  it('desenho novo leva a data em que o Google apaga sozinho: 30 dias, com folga, e ninguém muda depois', async () => {
+    const at = (days: number) => Timestamp.fromMillis(Date.now() + days * 86_400_000);
+    for (const bad of [at(28.5), at(38), at(-1), 'amanhã', 0]) await assertFails(addDoc(col(as('alice')), { ...note('alice'), expireAt: bad }));
+    for (const ok of [at(29.5), at(30.5), at(36.5)]) await assertSucceeds(addDoc(col(as('alice')), { ...note('alice'), expireAt: ok }));
+    const r = doc(col(as('alice')));
+    await assertSucceeds(setDoc(r, { ...note('alice'), expireAt: at(30.5) }));
+    // Cifrar de novo não mexe no prazo, nem tira; reagir também não.
+    await assertFails(updateDoc(r, { sealed: S, commit: COMMIT, expireAt: at(36) }));
+    await assertFails(updateDoc(r, { sealed: S, commit: COMMIT, expireAt: deleteField() }));
+    await assertSucceeds(updateDoc(r, { sealed: S, commit: COMMIT }));
+    await assertFails(updateDoc(ref(as('bob'), r.id), { reaction: S, expireAt: at(31) }));
+    await assertSucceeds(updateDoc(ref(as('bob'), r.id), { reaction: S }));
+  });
+});
+
+describe('foto a caminho (passing)', () => {
+  const at = (days: number) => Timestamp.fromMillis(Date.now() + days * 86_400_000);
+  const pic = (id = 'A'.repeat(22)) => doc(as('alice'), 'connections', AB, 'passing', id);
+  const photo = { author: 'alice', sealed: S, createdAt: serverTimestamp() };
+
+  it('leva ou não a data em que o Google apaga sozinho: 7 dias, com folga', async () => {
+    await assertSucceeds(setDoc(pic('B'.repeat(22)), photo));
+    for (const bad of [at(5.5), at(15), 'logo']) await assertFails(setDoc(pic(), { ...photo, expireAt: bad }));
+    await assertSucceeds(setDoc(pic(), { ...photo, expireAt: at(7.5) }));
+    // Mandar de novo renova o prazo.
+    await assertSucceeds(setDoc(pic(), { ...photo, expireAt: at(7.4) }));
+    await assertFails(setDoc(doc(as('eve'), 'connections', AB, 'passing', 'C'.repeat(22)), { ...photo, author: 'eve', expireAt: at(7.5) }));
   });
 });
 

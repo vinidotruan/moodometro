@@ -12,6 +12,7 @@ import { ReportDialogComponent, ReportTarget } from '../components/report-dialog
 import { SpotifyPickerComponent } from '../components/spotify-picker.component';
 import { AskService } from '../core/ask.service';
 import { APP_CONFIG } from '../core/config';
+import { FoguinhoService } from '../core/foguinho.service';
 import { HapticsService } from '../core/haptics.service';
 import { InviteService, inviteUrl } from '../core/invite.service';
 import { sendProblem } from '../core/offense';
@@ -267,6 +268,7 @@ export class PessoaPage {
   private readonly ask = inject(AskService);
   protected readonly router = inject(Router);
   private readonly haptics = inject(HapticsService);
+  private readonly foguinho = inject(FoguinhoService);
   protected readonly busy = signal(false);
 
   protected readonly person = computed(() => this.data.people().find((p) => p.id === this.id()));
@@ -363,7 +365,8 @@ export class PessoaPage {
     });
     effect(() => {
       const id = this.id();
-      if (!this.both()) return;
+      // Desligado: nem lê as datas.
+      if (!this.both() || !this.foguinho.on()) return;
       untracked(() => {
         if (this.muralDays()?.id === id) return;
         // O que já está no mural carregado entra pelo computed; aqui só os dias mais antigos.
@@ -478,6 +481,7 @@ export class PessoaPage {
   private readonly muralDays = signal<{ id: string; mine: number[]; theirs: number[] } | null>(null);
   private readonly now = signal(Date.now());
   protected readonly streak = computed<Streak | null>(() => {
+    if (!this.foguinho.on()) return null;
     const p = this.person();
     if (!p || !bothConfirmed(p)) return null;
     const base = this.muralDays();

@@ -40,6 +40,8 @@
         { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" },
         { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
       ]
-    }
+    },
+    { "collectionGroup": "mural", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "passing", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
   ]
 }

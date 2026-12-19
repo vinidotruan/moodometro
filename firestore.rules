@@ -63,6 +63,15 @@ service cloud.firestore {
     function sealed(s, max) { return s is string && s.size() <= max && s.matches('^v1[.][A-Za-z0-9_-]{1,12}[.][A-Za-z0-9_-]+$'); }
     function hash(s) { return s is string && s.matches('^[A-Za-z0-9_-]{43}$'); }
     function exactly(keys) { return onlyKeys(keys) && incoming().keys().hasAll(keys); }
+    // Data em que o Google apaga o documento sozinho (política de TTL em `expireAt`). Opcional: sem ela, o app apaga.
+    // A data vem do relógio do celular (o servidor não soma prazo): o app põe 12 h de folga, e aqui cabe um dia de
+    // atraso e uma semana de adianto. Só o autor grava, e o autor já pode apagar o que é dele a qualquer hora.
+    function withExpiry(keys, days) {
+      return exactly(keys) || (exactly(keys.concat(['expireAt']))
+        && incoming().expireAt is timestamp
+        && incoming().expireAt >= request.time + duration.value(days - 1, 'd')
+        && incoming().expireAt <= request.time + duration.value(days + 7, 'd'));
+    }
     // Hora do servidor. Cifrar de novo o mesmo conteúdo mantém a hora antiga: não é novidade.
     function stamped() {
       return incoming().updatedAt == request.time
@@ -306,10 +315,10 @@ service cloud.firestore {
         );
       }
 
+      // Só as datas: quem pausou não fica gravado (o `by` das pausas antigas some na próxima pausa ou retomada).
       function validStreakPause(p) {
         return p is map
-          && p.keys().hasOnly(['from', 'until', 'by']) && p.keys().hasAll(['from', 'until', 'by'])
-          && p.by == me()
+          && p.keys().hasOnly(['from', 'until']) && p.keys().hasAll(['from', 'until'])
           && p.from is timestamp && p.until is timestamp
           && (
             // Pausar: começa agora e acaba em até 7 dias (1 h de folga pro relógio do aparelho).
@@ -395,7 +404,7 @@ service cloud.firestore {
       function coupleWall() { return isMember(connection()) && intimateOpen(connection()); }
       function friendWall() { return isMember(connection()) && bothConfirmed(connection()); }
       function validNote() {
-        return exactly(['author', 'sealed', 'commit', 'createdAt'])
+        return withExpiry(['author', 'sealed', 'commit', 'createdAt'], 30)
           && incoming().author == me()
           && sealed(incoming().sealed, 50000) && hash(incoming().commit)
           && incoming().createdAt == request.time;
@@ -409,7 +418,7 @@ service cloud.firestore {
       // Cifrar um recado meu (do formato antigo, ou porque a chave da outra pessoa mudou). Autor e hora não mudam.
       function resealNote() {
         return resource.data.author == me()
-          && onlyKeys(['author', 'sealed', 'commit', 'createdAt', 'reaction'])
+          && onlyKeys(['author', 'sealed', 'commit', 'createdAt', 'reaction', 'expireAt'])
           && incoming().diff(resource.data).affectedKeys().hasOnly(['text', 'photo', 'emoji', 'drawing', 'sealed', 'commit'])
           && sealed(incoming().sealed, 50000) && hash(incoming().commit);
       }
@@ -448,7 +457,7 @@ service cloud.firestore {
         allow create, update: if signedIn() && isMember(get(connPath(id)).data)
           && photo.matches('^[A-Za-z0-9_-]{22}$')
           && (resource == null || resource.data.author == me())
-          && exactly(['author', 'sealed', 'createdAt']) && incoming().author == me()
+          && withExpiry(['author', 'sealed', 'createdAt'], 7) && incoming().author == me()
           && sealed(incoming().sealed, 50000) && incoming().createdAt == request.time;
         allow delete: if signedIn() && (isMember(get(connPath(id)).data) || resource.data.author == me());
       }

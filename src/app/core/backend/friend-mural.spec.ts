@@ -154,7 +154,9 @@ describe('mural da amizade (Firestore)', () => {
     await known('amizade');
     await b.postToMural('lu', '', null, null, '1;10,500,330');
     const [[action, path, data]] = fake.writes as [string, string, Record<string, unknown>][];
-    expect([action, path, Object.keys(data).sort()]).toEqual(['set', `${FRIENDS}/novo`, ['author', 'commit', 'createdAt', 'sealed']]);
+    expect([action, path, Object.keys(data).sort()]).toEqual(['set', `${FRIENDS}/novo`, ['author', 'commit', 'createdAt', 'expireAt', 'sealed']]);
+    // Desenho vence em 30 dias: o Google apaga sozinho, com 12 h de folga.
+    expect(data['expireAt'] as number).toBeGreaterThan(Date.now() + 30 * 86_400_000);
     expect(isSealed(data['sealed'])).toBe(true);
     expect(JSON.stringify(data)).not.toContain('1;10,500,330');
     // Ela abre o que eu mandei.
@@ -164,6 +166,8 @@ describe('mural da amizade (Firestore)', () => {
     await settle();
     await b.postToMural('lu', 'amor');
     expect(fake.writes.at(-1)!.slice(0, 2)).toEqual(['set', `${COUPLE}/novo`]);
+    // Texto não vence.
+    expect(fake.writes.at(-1)![2]).not.toHaveProperty('expireAt');
     expect(fake.sdk.getDoc.mock.calls.some(([r]) => r.path.includes('/bell/'))).toBe(true);
   });
 

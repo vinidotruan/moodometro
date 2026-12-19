@@ -7,6 +7,7 @@ import { PRIVACY_URL } from '../core/config';
 import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE, PROFILE_PHOTO_MAX_CHARS, PROFILE_PHOTO_SIZE } from '../core/data.service';
 import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
+import { FoguinhoService } from '../core/foguinho.service';
 import { HapticsService } from '../core/haptics.service';
 import { ThemeService } from '../core/theme.service';
 import { ToastService } from '../core/toast.service';
@@ -62,6 +63,10 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
           <span class="track" aria-hidden="true"></span>
         </button>
       }
+      <button type="button" class="switch" role="switch" data-haptic [attr.aria-checked]="foguinho.on()" (click)="foguinho.toggle()">
+        <span>Foguinho no mural<small>Conta os dias seguidos com recado dos dois. Desligado, some só da sua tela.</small></span>
+        <span class="track" aria-hidden="true"></span>
+      </button>
       @if (widget.supported) {
         <button type="button" class="switch" role="switch" data-haptic [attr.aria-checked]="widget.showNote()" (click)="widget.showNote.set(!widget.showNote())">
           <span>Mostrar recado e assunto no widget<small>O widget fica na tela inicial: quem pegar o celular consegue ler.</small></span>
@@ -217,6 +222,7 @@ export class PerfilPage {
   protected readonly data = inject(DataService);
   protected readonly theme = inject(ThemeService);
   protected readonly haptics = inject(HapticsService);
+  protected readonly foguinho = inject(FoguinhoService);
   protected readonly widget = inject(WidgetService);
   private readonly toast = inject(ToastService);
   private readonly ask = inject(AskService);
