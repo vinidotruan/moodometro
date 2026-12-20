@@ -41,7 +41,7 @@
         { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
       ]
     },
-    { "collectionGroup": "mural", "fieldPath": "expireAt", "ttl": true, "indexes": [] },
-    { "collectionGroup": "passing", "fieldPath": "expireAt", "ttl": true, "indexes": [] }
+    { "collectionGroup": "mural", "fieldPath": "expireAt", "ttl": true, "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }] },
+    { "collectionGroup": "passing", "fieldPath": "expireAt", "ttl": true, "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION" }] }
   ]
 }

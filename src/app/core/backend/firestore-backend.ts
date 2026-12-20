@@ -189,6 +189,10 @@ const plainPost = ({ text = '', emoji, photo, drawing }: MuralDoc): MuralValue =
   isDrawing(drawing) && !text && !emoji && !photo ? { text, drawing } : { text, ...(emoji ? { emoji } : {}) };
 /** Até que hora já procurei desenhos vencidos em cada mural: recado antigo não é lido de novo todo dia. */
 const drawingsKey = (uid: string) => `mm.desenhos.${uid}`;
+/** Dia (desde 1970) em que já apaguei os desenhos e fotos a caminho vencidos (`expireAt`) de todas as conexões, neste aparelho. */
+const expiredKey = (uid: string) => `mm.vencidos.${uid}`;
+/** Quantos docs vencidos apago por vez: folga grande na cota grátis (20 mil exclusões por dia no projeto). */
+export const EXPIRED_SWEEP_MAX = 200;
 /** Este aparelho, nos pedidos de foto. */
 const deviceKey = (uid: string) => `mm.aparelho.${uid}`;
 /** Das fotos de perfil abertas do formato antigo (só sobra pra apagar). */
@@ -1384,7 +1388,7 @@ export class FirestoreBackend implements Backend {
         () => this.receivePhotos(), () => this.keepProfile(), () => this.keepStatus(), () => this.keepNames(), () => this.keepFaces(), () => this.keepContactNames(), () => this.resealAll(),
         // Confere de novo na hora: se a pessoa salvou por cima nesse meio tempo, o antigo não pode voltar.
         ...[...this.plain].map(([path, seal]) => () => (this.plain.get(path) !== seal || this.session.tried.has(path) ? null : seal()?.finally(() => this.once(path)) ?? null)),
-        () => this.clearGoneConnections(), () => this.clearOldInvites(), () => this.sealOldPosts(), () => this.clearOldDrawings(),
+        () => this.clearGoneConnections(), () => this.clearOldInvites(), () => this.sealOldPosts(), () => this.clearOldDrawings(), () => this.clearExpired(),
         () => this.answerAsks(), () => this.askPhotos(), () => this.clearPassing(), () => this.prunePhotos(),
       ];
       for (const job of jobs) {
@@ -1513,6 +1517,61 @@ export class FirestoreBackend implements Backend {
       }
       if (this.session !== session) return;
     }
+  }
+
+  /**
+   * Desenhos e fotos a caminho vencidos (`expireAt`, desde o alpha11). Sem o plano pago o banco não apaga sozinho (TTL):
+   * o app de um dos dois apaga, os meus e os do outro, uma vez por dia e no máximo EXPIRED_SWEEP_MAX por vez, sem abrir
+   * a cifra. Roda depois de abrir, sem segurar a tela. O que é de antes do `expireAt` continua com clearOldDrawings e
+   * clearPassing. Se um dia o TTL for ligado, ele apaga antes e aqui só não acha nada.
+   */
+  private async clearExpired(): Promise<void> {
+    const { collection, query, where, limit, getDocsFromServer, Timestamp } = this.sdk;
+    const { session, uid } = this;
+    const today = Math.floor(Date.now() / DAY_MS);
+    if (storage.get(expiredKey(uid), 0) >= today || !this.once('vencidos')) return;
+    const unavailable = (e: unknown) => (e as { code?: string }).code === 'unavailable';
+    let again = false;
+    let cutoff: FS.Timestamp;
+    try {
+      // Quem diz que horas são é o servidor: celular adiantado apagaria a foto que o outro ainda não recebeu.
+      // Um dia de folga sobre o prazo: as regras do mural conferem a idade pelo `createdAt`.
+      cutoff = Timestamp.fromMillis((await this.serverNow()) - DAY_MS);
+    } catch (e) {
+      if (unavailable(e)) session.tried.delete('vencidos');
+      console.warn('[vencidos]', e);
+      return;
+    }
+    if (this.session !== session) return;
+    let left = EXPIRED_SWEEP_MAX;
+    for (const [connId, conn] of Object.entries(this.connections())) {
+      // Só o mural que está aberto pros dois: fechado, a busca pelos recados do outro é recusada.
+      const cols = [
+        ...(connIntimateOpen(conn) ? [this.muralCol(connId, false)] : []),
+        ...(bothConfirmed(conn) ? [this.muralCol(connId, true)] : []),
+        collection(this.db, 'connections', connId, 'passing'),
+      ];
+      for (const col of cols) {
+        if (!left) break;
+        try {
+          const old = await getDocsFromServer(query(col, where('expireAt', '<', cutoff), limit(left)));
+          if (this.session !== session) return;
+          await this.deleteAll(old.docs.map((d) => d.ref));
+          left -= old.size;
+        } catch (e) {
+          // Um mural que acabou de fechar (cache velho) não segura os outros. Sem internet: tenta de novo quando ela voltar.
+          if (unavailable(e)) again = true;
+          console.warn('[vencidos]', e);
+        }
+        if (this.session !== session) return;
+      }
+    }
+    if (again) {
+      session.tried.delete('vencidos');
+      return;
+    }
+    // Bateu no limite: continua na próxima vez que o app abrir.
+    if (left && this.session === session) storage.set(expiredKey(uid), today);
   }
 
   /** `friend`: o mural da amizade. `open`: dá pra ler os recados dos dois. */
@@ -2657,7 +2716,7 @@ export class FirestoreBackend implements Backend {
    * de novo com o código traz de volta. São a única cópia, então apagar ao sair seria perder. Excluir a conta apaga.
    */
   forgetAccount(uid: string): void {
-    [draftKey, pendingNameKey, restartKey, connectionsKey, convertedKey, drawingsKey, deviceKey, oldFacesKey].forEach((key) => storage.remove(key(uid)));
+    [draftKey, pendingNameKey, restartKey, connectionsKey, convertedKey, drawingsKey, expiredKey, deviceKey, oldFacesKey].forEach((key) => storage.remove(key(uid)));
     Contacts.forget(uid);
   }
 
