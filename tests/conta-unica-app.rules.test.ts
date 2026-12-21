@@ -40,8 +40,8 @@ const ALICE_CIRCULO = [
   // Semana bem velha (a varredura do Círculo não rodou): já venceu, então dá pra achar.
   `connections/${CONN}/habitDays/bob_2025-W01`,
   `connections/${CONN}/bell/alice`, `bells/${ADDRESS}`,
-  `connections/${CONN}/mural/daAlice`, `connections/${CONN}/mural/doBob`, `connections/${CONN}/friendship/wall/mural/daAlice`,
-  `connections/${CONN}/passing/p1`, `connections/${CONN}/asks/a1`,
+  `connections/${CONN}/recados/daAlice`, `connections/${CONN}/recados/doBob`, `connections/${CONN}/friendship/wall/recados/daAlice`,
+  `connections/${CONN}/fotosACaminho/p1`, `connections/${CONN}/pedidosFoto/a1`,
 ].map(C);
 /** Do Bob no Círculo, fora da conexão: fica. */
 const BOB_CIRCULO = ['users/bob', 'publicKeys/bob', 'usernames/bob', 'users/bob/habits/h2'].map(C);
@@ -55,7 +55,7 @@ function circuloDoc(path: string): Record<string, unknown> {
   if (path.includes('/bell/')) return { address: ADDRESS };
   if (path.includes('/bells/')) return { at };
   if (path.includes('/habitDays/')) return { sealed: S, v: 1, updatedAt: at, expireAt: Timestamp.fromMillis(Date.now() + (path.endsWith('2025-W01') ? -300 : 30) * 864e5) };
-  const author = path.endsWith('doBob') || path.includes('/passing/') ? 'bob' : 'alice';
+  const author = path.endsWith('doBob') || path.includes('/fotosACaminho/') ? 'bob' : 'alice';
   return { author, sealed: S, commit: H, createdAt: at };
 }
 
@@ -130,11 +130,14 @@ describe.skipIf(!JUNTAS)('conta única, com as regras juntas', () => {
     const env = setups.juntas;
     await seedMoodometro(env);
     await seedCirculo(env);
+    // Nome antigo (`mural`) dentro do Círculo: a busca por grupo do Moodômetro acha esse, e não pode apagar.
+    const legado = C(`connections/${CONN}/mural/legado`);
+    await asAdmin(env, (db) => setDoc(doc(db, legado), circuloDoc(legado)));
     await openNewDevice(env);
     // A conversão dos recados antigos terminou (a marca é dela) e apagou o órfão do Moodômetro.
     await vi.waitFor(() => expect(mem.get('mm.cifrado.alice')).toBe('true'), 8000);
     expect(await existing(env, ['connections/alice_carol/mural/orfao'])).toEqual([]);
-    expect(await existing(env, [...ALICE_CIRCULO, ...BOB_CIRCULO])).toEqual([...ALICE_CIRCULO, ...BOB_CIRCULO]);
+    expect(await existing(env, [...ALICE_CIRCULO, ...BOB_CIRCULO, legado])).toEqual([...ALICE_CIRCULO, ...BOB_CIRCULO, legado]);
   });
 
   it('excluir a conta apaga também tudo da Alice no Círculo; o do Bob fica', async () => {

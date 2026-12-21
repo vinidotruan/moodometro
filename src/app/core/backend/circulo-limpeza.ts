@@ -4,6 +4,8 @@ import type * as FS from 'firebase/firestore';
  * O Círculo (app de hábitos) usa o mesmo login e o mesmo banco, tudo dentro de `apps/circulo`.
  * Excluir a conta aqui apaga o login dos dois apps, então apaga também o que é do usuário lá.
  * Segue a lista do "Apagar dados do Círculo" do próprio Círculo (deleteMyData + leave).
+ * Lá os recados, as fotos a caminho e os pedidos de foto têm outro nome (`recados`, `fotosACaminho`, `pedidosFoto`):
+ * as buscas por grupo do Moodômetro (`mural`, `passing`, `asks`) não chegam neles.
  */
 export const CIRCULO = 'apps/circulo';
 
@@ -84,10 +86,10 @@ export async function deleteCirculoData(sdk: typeof FS, db: FS.Firestore, uid: s
     const coupleOpen = conn.relation === 'namoro' && conn.members.every((m) => conn.confirmedBy?.[m]);
     const col = (...path: string[]) => collection(db, CIRCULO, 'connections', id, ...path);
     const lists = await Promise.all([
-      getDocsFromServer(coupleOpen ? col('mural') : query(col('mural'), where('author', '==', uid))),
-      getDocsFromServer(query(col('friendship', 'wall', 'mural'), where('author', '==', uid))),
-      getDocsFromServer(col('passing')),
-      getDocsFromServer(col('asks')),
+      getDocsFromServer(coupleOpen ? col('recados') : query(col('recados'), where('author', '==', uid))),
+      getDocsFromServer(query(col('friendship', 'wall', 'recados'), where('author', '==', uid))),
+      getDocsFromServer(col('fotosACaminho')),
+      getDocsFromServer(col('pedidosFoto')),
     ]);
     // Os meus e as fotos a caminho saem sozinhos; o mural do casal de quem não sou eu só junto com a conexão.
     const [couple, ...rest] = lists;
