@@ -14,7 +14,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../src/app/core/firebase', () => ({ firestore: async () => h.db, eraseLocalFirestore: async () => undefined }));
 
-import { circuloWeeks } from '../src/app/core/backend/circulo-limpeza';
+import * as FS from 'firebase/firestore';
+import { circuloWeeks, deleteCirculoData } from '../src/app/core/backend/circulo-limpeza';
 import { FirestoreBackend } from '../src/app/core/backend/firestore-backend';
 import { account, publishKeys } from './contas';
 
@@ -152,6 +153,36 @@ describe.skipIf(!JUNTAS)('conta única, com as regras juntas', () => {
     // O Moodômetro também saiu, e o Bob do Moodômetro ficou.
     expect(await existing(env, ['users/alice', 'usernames/alice', `connections/${CONN}`, 'connections/alice_carol/mural/orfao', 'users/bob'])).toEqual(['users/bob']);
   });
+
+  // Círculo aberto em outra aba: ao ver a chave sumir, ele grava de novo. No Círculo novo (950cd88) só enquanto
+  // publicKeys/{uid} existe; no antigo, sempre. Nos dois casos não pode sobrar chave.
+  for (const circulo of ['novo', 'antigo'] as const) {
+    it(`excluir com o Círculo (${circulo}) aberto em outra aba que regrava a chave: não sobra chave`, async () => {
+      const env = setups.juntas;
+      await seedCirculo(env);
+      const key = C('users/alice/keys/bob');
+      let rewrites = 0;
+      const regrava = async (deleted: string[]) => {
+        if (!deleted.includes(key) || rewrites > 0) return;
+        await asAdmin(env, async (db) => {
+          if (circulo === 'novo' && !(await getDoc(doc(db, C('publicKeys/alice')))).exists()) return;
+          rewrites++;
+          await setDoc(doc(db, key), circuloDoc(key));
+        });
+      };
+      const sdk = { ...FS, writeBatch: (db: Firestore) => {
+        const batch = FS.writeBatch(db);
+        const deleted: string[] = [];
+        return { delete: (ref: FS.DocumentReference) => { deleted.push(ref.path); batch.delete(ref); },
+          commit: async () => { await batch.commit(); await regrava(deleted); } } as unknown as FS.WriteBatch;
+      } } as typeof FS;
+      asAlice(env);
+      await deleteCirculoData(sdk, h.db as Firestore, 'alice', 'alice');
+      expect(rewrites).toBe(circulo === 'novo' ? 0 : 1);
+      expect(await existing(env, ALICE_CIRCULO)).toEqual([]);
+      expect(await existing(env, BOB_CIRCULO)).toEqual(BOB_CIRCULO);
+    });
+  }
 
   it('quem nunca usou o Círculo exclui a conta sem erro', async () => {
     const env = setups.juntas;

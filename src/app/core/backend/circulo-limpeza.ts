@@ -60,6 +60,9 @@ export async function deleteCirculoData(sdk: typeof FS, db: FS.Firestore, uid: s
     if ((e as { code?: string })?.code === 'permission-denied') return;
     throw e;
   }
+  // A chave pública sai primeiro: com o Círculo aberto em outra aba, ele regrava as chaves de users/{uid}/keys
+  // só enquanto publicKeys/{uid} existe. A passada final no fim pega o que ele gravou antes disso.
+  await deleteAll([at('publicKeys', uid)]);
   const mine = (name: string, field: string) => getDocsFromServer(query(collection(db, CIRCULO, name), where(field, '==', uid)));
   const inside = (name: string) => getDocsFromServer(collection(db, CIRCULO, 'users', uid, name));
   const found = await Promise.all([
@@ -119,7 +122,10 @@ export async function deleteCirculoData(sdk: typeof FS, db: FS.Firestore, uid: s
 
   const uname = username ? await getDocFromServer(at('usernames', username)) : null;
   await deleteAll([
-    at('statuses', uid), at('lockedKeys', uid), at('publicKeys', uid),
-    ...(uname?.exists() && uname.data()['uid'] === uid ? [uname.ref] : []), at('users', uid),
+    at('statuses', uid), at('lockedKeys', uid),
+    ...(uname?.exists() && uname.data()['uid'] === uid ? [uname.ref] : []),
   ]);
+  // Passada final: chaves que uma aba aberta do Círculo regravou antes de a chave pública sair.
+  await deleteAll((await inside('keys')).docs.map((d) => d.ref));
+  await deleteAll([at('users', uid)]);
 }
