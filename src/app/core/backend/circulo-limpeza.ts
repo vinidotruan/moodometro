@@ -1,0 +1,115 @@
+import type * as FS from 'firebase/firestore';
+
+/**
+ * O Círculo (app de hábitos) usa o mesmo login e o mesmo banco, tudo dentro de `apps/circulo`.
+ * Excluir a conta aqui apaga o login dos dois apps, então apaga também o que é do usuário lá.
+ * Segue a lista do "Apagar dados do Círculo" do próprio Círculo (deleteMyData + leave).
+ */
+export const CIRCULO = 'apps/circulo';
+
+/** O caminho é do Moodômetro (raiz), não do Círculo. */
+export const isMoodometroPath = (path: string): boolean => !path.startsWith('apps/');
+
+const BATCH_MAX = 400;
+const DAY_CUTOFF_HOUR = 4;
+/** Semanas da dupla que ainda podem existir no banco (5 do TTL, mais uma de folga). */
+const WEEKS = 6;
+const PARTS = ['names', 'faces', 'mood', 'wants', 'intimate', 'facts', 'bell'] as const;
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Semana ISO (AAAA-Wss) do dia de hábito (vira às 4h), como o Círculo grava. */
+export function circuloWeeks(now: number): string[] {
+  const day = new Date(now);
+  if (day.getHours() < DAY_CUTOFF_HOUR) day.setDate(day.getDate() - 1);
+  return Array.from({ length: WEEKS }, (_, i) => {
+    const d = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 7 * i, 12);
+    d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+    const year = d.getFullYear();
+    const week = Math.floor(Math.round((d.getTime() - new Date(year, 0, 1, 12).getTime()) / 864e5) / 7) + 1;
+    return `${year}-W${pad(week)}`;
+  });
+}
+
+interface CirculoConn {
+  members: string[];
+  relation?: string;
+  confirmedBy?: Record<string, unknown>;
+}
+
+/**
+ * Sem as regras do Círculo no banco, ler `apps/circulo` dá `permission-denied`: aí não há o que apagar e a exclusão segue.
+ * Outro erro sobe, pra pessoa tentar de novo.
+ */
+export async function deleteCirculoData(sdk: typeof FS, db: FS.Firestore, uid: string, username: string, now = Date.now()): Promise<void> {
+  const { doc, collection, query, where, getDoc, getDocFromServer, getDocsFromServer, writeBatch } = sdk;
+  const at = (...path: string[]) => doc(db, CIRCULO, ...path);
+  const deleteAll = async (refs: readonly FS.DocumentReference[]) => {
+    for (let i = 0; i < refs.length; i += BATCH_MAX) {
+      const batch = writeBatch(db);
+      refs.slice(i, i + BATCH_MAX).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+  };
+  let first: FS.QuerySnapshot;
+  try {
+    first = await getDocsFromServer(query(collection(db, CIRCULO, 'connections'), where('members', 'array-contains', uid)));
+  } catch (e) {
+    if ((e as { code?: string })?.code === 'permission-denied') return;
+    throw e;
+  }
+  const mine = (name: string, field: string) => getDocsFromServer(query(collection(db, CIRCULO, name), where(field, '==', uid)));
+  const inside = (name: string) => getDocsFromServer(collection(db, CIRCULO, 'users', uid, name));
+  const found = await Promise.all([
+    mine('requests', 'from'), mine('requests', 'to'), mine('invites', 'from'),
+    ...['blocks', 'moodPhotos', 'keys', 'habits', 'habitWeeks'].map(inside),
+  ]);
+  await deleteAll(found.flatMap((s) => s.docs.map((d) => d.ref)));
+
+  const weeks = circuloWeeks(now);
+  for (const c of first.docs) {
+    const id = c.id;
+    const conn = c.data() as CirculoConn;
+    // A hora do widget: o endereço só se sabe lendo o `bell` de cada um. Se falhar, sobra uma hora solta.
+    try {
+      const bells = writeBatch(db);
+      for (const m of conn.members) {
+        const address = (await getDoc(at('connections', id, 'bell', m))).data()?.['address'];
+        if (typeof address === 'string') bells.delete(at('bells', address));
+      }
+      await bells.commit();
+    } catch (e) {
+      console.warn('[conta] hora do Círculo', e);
+    }
+    const coupleOpen = conn.relation === 'namoro' && conn.members.every((m) => conn.confirmedBy?.[m]);
+    const col = (...path: string[]) => collection(db, CIRCULO, 'connections', id, ...path);
+    const lists = await Promise.all([
+      getDocsFromServer(coupleOpen ? col('mural') : query(col('mural'), where('author', '==', uid))),
+      getDocsFromServer(query(col('friendship', 'wall', 'mural'), where('author', '==', uid))),
+      getDocsFromServer(col('passing')),
+      getDocsFromServer(col('asks')),
+    ]);
+    // Os meus e as fotos a caminho saem sozinhos; o mural do casal de quem não sou eu só junto com a conexão.
+    const [couple, ...rest] = lists;
+    const alone = [...rest.flatMap((s) => s.docs), ...couple.docs.filter((d) => d.data()['author'] === uid)].map((d) => d.ref);
+    await deleteAll(alone);
+    const last = writeBatch(db);
+    couple.docs.filter((d) => d.data()['author'] !== uid).forEach((d) => last.delete(d.ref));
+    for (const m of conn.members) {
+      PARTS.forEach((part) => last.delete(at('connections', id, part, m)));
+      last.delete(at('connections', id, 'habitAsk', m));
+      weeks.forEach((w) => {
+        last.delete(at('connections', id, 'habitDays', `${m}_${w}`));
+        last.delete(at('connections', id, 'points', `${m}_${w}`));
+      });
+    }
+    last.delete(c.ref);
+    await last.commit();
+  }
+
+  const uname = username ? await getDocFromServer(at('usernames', username)) : null;
+  await deleteAll([
+    at('statuses', uid), at('lockedKeys', uid), at('publicKeys', uid),
+    ...(uname?.exists() && uname.data()['uid'] === uid ? [uname.ref] : []), at('users', uid),
+  ]);
+}

@@ -15,6 +15,7 @@ import { ASK_MAX, isInviteContact } from '../e2e/shapes';
 import { eraseLocalFirestore, firestore } from '../firebase';
 import { IdbShelf, type Shelf } from '../photo-shelf';
 import { storage } from '../storage';
+import { deleteCirculoData, isMoodometroPath } from './circulo-limpeza';
 import { isProfileDoc, isProfilePhoto } from './profile-photo';
 import {
   ALL_READY, Backend, Bell, BlockedPerson, ConnectionRequest, DRAWING_LIFE_MS, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, FEED_MAX_AGE_MS, intimateOpen, InvitePreview, isMoodPhoto, isMuralEmoji, isMuralPhoto, joinMurals, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newBellAddress, newInviteCode, Person, PersonChanges, PersonSecurity, REPORT_MAX_DETAILS, ReportInput, SavedChange, UserError, WANTS,
@@ -1628,11 +1629,12 @@ export class FirestoreBackend implements Backend {
   private async sealOldPosts(): Promise<void> {
     if (storage.get(convertedKey(this.uid), false) || !this.keysKnown() || !this.once('recados antigos')) return;
     const { doc, collectionGroup, query, where, getDocsFromServer, runTransaction } = this.sdk;
-    const posts = await getDocsFromServer(query(collectionGroup(this.db, 'mural'), where('author', '==', this.uid)));
+    // A busca acha também os recados do Círculo (`apps/circulo/...`, mesmo banco e mesmo login): esses não são daqui.
+    const posts = (await getDocsFromServer(query(collectionGroup(this.db, 'mural'), where('author', '==', this.uid)))).docs.filter((d) => isMoodometroPath(d.ref.path));
     const conns = this.connections();
-    await this.deleteAll(posts.docs.filter((d) => !conns[d.ref.path.split('/')[1]]).map((d) => d.ref));
+    await this.deleteAll(posts.filter((d) => !conns[d.ref.path.split('/')[1]]).map((d) => d.ref));
     let left = false;
-    for (const d of posts.docs) {
+    for (const d of posts) {
       const data = d.data() as MuralDoc;
       if (data.sealed || !conns[d.ref.path.split('/')[1]]) continue;
       // Não manda a foto: é recado que não aparece mais na tela. Se um dia precisar, o aparelho dela pede.
@@ -2696,7 +2698,10 @@ export class FirestoreBackend implements Backend {
         ...['mural', 'passing', 'asks'].map((name) => getDocsFromServer(query(collectionGroup(db, name), where('author', '==', uid)))),
         mine('requests', 'from'), mine('requests', 'to'), mine('invites', 'from'), inside('blocks'), inside('moodPhotos'), inside('keys'),
       ]);
-      await this.deleteAll(found.flatMap((s) => s.docs.map((d) => d.ref)));
+      // Os do Círculo saem em deleteCirculoData, com o resto de lá.
+      await this.deleteAll(found.flatMap((s) => s.docs.map((d) => d.ref)).filter((r) => isMoodometroPath(r.path)));
+      // O login é o mesmo do Círculo: excluir a conta apaga o login dos dois, então apaga também os dados de lá.
+      await deleteCirculoData(this.sdk, db, uid, username);
       const conns = await getDocsFromServer(query(collection(db, 'connections'), where('members', 'array-contains', uid)));
       for (const c of conns.docs) await this.leave(c.id, null, undefined, c.data() as ConnDoc);
       const uname = await getDocFromServer(doc(db, 'usernames', username));
