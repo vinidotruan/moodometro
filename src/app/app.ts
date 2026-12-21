@@ -4,6 +4,7 @@ import { Router, RouterOutlet } from '@angular/router';
 import { AskDialogComponent } from './components/ask-dialog.component';
 import { APP_CONFIG } from './core/config';
 import { KeysService } from './core/e2e/keys.service';
+import { MinVersionService } from './core/min-version.service';
 import { InstallService } from './core/install.service';
 import { ThemeService } from './core/theme.service';
 import { UpdateService } from './core/update.service';
@@ -23,6 +24,13 @@ const NO_KEY_NEEDED = /^\/(chave|entrar|excluir-conta)/;
       <div class="update" role="status">
         <span>Tem versão nova do app.</span>
         <button type="button" (click)="update.reload()">Atualizar</button>
+      </div>
+    }
+    @if (minVersion.blocked()) {
+      <div class="old" role="alertdialog" aria-modal="true" aria-labelledby="old-title">
+        <h1 id="old-title">Atualize o app</h1>
+        <p>Esta versão do Moodômetro saiu de uso. Baixe a nova e instale por cima: seus dados continuam lá.</p>
+        <button type="button" (click)="minVersion.download()">Baixar a versão nova</button>
       </div>
     }
   `,
@@ -67,6 +75,42 @@ const NO_KEY_NEEDED = /^\/(chave|entrar|excluir-conta)/;
       font: inherit;
       cursor: pointer;
     }
+
+    .old {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: var(--mm-space-4);
+      padding: var(--mm-space-6) var(--mm-space-4);
+      background: var(--mm-bg);
+      color: var(--mm-text);
+      text-align: center;
+    }
+
+    .old h1 {
+      margin: 0;
+      font-size: var(--mm-text-xl);
+    }
+
+    .old p {
+      margin: 0;
+    }
+
+    .old button {
+      align-self: center;
+      min-height: var(--mm-touch);
+      padding: 0 var(--mm-space-5);
+      border: 0;
+      border-radius: var(--mm-radius-pill);
+      background: var(--mm-text);
+      color: var(--mm-bg);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
   `,
 })
 export class App {
@@ -76,6 +120,8 @@ export class App {
   private readonly install = inject(InstallService);
   protected readonly testLabel = APP_CONFIG.testLabel;
   protected readonly update = inject(UpdateService);
+  // APK abaixo da versão mínima: tela de atualizar por cima de tudo.
+  protected readonly minVersion = inject(MinVersionService);
 
   constructor() {
     const keys = inject(KeysService);

@@ -17,7 +17,7 @@ import { DataService } from '../core/data.service';
     <main class="mm-page wrap">
       @if (done()) {
         <h1 class="mm-h1">Conta excluída</h1>
-        <p role="status">Seu login e seus dados no Moodômetro foram apagados.</p>
+        <p role="status">Seu login e seus dados no Moodômetro e no Círculo foram apagados.</p>
         <a routerLink="/entrar">Ir pra tela inicial</a>
       } @else {
         <div style="display:flex;align-items:center;gap:12px">
@@ -37,6 +37,7 @@ import { DataService } from '../core/data.service';
             <li>Seus recados e fotos nos murais, sua foto de perfil e as fotos dos seus humores</li>
             <li>Suas conexões, pedidos, convites e bloqueios</li>
             <li>A sua chave e o código de recuperação, que param de funcionar</li>
+            <li>Seus dados no Círculo, que usa o mesmo login</li>
           </ul>
           <h2 class="mm-h2">O que continua guardado</h2>
           <ul>
@@ -58,7 +59,7 @@ import { DataService } from '../core/data.service';
           </div>
         } @else if (auth.user()) {
           <form (submit)="$event.preventDefault(); remove(senha.value)">
-            <p>Você está na conta <strong>{{ '@' + auth.user()!.username }}</strong>. <strong>Não tem como desfazer.</strong></p>
+            <p>Você está na conta <strong>{{ '@' + auth.user()!.username }}</strong>. Isso apaga seu login e seus dados no Moodômetro e no Círculo. <strong>Não tem como desfazer.</strong></p>
             <input type="text" class="mm-sr-only" autocomplete="username" tabindex="-1" aria-hidden="true" readonly [value]="auth.user()!.username" />
             <label class="field">
               <span>Digite sua senha pra confirmar</span>
