@@ -37,6 +37,8 @@ const ALICE_CIRCULO = [
   'requests/alice_carol', 'invites/conv1',
   `connections/${CONN}`, `connections/${CONN}/names/alice`, `connections/${CONN}/names/bob`, `connections/${CONN}/mood/bob`,
   `connections/${CONN}/habitAsk/alice`, `connections/${CONN}/habitDays/alice_${W0}`, `connections/${CONN}/points/bob_${W5}`,
+  // Semana bem velha (a varredura do Círculo não rodou): já venceu, então dá pra achar.
+  `connections/${CONN}/habitDays/bob_2025-W01`,
   `connections/${CONN}/bell/alice`, `bells/${ADDRESS}`,
   `connections/${CONN}/mural/daAlice`, `connections/${CONN}/mural/doBob`, `connections/${CONN}/friendship/wall/mural/daAlice`,
   `connections/${CONN}/passing/p1`, `connections/${CONN}/asks/a1`,
@@ -52,6 +54,7 @@ function circuloDoc(path: string): Record<string, unknown> {
   if (path.includes('/invites/')) return { from: 'alice', sealed: S, createdAt: at };
   if (path.includes('/bell/')) return { address: ADDRESS };
   if (path.includes('/bells/')) return { at };
+  if (path.includes('/habitDays/')) return { sealed: S, v: 1, updatedAt: at, expireAt: Timestamp.fromMillis(Date.now() + (path.endsWith('2025-W01') ? -300 : 30) * 864e5) };
   const author = path.endsWith('doBob') || path.includes('/passing/') ? 'bob' : 'alice';
   return { author, sealed: S, commit: H, createdAt: at };
 }

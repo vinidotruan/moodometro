@@ -42,7 +42,7 @@ interface CirculoConn {
  * Outro erro sobe, pra pessoa tentar de novo.
  */
 export async function deleteCirculoData(sdk: typeof FS, db: FS.Firestore, uid: string, username: string, now = Date.now()): Promise<void> {
-  const { doc, collection, query, where, getDoc, getDocFromServer, getDocsFromServer, writeBatch } = sdk;
+  const { doc, collection, query, where, getDoc, getDocFromServer, getDocsFromServer, writeBatch, Timestamp } = sdk;
   const at = (...path: string[]) => doc(db, CIRCULO, ...path);
   const deleteAll = async (refs: readonly FS.DocumentReference[]) => {
     for (let i = 0; i < refs.length; i += BATCH_MAX) {
@@ -93,6 +93,14 @@ export async function deleteCirculoData(sdk: typeof FS, db: FS.Firestore, uid: s
     const [couple, ...rest] = lists;
     const alone = [...rest.flatMap((s) => s.docs), ...couple.docs.filter((d) => d.data()['author'] === uid)].map((d) => d.ref);
     await deleteAll(alone);
+    // Semanas da dupla mais velhas que as 6 acima (a varredura do Círculo não rodou): só as vencidas dá pra listar.
+    // Uma hora de folga pro relógio do aparelho. `points` não tem list: essas, se houver, ficam (cifradas).
+    try {
+      const old = await getDocsFromServer(query(col('habitDays'), where('expireAt', '<', Timestamp.fromMillis(now - 36e5))));
+      await deleteAll(old.docs.map((d) => d.ref));
+    } catch (e) {
+      console.warn('[conta] semanas vencidas do Círculo', e);
+    }
     const last = writeBatch(db);
     couple.docs.filter((d) => d.data()['author'] !== uid).forEach((d) => last.delete(d.ref));
     for (const m of conn.members) {
