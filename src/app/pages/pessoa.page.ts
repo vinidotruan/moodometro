@@ -58,7 +58,7 @@ import { UpdateService } from '../core/update.service';
           </div>
         } @else {
           <mm-person-card [name]="p.name" [relation]="p.relation" [mood]="p.mood" [def]="moodLook()" [topic]="p.topic" [when]="when()" [interactive]="false"
-            [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status"
+            [nameLoading]="!p.ready.name" [statusLoading]="!p.ready.status" [atencao]="!!data.wantsAttention()[p.id]"
             [emptyText]="p.security?.state === 'waiting' ? 'Na versão antiga do app' : 'Sem humor marcado hoje'" />
 
           <!-- Estado da chave: sem a chave certa, nada meu vai pra essa pessoa. -->
@@ -361,7 +361,11 @@ export class PessoaPage {
     inject(UpdateService).hold(() => this.dirty() || this.saving() || this.notePhoto() !== null);
     effect(() => {
       const id = this.id();
-      untracked(() => this.data.openMural(id));
+      untracked(() => {
+        this.data.openMural(id);
+        // Olhinhos: cada vez que a tela abre conta uma abertura do mural (só no namoro; quem decide é o DataService).
+        this.data.visitMural(id);
+      });
     });
     effect(() => {
       const id = this.id();

@@ -4,7 +4,7 @@ import type * as FS from 'firebase/firestore';
 import { Mood, Relation } from '../../../lib/ui';
 import { isDrawing } from '../../../lib/ui/drawing/drawing';
 import { STREAK_LOOKBACK_DAYS, STREAK_PAUSE_MAX_DAYS } from '../../../lib/ui/foguinho/foguinho';
-import { pendingNameKey, restartKey } from '../account-storage';
+import { peekKey, pendingNameKey, restartKey } from '../account-storage';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { APP_CONFIG, documentUrl } from '../config';
 import { Contact, Contacts } from '../e2e/contacts';
@@ -18,7 +18,7 @@ import { storage } from '../storage';
 import { deleteCirculoData, isMoodometroPath } from './circulo-limpeza';
 import { isProfileDoc, isProfilePhoto } from './profile-photo';
 import {
-  ALL_READY, Backend, Bell, BlockedPerson, ConnectionRequest, DRAWING_LIFE_MS, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, FEED_MAX_AGE_MS, intimateOpen, InvitePreview, isMoodPhoto, isMuralEmoji, isMuralPhoto, joinMurals, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newBellAddress, newInviteCode, Person, PersonChanges, PersonSecurity, REPORT_MAX_DETAILS, ReportInput, SavedChange, UserError, WANTS,
+  ALL_READY, Backend, Bell, BlockedPerson, ConnectionRequest, DRAWING_LIFE_MS, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, FACTS, FEED_MAX_AGE_MS, intimateOpen, InvitePreview, isMoodPhoto, isMuralEmoji, isMuralPhoto, joinMurals, MoodPrefs, MURAL_MAX_TEXT, MURAL_PAGE, MuralPost, MyDay, newBellAddress, newInviteCode, Peek, Person, PersonChanges, PersonSecurity, REPORT_MAX_DETAILS, ReportInput, SavedChange, UserError, WANTS,
 } from './types';
 
 /** Nome de quem ainda não tem nome que eu consiga abrir (ex.: não abriu a versão cifrada). Curto: cabe no chip, no título e nas frases. */
@@ -315,6 +315,20 @@ export class FirestoreBackend implements Backend {
   });
   /** chave: id da conexão. */
   private readonly bells = signal<Record<string, Bell | null>>({});
+  /** Olhinhos cifrados do namoro. chave: id da conexão; `theirs` é o texto cifrado da outra pessoa. */
+  private readonly peekDocs = signal<Record<string, { theirs: string | null; mine: string | null }>>({});
+  /** chave: uid da outra pessoa. */
+  readonly peeks = computed<Record<string, Peek>>(() => Object.fromEntries(Object.entries(this.peekDocs()).map(([id, d]) => {
+    const other = this.otherOf(id);
+    const pair = this.contacts.pair(other);
+    const at = (author: string, sealed: string | null) => {
+      if (!sealed) return null;
+      const v = this.contacts.open<{ at: number }>(pair, 'peek', { path: `connections/${id}/peek/${author}`, author }, sealed)?.at;
+      return typeof v === 'number' ? v : 0;
+    };
+    // O da outra pessoa que não abre não mostra nada; o meu que não abre é velho e sai no próximo aviso.
+    return [other, { theirs: at(other, d.theirs) || null, mine: at(this.uid, d.mine) }];
+  })));
 
   /** Fotos a caminho e pedidos de reenvio. chave: id da conexão. */
   private readonly passing = signal<Record<string, Listed<PassingDoc>[]>>({});
@@ -867,6 +881,7 @@ export class FirestoreBackend implements Backend {
     this.passing.set({});
     this.asks.set({});
     this.bells.set({});
+    this.peekDocs.set({});
   }
 
   // ---------- o que já respondeu ----------
@@ -1024,7 +1039,33 @@ export class FirestoreBackend implements Backend {
       this.watchPart(id, other, 'facts'), this.watchPart(id, this.uid, 'facts'),
       this.watchMural(id, other),
       this.watchBell(id),
+      this.watchPeeks(id, other),
     ];
+  }
+
+  /** Os dois avisos de olhinhos do namoro: o da outra pessoa (cifrado) e se o meu existe. */
+  private watchPeeks(connId: string, other: string): Unsub {
+    const { collection, onSnapshot } = this.sdk;
+    return onSnapshot(collection(this.db, 'connections', connId, 'peek'), WITH_METADATA, (snap) => {
+      // Vazio só do cache ainda é "não sei": gravar em cima apagaria nada e criaria por cima do que existe.
+      if (!isAnswer(snap)) return;
+      const sealed = (uid: string) => {
+        const s = snap.docs.find((d) => d.id === uid)?.data()['sealed'];
+        return typeof s === 'string' ? s : null;
+      };
+      this.peekDocs.update((m) => ({ ...m, [connId]: { theirs: sealed(other), mine: sealed(this.uid) } }));
+    }, (e) => console.warn('[firestore] olhinhos', e));
+  }
+
+  async setPeek(personId: string, at: number | null): Promise<void> {
+    const { doc, deleteDoc, setDoc } = this.sdk;
+    const connId = pairId(this.uid, personId);
+    const path = `connections/${connId}/peek/${this.uid}`;
+    const ref = doc(this.db, path);
+    // As regras não deixam atualizar: um aviso novo apaga o velho antes.
+    if (this.peekDocs()[connId]?.mine) await this.track(deleteDoc(ref));
+    if (at === null) return;
+    await this.track(setDoc(ref, { sealed: this.writable(personId).seal('peek', path, { at }) }));
   }
 
   /** O meu sininho com essa pessoa. Só no celular: no site não tem widget pra conferir. */
@@ -1227,6 +1268,7 @@ export class FirestoreBackend implements Backend {
     this.dropMural(this.coupleNotes, this.otherOf(id));
     this.confirmed.delete(`${id}/mural`);
     this.bells.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
+    this.peekDocs.update((m) => Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)));
     // Some da memória também, não só da tela.
     this.partDocs.update((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith(`${id}/`) || k.endsWith('/wants'))));
     // O mural da amizade e a foto de perfil continuam: só sai o que é do namoro.
@@ -1695,7 +1737,7 @@ export class FirestoreBackend implements Backend {
       const pair = key ? this.contacts.pairWith(other, key) : null;
       const opens = (kind: PairKind) => (s: FS.DocumentSnapshot) =>
         check(s, (d) => this.contacts.open(pair, kind, { path: s.ref.path, author: uid }, d['sealed'], d['commit']));
-      for (const kind of ['names', 'faces', 'mood', 'wants', 'intimate', 'facts'] as const) {
+      for (const kind of ['names', 'faces', 'mood', 'wants', 'intimate', 'facts', 'peek'] as const) {
         const ref = doc(db, 'connections', c.id, kind, uid);
         opens(kind === 'names' ? 'name' : kind === 'faces' ? 'face' : kind)(await getDocFromServer(ref));
       }
@@ -2552,7 +2594,7 @@ export class FirestoreBackend implements Backend {
     const { doc, writeBatch } = this.sdk;
     if (!next) await this.clearBells(connId, conn.members.find((m) => m !== this.uid)!);
     const ref = doc(this.db, 'connections', connId);
-    const parts = next ? (['intimate', 'facts'] as const) : (['names', 'faces', 'mood', ...PARTS, 'bell'] as const);
+    const parts = next ? (['intimate', 'facts', 'peek'] as const) : (['names', 'faces', 'mood', ...PARTS, 'bell', 'peek'] as const);
     const refs = parts.flatMap((part) => conn.members.map((uid) => doc(this.db, 'connections', connId, part, uid)));
     // Se a leitura falhar, não impede de desfazer a conexão (ou bloquear).
     const failed = (e: unknown) => {
@@ -2721,7 +2763,7 @@ export class FirestoreBackend implements Backend {
    * de novo com o código traz de volta. São a única cópia, então apagar ao sair seria perder. Excluir a conta apaga.
    */
   forgetAccount(uid: string): void {
-    [draftKey, pendingNameKey, restartKey, connectionsKey, convertedKey, drawingsKey, expiredKey, deviceKey, oldFacesKey].forEach((key) => storage.remove(key(uid)));
+    [draftKey, pendingNameKey, restartKey, connectionsKey, convertedKey, drawingsKey, expiredKey, deviceKey, oldFacesKey, peekKey].forEach((key) => storage.remove(key(uid)));
     Contacts.forget(uid);
   }
 

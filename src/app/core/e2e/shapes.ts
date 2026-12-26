@@ -37,6 +37,8 @@ const SHAPES: Record<PairKind, (v: unknown) => boolean> = {
   asks: (v) => isList(v, ASK_MAX, isPic),
   // A foto de perfil vai inteira, cifrada pra cada pessoa: é pequena, e assim não depende de passar de aparelho em aparelho.
   face: (v) => isRecord(v) && isMuralPhoto(v['photo']) && (v['photo'] as string).length <= PROFILE_PHOTO_MAX_CHARS,
+  // Olhinhos: só a hora em que passou do limite, nada mais.
+  peek: (v) => isRecord(v) && Object.keys(v).length === 1 && typeof v['at'] === 'number' && Number.isFinite(v['at']) && v['at'] > 0,
 };
 
 export const hasShape = (kind: PairKind, value: unknown): boolean => SHAPES[kind](value);

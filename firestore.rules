@@ -481,6 +481,17 @@ service cloud.firestore {
           && onlyKeys(['address'])
           && bellAddress(incoming().address);
       }
+
+      // Olhinhos: aviso cifrado de que a pessoa abriu o mural do casal mais de 10 vezes sem a outra postar.
+      // A contagem fica só no aparelho de quem abre; aqui entra um aviso por vez, sem contador nem hora aberta.
+      // Sem update: um aviso novo apaga o velho e cria outro, pra um app com defeito não gravar a cada abertura.
+      match /peek/{uid} {
+        allow read: if signedIn() && (me() == uid || coupleWall());
+        allow create: if signedIn() && me() == uid && coupleWall()
+          && exactly(['sealed']) && sealed(incoming().sealed, 300);
+        // Quem fecha a parte íntima, ou desfaz a conexão, limpa o dos dois.
+        allow delete: if signedIn() && (me() == uid || closingIntimate(id));
+      }
     }
 
     // ---------- sininho do widget ----------

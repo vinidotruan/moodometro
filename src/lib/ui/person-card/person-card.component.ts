@@ -3,14 +3,19 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { Mood, moodColor, MoodDef, moodDef, Relation, RELATION_LABEL } from '../mood';
 import { AvatarComponent } from '../avatar/avatar.component';
 import { MoodIconComponent } from '../mood-icon/mood-icon.component';
+import { OlhinhosComponent } from '../olhinhos/olhinhos.component';
 import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
 
 @Component({
   selector: 'mm-person-card',
-  imports: [AvatarComponent, MoodIconComponent, NgTemplateOutlet, SkeletonComponent],
+  imports: [AvatarComponent, MoodIconComponent, NgTemplateOutlet, OlhinhosComponent, SkeletonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '[style.--mood]': 'moodVar()' },
   template: `
+    <!-- Atrás do cartão: sobem por trás da borda de cima e espiam. Fora do fluxo, o cartão não muda de altura. -->
+    @if (atencao()) {
+      <mm-olhinhos class="peek" animate.enter="peek-in" animate.leave="peek-out" />
+    }
     @if (interactive()) {
       <button type="button" class="card tap" [attr.aria-busy]="nameLoading() || statusLoading() ? true : null" (click)="open.emit()">
         <ng-container [ngTemplateOutlet]="info" />
@@ -61,12 +66,16 @@ import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
         } @else {
           <span class="muted">{{ emptyText() }}</span>
         }
+        @if (atencao()) {
+          <span class="mm-sr-only">{{ name() }} quer sua atenção.</span>
+        }
       </span>
     </ng-template>
   `,
   styles: `
-    :host { display: block; }
+    :host { display: block; position: relative; isolation: isolate; }
     .card {
+      position: relative; z-index: 1;
       width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: var(--mm-space-3); text-align: left;
       padding: var(--mm-space-4); border-radius: var(--mm-radius-md);
       border: var(--mm-border-width) solid var(--mm-card-border); background: var(--mm-surface); color: var(--mm-text);
@@ -98,6 +107,16 @@ import { pending, SkeletonComponent } from '../skeleton/skeleton.component';
     /* Chegou depois de o esqueleto aparecer: entra suave. */
     .arrive, .late > .mood, .late > .muted { animation: arrive 180ms var(--mm-ease); }
     @keyframes arrive { from { opacity: 0; } }
+    /* Olhinhos: metade de cima aparece acima da borda; a de baixo fica escondida atrás do cartão. */
+    .peek { position: absolute; top: -22px; right: var(--mm-space-6); z-index: 0; }
+    .peek-in { animation: peek-in 420ms var(--mm-spring, var(--mm-ease)) both; }
+    .peek-out { animation: peek-out 220ms var(--mm-ease) both; }
+    @keyframes peek-in { from { transform: translateY(26px); } }
+    @keyframes peek-out { to { transform: translateY(26px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .peek-in { animation: arrive 180ms var(--mm-ease); }
+      .peek-out { animation: arrive 120ms var(--mm-ease) reverse both; }
+    }
   `,
 })
 export class PersonCardComponent {
@@ -120,6 +139,8 @@ export class PersonCardComponent {
   readonly relationLoading = input(false);
   /** O humor de hoje ainda não chegou: blocos no lugar da carinha e das linhas de humor. */
   readonly statusLoading = input(false);
+  /** A pessoa abriu o mural de vocês muitas vezes sem você postar: olhinhos espiam por cima do cartão. */
+  readonly atencao = input(false);
   readonly open = output<void>();
 
   protected readonly nameState = pending(() => !this.nameLoading());

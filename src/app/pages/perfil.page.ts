@@ -8,6 +8,7 @@ import { DataService, MOOD_PHOTO_MAX_CHARS, MOOD_PHOTO_SIZE, PROFILE_PHOTO_MAX_C
 import { sendProblem } from '../core/offense';
 import { fileToPhoto } from '../core/photo';
 import { FoguinhoService } from '../core/foguinho.service';
+import { OlhinhosService } from '../core/olhinhos.service';
 import { HapticsService } from '../core/haptics.service';
 import { ThemeService } from '../core/theme.service';
 import { ToastService } from '../core/toast.service';
@@ -65,6 +66,10 @@ import { LockSettingsComponent } from '../components/lock-settings.component';
       }
       <button type="button" class="switch" role="switch" data-haptic [attr.aria-checked]="foguinho.on()" (click)="foguinho.toggle()">
         <span>Foguinho no mural<small>Conta os dias seguidos com recado dos dois. Desligado, some só da sua tela.</small></span>
+        <span class="track" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="switch" role="switch" data-haptic [attr.aria-checked]="olhinhos.on()" (click)="olhinhos.toggle()">
+        <span>Mostrar quando eu abro muito o mural<small>No namoro: se você abrir o mural mais de 10 vezes sem a pessoa postar, ela vê uns olhinhos. Desligado, este aparelho nem conta.</small></span>
         <span class="track" aria-hidden="true"></span>
       </button>
       @if (widget.supported) {
@@ -223,6 +228,7 @@ export class PerfilPage {
   protected readonly theme = inject(ThemeService);
   protected readonly haptics = inject(HapticsService);
   protected readonly foguinho = inject(FoguinhoService);
+  protected readonly olhinhos = inject(OlhinhosService);
   protected readonly widget = inject(WidgetService);
   private readonly toast = inject(ToastService);
   private readonly ask = inject(AskService);

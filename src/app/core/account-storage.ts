@@ -7,3 +7,6 @@ export const pendingNameKey = (uid: string) => `mm.nome.${uid}`;
  * Guarda a chave pública nova: se a troca não chegou a valer, nada pode ser apagado.
  */
 export const restartKey = (uid: string) => `mm.recomeco.${uid}`;
+
+/** Olhinhos: quantas vezes abri o mural do casal desde o último recado da pessoa. Só neste aparelho, nunca vai pro banco. */
+export const peekKey = (uid: string) => `mm.espiadas.${uid}`;

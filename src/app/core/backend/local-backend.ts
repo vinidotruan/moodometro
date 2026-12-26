@@ -5,7 +5,7 @@ import { isDrawing } from '../../../lib/ui/drawing/drawing';
 import { AuthUser, normalizeUsername } from '../auth/auth.types';
 import { storage } from '../storage';
 import { DEMO_PHOTO_CACHORRO, DEMO_PHOTO_GATO, DEMO_PHOTO_GIRASSOL } from './demo-photos';
-import { ALL_READY, Backend, BlockedPerson, bothConfirmed, ConnectionRequest, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, joinMurals, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Person, PersonChanges, PersonReady, ReportInput, WANTS } from './types';
+import { ALL_READY, Backend, BlockedPerson, bothConfirmed, ConnectionRequest, drawingExpired, EMPTY_MOOD_PREFS, FACT_MAX, intimateOpen, joinMurals, InvitePreview, isMuralEmoji, isMuralPhoto, MoodPrefs, MURAL_MAX_TEXT, MuralPost, MyDay, newInviteCode, Peek, Person, PersonChanges, PersonReady, ReportInput, WANTS } from './types';
 
 interface LocalRequest {
   from: string;
@@ -294,6 +294,12 @@ export class LocalBackend implements Backend {
 
   /** Na demo já está tudo no navegador. */
   openMural(): void {}
+
+  /** Na demo ninguém espia: só guarda, na memória, se eu avisei. */
+  readonly peeks = signal<Record<string, Peek>>({});
+  async setPeek(personId: string, at: number | null): Promise<void> {
+    this.peeks.update((m) => ({ ...m, [personId]: { theirs: m[personId]?.theirs ?? null, mine: at } }));
+  }
 
   async postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null): Promise<void> {
     const clean = text.trim().slice(0, MURAL_MAX_TEXT);

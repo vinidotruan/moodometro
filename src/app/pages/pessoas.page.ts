@@ -96,6 +96,7 @@ import { ToastService } from '../core/toast.service';
             [topic]="p.topic"
             [emptyText]="p.pending ? 'Esperando a pessoa abrir o link' : p.security?.state === 'waiting' ? 'Na versão antiga do app' : 'Sem humor marcado hoje'"
             [when]="rel(p.when)"
+            [atencao]="!!data.wantsAttention()[p.id]"
             (open)="router.navigate(['/pessoas', p.id])"
           />
         }

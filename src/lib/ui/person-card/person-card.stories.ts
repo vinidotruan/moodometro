@@ -11,10 +11,10 @@ const meta: Meta<PersonCardComponent> = {
     relation: { control: 'inline-radio', options: ['namoro', 'amizade'] },
     open: { action: 'open' },
   },
-  args: { name: 'Dany', relation: 'namoro', mood: 'carente', topic: 'nós dois', when: 'há 20 min' },
+  args: { name: 'Dany', relation: 'namoro', mood: 'carente', topic: 'nós dois', when: 'há 20 min', atencao: false },
   render: (args) => ({
     props: args,
-    template: `<div style="max-width:350px"><mm-person-card [name]="name" [relation]="relation" [mood]="mood" [topic]="topic" [when]="when" (open)="open()" /></div>`,
+    template: `<div style="max-width:350px; padding-top:24px"><mm-person-card [name]="name" [relation]="relation" [mood]="mood" [topic]="topic" [when]="when" [atencao]="atencao" (open)="open()" /></div>`,
   }),
 };
 export default meta;
@@ -23,3 +23,4 @@ type Story = StoryObj<PersonCardComponent>;
 export const Namoro: Story = {};
 export const Amizade: Story = { args: { name: 'Ana', relation: 'amizade', mood: 'alegre', topic: 'trabalho novo', when: 'há 2 h' } };
 export const SemHumor: Story = { name: 'Sem humor hoje', args: { name: 'Bia', relation: 'amizade', mood: null, topic: null, when: null } };
+export const QuerAtencao: Story = { name: 'Quer sua atenção', args: { atencao: true } };

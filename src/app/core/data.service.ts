@@ -1,14 +1,18 @@
-import { computed, effect, inject, Injectable, untracked } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { FeedItem, Mood, MOODS, MoodDef, moodDef, Relation, spotifyTrackId } from '../../lib/ui';
 import { AuthService } from './auth/auth.service';
 import type { AuthUser } from './auth/auth.types';
 import { FirestoreBackend } from './backend/firestore-backend';
 import { LocalBackend } from './backend/local-backend';
-import { Backend, FACTS, FEED_MAX_AGE_MS, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
+import { peekKey } from './account-storage';
+import { Backend, FACTS, FEED_MAX_AGE_MS, intimateOpen, MyDay, Person, PersonChanges, relativeTime, ReportInput, SavedChange, WANTS } from './backend/types';
 import { isFirebaseMode } from './config';
 import type { Identity } from './e2e/e2e';
 import { KeysService } from './e2e/keys.service';
+import { countVisit, passedLimit, PeekCount, postTimes, showsEyes } from './olhinhos';
+import { OlhinhosService } from './olhinhos.service';
 import { refuseOffense } from './offense';
+import { storage } from './storage';
 
 export * from './backend/types';
 
@@ -22,6 +26,7 @@ const SIGN_OUT_WAIT_MS = 3000;
 export class DataService {
   private readonly auth = inject(AuthService);
   private readonly keys = inject(KeysService);
+  private readonly olhinhos = inject(OlhinhosService);
   private readonly backend: Backend = isFirebaseMode ? new FirestoreBackend() : new LocalBackend();
 
   readonly kind = this.backend.kind;
@@ -70,6 +75,65 @@ export class DataService {
       .map(({ at, item, p }) => ({ ...item, personId: p.id, name: p.name, when: relativeTime(at) }));
   });
 
+  /**
+   * Olhinhos: pessoas do namoro que abriram o mural de vocês mais de 10 vezes sem eu postar. Sai da hora do aviso
+   * dela e dos meus recados já carregados: ao postar, some na hora, sem esperar o aparelho dela.
+   */
+  readonly wantsAttention = computed<Record<string, boolean>>(() => {
+    const peeks = this.backend.peeks();
+    const murals = this.murals();
+    return Object.fromEntries(this.connectedPeople().filter(intimateOpen)
+      // Antes do mural carregar, não dá pra saber se eu já postei depois: sem olhinhos que piscam e somem.
+      .map((p) => [p.id, p.ready.mural && showsEyes(peeks[p.id]?.theirs, postTimes(murals[p.id] ?? [], true))]));
+  });
+  /** Aberturas do mural do casal esperando o mural e o aviso carregarem pra contar. */
+  private readonly visits = signal<ReadonlySet<string>>(new Set());
+
+  /** Abri a tela da pessoa. Só conta no namoro confirmado pelos dois; a conta fica neste aparelho. */
+  visitMural(personId: string): void {
+    this.visits.update((v) => new Set(v).add(personId));
+  }
+
+  private countVisits(): void {
+    const uid = this.auth.user()?.uid;
+    const pending = this.visits();
+    if (!uid || this.loading()) return;
+    if (!this.olhinhos.on()) {
+      // Interruptor desligado: não conta, esquece a contagem e tira os meus avisos do banco.
+      if (pending.size) this.visits.set(new Set());
+      if (storage.get<Record<string, PeekCount> | null>(peekKey(uid), null)) storage.remove(peekKey(uid));
+      for (const [id, peek] of Object.entries(this.backend.peeks())) {
+        if (peek.mine !== null) void this.backend.setPeek(id, null).catch((e) => console.warn('[olhinhos]', e));
+      }
+      return;
+    }
+    const counts = storage.get<Record<string, PeekCount>>(peekKey(uid), {});
+    const couples = new Set(this.connectedPeople().filter(intimateOpen).map((p) => p.id));
+    // Namoro desfeito (por mim ou pela outra pessoa): a contagem sai deste aparelho.
+    let changed = Object.keys(counts).some((id) => !couples.has(id));
+    const next = Object.fromEntries(Object.entries(counts).filter(([id]) => couples.has(id)));
+    const done = new Set<string>();
+    for (const id of pending) {
+      const p = this.person(id);
+      if (!p || !couples.has(id)) {
+        done.add(id);
+        continue;
+      }
+      const peek = this.backend.peeks()[id];
+      if (!p.ready.mural || !peek) continue;
+      done.add(id);
+      const newest = Math.max(0, ...postTimes(this.murals()[id] ?? [], false));
+      next[id] = countVisit(next[id], newest).next;
+      changed = true;
+      // O meu aviso é velho se a pessoa postou depois dele (ou se não abre mais): sai, e volta se passar do limite de novo.
+      const stale = peek.mine !== null && (peek.mine === 0 || peek.mine < newest);
+      const send = passedLimit(next[id]) && (peek.mine === null || stale) ? Date.now() : stale ? null : undefined;
+      if (send !== undefined) void this.backend.setPeek(id, send).catch((e) => console.warn('[olhinhos]', e));
+    }
+    if (changed) storage.set(peekKey(uid), next);
+    if (done.size) this.visits.set(new Set([...pending].filter((id) => !done.has(id))));
+  }
+
   private starting: Promise<void> = Promise.resolve();
 
   constructor() {
@@ -88,6 +152,14 @@ export class DataService {
     // Recomeçou do zero em outro aparelho, com este aberto.
     effect(() => {
       if (this.backend.keyReplaced()) untracked(() => this.lockOldKey());
+    });
+    effect(() => {
+      this.visits();
+      this.people();
+      this.murals();
+      this.backend.peeks();
+      this.olhinhos.on();
+      untracked(() => this.countVisits());
     });
     // Conta criada antes da cifragem: o nome sai do login assim que está guardado cifrado.
     effect(() => {

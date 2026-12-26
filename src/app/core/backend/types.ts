@@ -143,6 +143,12 @@ export const bothConfirmed = (p: Confirmations) => p.confirmedByMe && p.confirme
 export const intimateOpen = (p: Confirmations & Pick<Person, 'relation'>) => p.relation === 'namoro' && bothConfirmed(p);
 
 /** Recado no mural de duas pessoas, com a relação confirmada pelas duas. */
+/** Olhinhos de uma pessoa do namoro (ver `Backend.peeks`). */
+export interface Peek {
+  theirs: number | null;
+  mine: number | null;
+}
+
 export interface MuralPost {
   id: string;
   text: string;
@@ -286,6 +292,12 @@ export interface Backend {
    * Os recados do namoro só vêm com o namoro confirmado; os da amizade (`friend`), nas duas relações.
    */
   readonly murals: Signal<Record<string, MuralPost[]>>;
+  /**
+   * Olhinhos do namoro, por pessoa: `theirs` é a hora em que ela passou do limite de aberturas do mural de vocês sem
+   * eu postar (null: não passou), `mine` a hora do meu aviso para ela (null: não tem; 0: tem, mas não abre).
+   * A contagem fica só no aparelho. Sem entrada: ainda não sei.
+   */
+  readonly peeks: Signal<Record<string, Peek>>;
   /** Humores novos, criados pela pessoa (por enquanto só no modo demo). */
   readonly canCustomizeMoods: boolean;
   /** true até eu saber quem são as minhas conexões. */
@@ -335,6 +347,8 @@ export interface Backend {
 
   /** A tela dessa pessoa abriu: traz os recados da amizade por inteiro. Antes disso só vêm os da última semana, pras Novidades. */
   openMural(personId: string): void;
+  /** Grava (hora em que passei do limite) ou apaga (null) o meu aviso de olhinhos para a pessoa. Só no namoro aberto. */
+  setPeek(personId: string, at: number | null): Promise<void>;
   /** Recado com texto, foto, emoji em destaque, ou qualquer combinação. */
   postToMural(personId: string, text: string, photo?: string | null, emoji?: string | null, drawing?: string | null): Promise<void>;
   /** Reage a um recado da OUTRA pessoa. null tira a reação. */

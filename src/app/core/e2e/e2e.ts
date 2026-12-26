@@ -22,7 +22,7 @@ import sodium from 'libsodium-wrappers';
 export const VERSION = 1;
 
 /** Assunto do texto cifrado. O número é o da subchave: nunca reaproveitar nem trocar. */
-const PAIR_KINDS = { mood: 1, wants: 2, intimate: 3, facts: 4, mural: 5, reaction: 6, name: 7, photo: 8, asks: 9, face: 10 } as const;
+const PAIR_KINDS = { mood: 1, wants: 2, intimate: 3, facts: 4, mural: 5, reaction: 6, name: 7, photo: 8, asks: 9, face: 10, peek: 11 } as const;
 const VAULT_KINDS = { profile: 1, moodPhoto: 2, blockName: 3, draft: 4, status: 5, contact: 6, invite: 7, keptPhoto: 8 } as const;
 export type PairKind = keyof typeof PAIR_KINDS;
 export type VaultKind = keyof typeof VAULT_KINDS;
@@ -43,6 +43,7 @@ const SIZES: Record<PairKind | VaultKind, readonly number[]> = {
   photo: [36_864],
   asks: [4096],
   face: [36_864],
+  peek: [64],
   profile: [4096],
   moodPhoto: [512],
   blockName: [512],
